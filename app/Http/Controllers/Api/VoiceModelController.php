@@ -3,7 +3,6 @@
 namespace App\Http\Controllers\Api;
 
 use App\Http\Controllers\Controller;
-use App\Models\VoiceProvider;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 
@@ -11,7 +10,7 @@ class VoiceModelController extends Controller
 {
     public function store(Request $request, int $providerId): JsonResponse
     {
-        $provider = VoiceProvider::findOrFail($providerId);
+        $provider = $request->user()->voiceProviders()->findOrFail($providerId);
 
         $validated = $request->validate([
             'name' => ['required', 'string', 'max:255'],
@@ -23,11 +22,15 @@ class VoiceModelController extends Controller
 
         $validated['voices'] ??= [];
         $validated['config'] ??= [];
+
+        $model = $provider->models()->create($validated);
+
+        return response()->json($model, 201);
     }
 
     public function update(Request $request, int $providerId, int $id): JsonResponse
     {
-        $model = VoiceProvider::findOrFail($providerId)
+        $model = $request->user()->voiceProviders()->findOrFail($providerId)
             ->models()
             ->findOrFail($id);
 
@@ -44,9 +47,9 @@ class VoiceModelController extends Controller
         return response()->json($model);
     }
 
-    public function destroy(int $providerId, int $id): JsonResponse
+    public function destroy(Request $request, int $providerId, int $id): JsonResponse
     {
-        VoiceProvider::findOrFail($providerId)
+        $request->user()->voiceProviders()->findOrFail($providerId)
             ->models()
             ->findOrFail($id)
             ->delete();
@@ -64,7 +67,7 @@ class VoiceModelController extends Controller
             'prompt' => ['nullable', 'array'],
         ]);
 
-        $model = VoiceProvider::findOrFail($providerId)
+        $model = $request->user()->voiceProviders()->findOrFail($providerId)
             ->models()
             ->findOrFail($id);
 

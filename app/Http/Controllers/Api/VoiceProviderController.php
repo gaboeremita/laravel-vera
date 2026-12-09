@@ -4,7 +4,6 @@ namespace App\Http\Controllers\Api;
 
 use App\Enums\VoiceProviderFormat;
 use App\Http\Controllers\Controller;
-use App\Models\VoiceProvider;
 use App\Rules\ValidPromptStructure;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -12,10 +11,10 @@ use Illuminate\Validation\Rules\Enum;
 
 class VoiceProviderController extends Controller
 {
-    public function index(): JsonResponse
+    public function index(Request $request): JsonResponse
     {
         return response()->json(
-            VoiceProvider::with('models')->get()
+            $request->user()->voiceProviders()->with('models')->get()
         );
     }
 
@@ -29,14 +28,14 @@ class VoiceProviderController extends Controller
             'instructions' => ['nullable', 'string'],
         ]);
 
-        $provider = VoiceProvider::create($validated);
+        $provider = $request->user()->voiceProviders()->create($validated);
 
         return response()->json($provider, 201);
     }
 
     public function update(Request $request, int $id): JsonResponse
     {
-        $provider = VoiceProvider::findOrFail($id);
+        $provider = $request->user()->voiceProviders()->findOrFail($id);
 
         $validated = $request->validate([
             'name' => ['sometimes', 'string', 'max:255'],
@@ -51,9 +50,9 @@ class VoiceProviderController extends Controller
         return response()->json($provider);
     }
 
-    public function destroy(int $id): JsonResponse
+    public function destroy(Request $request, int $id): JsonResponse
     {
-        VoiceProvider::findOrFail($id)->delete();
+        $request->user()->voiceProviders()->findOrFail($id)->delete();
 
         return response()->json(['message' => 'Provider deleted']);
     }
@@ -69,7 +68,7 @@ class VoiceProviderController extends Controller
             'prompt' => ['nullable', 'array', new ValidPromptStructure],
         ]);
 
-        $provider = VoiceProvider::findOrFail($id);
+        $provider = $request->user()->voiceProviders()->findOrFail($id);
         $provider->update($validated);
 
         return response()->json($provider);

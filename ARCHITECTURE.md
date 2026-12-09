@@ -17,7 +17,7 @@ VERA is a full-stack web application that connects users to AI assistants throug
 | Styling | Tailwind CSS v4 |
 | LLM Runtime | Any OpenAI-compatible API or Anthropic (DB-managed) |
 | STT (voice input) | whisper.cpp (`whisper-server`, local, OpenAI-compatible-ish `/inference`) — single fixed backend, config-resolved |
-| TTS (voice output) | Pluggable, DB-managed, fully user-CRUD `VoiceProvider`/`VoiceModel` (a seeder pre-populates two local self-hosted entries as a convenience). Four wire formats: OpenAI-compatible (Orpheus 3B via Orpheus-FastAPI + llama.cpp, KittenTTS), OpenAI TTS, Deepgram, ElevenLabs |
+| TTS (voice output) | Pluggable, DB-managed, user-owned `VoiceProvider`/`VoiceModel` with full CRUD (a seeder pre-populates ready-to-use presets for every user). Four wire formats: OpenAI-compatible (Orpheus 3B via Orpheus-FastAPI + llama.cpp, KittenTTS), OpenAI TTS, Deepgram, ElevenLabs |
 | Voice activity detection | `@ricky0123/vad-web` (Silero VAD, ONNX, self-hosted) |
 | 3D runtime | Three.js + React Three Fiber; `@pixiv/three-vrm` for VRM avatar loading/pose/expression (shared by the assistant portrait and world residents); `three/addons`' `Octree` for world collision |
 | Database | PostgreSQL |
@@ -165,7 +165,7 @@ All routes behind `auth:sanctum` middleware:
 | PUT | `/api/voice-providers/{id}` | `VoiceProviderController@update` |
 | PATCH | `/api/voice-providers/{id}` | `VoiceProviderController@updatePrompt` — prompt field only |
 | DELETE | `/api/voice-providers/{id}` | `VoiceProviderController@destroy` |
-| POST | `/api/voice-providers/{provider}/models` | `VoiceModelController@store` — currently broken, see issue #63 |
+| POST | `/api/voice-providers/{provider}/models` | `VoiceModelController@store` |
 | PUT | `/api/voice-providers/{provider}/models/{model}` | `VoiceModelController@update` |
 | PATCH | `/api/voice-providers/{provider}/models/{model}` | `VoiceModelController@updatePrompt` — prompt field only |
 | DELETE | `/api/voice-providers/{provider}/models/{model}` | `VoiceModelController@destroy` |
@@ -286,7 +286,7 @@ Scoped to `assistants/{assistant}`, behind `auth:sanctum`. See [Voice Mode](#voi
 - `synthesize` — accepts `{ text }`, resolves the user's cached `{tts_model_id, tts_voice}` (see [Voice Settings & Caching](#voice-settings--caching)), builds a `TtsProvider` via `TtsManager` (`fromModel()` if a model is cached, `fromConfig()` otherwise), calls `synthesize()`, returns raw `audio/wav` bytes directly in the response body (not JSON)
 
 **`VoiceProviderController`** / **`VoiceModelController`**
-Full CRUD, structurally identical to `AiProviderController`/`AiModelController` — see [TTS Provider System](#tts-provider-system). `index` returns the full `VoiceProvider` catalog with nested `models`; `store`/`update`/`destroy` exist on both controllers; `updatePrompt` on each is a separate, narrow endpoint that only ever touches the `prompt` column, kept apart from the general config save. `VoiceModelController::store()` is currently broken — see [Known Limitations](#known-limitations) (issue #63).
+Full CRUD, structurally identical to `AiProviderController`/`AiModelController` — see [TTS Provider System](#tts-provider-system). Every query goes through `$request->user()->voiceProviders()`, so a user only sees and changes their own providers and models. `index` returns the user's providers with nested `models`; `store`/`update`/`destroy` exist on both controllers; `updatePrompt` on each is a separate, narrow endpoint that only ever touches the `prompt` column, kept apart from the general config save.
 
 **`VadAssetController`**
 Unauthenticated, registered in `web.php` (not `api.php`). Serves `.mjs` files from `storage/app/vad/` with an explicit `text/javascript` Content-Type — see [Serving VAD's WASM Assets](#serving-vads-wasm-assets) for why this exists at all.
@@ -357,7 +357,7 @@ Defines the config-based fallback (`default`) and auxiliary config blocks (`embe
 
 ### TTS Provider System
 
-Mirrors the LLM provider system's shape — `VoiceProvider`/`VoiceModel` instead of `AiProvider`/`AiModel`, `TtsManager` instead of `LlmManager`, `VoiceProviderFormat` instead of `AiProviderFormat` — and, as of `VoiceProviderController`/`VoiceModelController` gaining full `store`/`update`/`destroy`, **the same full CRUD as the LLM side too**: add/edit/delete providers and models from the Voice page, no longer seeder-only. `VoiceProviderSeeder` still exists and still runs (`php artisan db:seed --class=VoiceProviderSeeder`), but now purely as a convenience — it pre-populates two ready-to-use local self-hosted entries (Orpheus, KittenTTS) rather than being the only way a `VoiceProvider` row can exist.
+Mirrors the LLM provider system's shape — `VoiceProvider`/`VoiceModel` instead of `AiProvider`/`AiModel`, `TtsManager` instead of `LlmManager`, `VoiceProviderFormat` instead of `AiProviderFormat` — and the same ownership and full CRUD as the LLM side: each `VoiceProvider` belongs to a user, who adds, edits and deletes providers and models from the Voice page. `VoiceProviderSeeder` (`php artisan db:seed --class=VoiceProviderSeeder`) pre-populates ready-to-use presets (Orpheus, KittenTTS, OpenAI TTS, Deepgram, ElevenLabs) for every existing user.
 
 **`App\Contracts\TtsProvider`**
 ```php
@@ -445,7 +445,7 @@ Accepts the `Assistant->prompt` JSON array (from DB) as its config. Supports `on
 
 **`ImageGenProvider`**
 - `user_id`, `name`, `url`, `api_key` (encrypted), `format` (`ImageGenProviderFormat` enum: `openrouter` | `openai_compatible`), `prompt`, `config_schema` (JSON)
-- `api_key` hidden; `has_key` appended, same as `AiProvider`. User-owned CRUD (unlike `VoiceProvider`), same pattern as `AiProvider`
+- `api_key` hidden; `has_key` appended, same as `AiProvider`. User-owned CRUD, same pattern as `AiProvider`
 - Has many `ImageGenModel`s
 
 **`ImageGenModel`**
@@ -457,7 +457,7 @@ Accepts the `Assistant->prompt` JSON array (from DB) as its config. Supports `on
 - The model's `config` holds the video defaults read by the code: `duration`, `resolution`, `aspect_ratio`, `generate_audio`, and `timeout` (maximum wait in seconds)
 
 **`VoiceProvider`**
-- `name`, `url`, `api_key` (nullable, encrypted), `format` (`VoiceProviderFormat` enum), `instructions` (text — shown in the Voice UI, e.g. what local processes to start), `prompt` (nullable JSON — injected into voice-mode conversations while this provider is active)
+- `user_id`, `name` (unique per user), `url`, `api_key` (nullable, encrypted), `format` (`VoiceProviderFormat` enum), `instructions` (text — shown in the Voice UI, e.g. what local processes to start), `prompt` (nullable JSON — injected into voice-mode conversations while this provider is active)
 - `api_key` hidden; `has_key` appended, same as `AiProvider`
 - No `user_id` — global catalog, not user-owned
 - Has many `VoiceModel`s
@@ -513,7 +513,7 @@ Accepts the `Assistant->prompt` JSON array (from DB) as its config. Supports `on
 
 ### Seeders
 
-**`VoiceProviderSeeder`** (`php artisan db:seed --class=VoiceProviderSeeder`) — populates the `VoiceProvider`/`VoiceModel` catalog. Not run automatically by `DatabaseSeeder`; run manually. Adding a new backend means editing this file and re-running it (`updateOrCreate`, safe to re-run) — never a migration, since these are data rows, not schema.
+**`VoiceProviderSeeder`** (`php artisan db:seed --class=VoiceProviderSeeder`) — gives every existing user the preset `VoiceProvider`/`VoiceModel` rows. Not run automatically by `DatabaseSeeder`; run manually. It matches rows by user and name (`updateOrCreate`), so it is safe to re-run.
 
 ---
 
@@ -1029,12 +1029,10 @@ A mic toggle button and a mute button (shown only while listening) sit in the me
 - **Voice list can go stale** — `VoiceModel.voices` is a snapshot taken when the row was seeded, not queried live from the backend. If a wrapper server is hot-swapped to a different underlying model via its own UI (KittenTTS's v0.1/v0.2 family uses an entirely different voice vocabulary — `Amber`/`Felix`/… — than v0.8's `Bella`/`Jasper`/…), the seeded list silently stops matching reality. This is exactly why voice selection is a free-text input with `voices` as non-enforced `<datalist>` suggestions rather than a hard dropdown — the alternative was a dropdown that could confidently offer an invalid option. The provider's `instructions` field is the intended way to point someone at the source of truth (the wrapper's own UI) when this happens.
 - **No per-assistant speed control** — `TtsProvider::synthesize()` dropped the `speed` parameter (both Orpheus's and KittenTTS's APIs support it) before implementation; only voice selection shipped.
 - **STT model is global, not per-assistant** — `config('ai.stt.model')` is one fixed Whisper model size for the whole app. Also true of STT as a whole — it never got the provider-agnostic treatment TTS did (see [Backend: Provider Contracts](#backend-provider-contracts)).
-- **Voice catalog isn't user-CRUD** — deliberately: see [TTS Provider System](#tts-provider-system). Adding a new backend means editing `VoiceProviderSeeder` and re-running it, not clicking around the UI. There's no admin UI for this even though there's technically nothing stopping direct DB edits.
 - **Sparse voice-expression-tag usage** (Orpheus-specific) — even with an explicit "use generously" instruction in `VoiceProvider.prompt`, the model reaches for `<laugh>`/`<sigh>`/etc. in practice only a small fraction of responses. Not yet tuned further.
 - **Whisper placeholder transcripts** — whisper.cpp emits literal `[BLANK_AUDIO]` when VAD fires on silence or background noise with no real speech in it. This currently flows through to the LLM as if it were a real user message (the model has handled it gracefully in practice by treating it in-character, but nothing explicitly filters it).
 - **Manual process management** — `whisper-server` and whichever TTS backend(s) you've set up are plain background processes, not services; they need to be started manually and don't survive a reboot.
-- **Voice model creation is broken** — `VoiceModelController::store()` validates but never creates or returns anything (issue #63); "+ ADD MODEL" on the Voice page currently errors instead of working.
-- **Test coverage gap** — `VoiceController`, `SettingsController`'s voice-related behavior, and the entire TTS provider system (`TtsManager`, `VoiceProviderController`, `VoiceModelController`, prompt injection in `ConversationController`) have no feature tests yet — not because the test suite can't run `RefreshDatabase` tests (it does, against a dedicated Postgres test database, `DB_DATABASE=vera_test` in `phpunit.xml`), just because nobody has written these specific tests. `PromptDirector`'s voice-mode section-exclusion logic and `VadAssetController` (no DB dependency) do have passing tests.
+- **Test coverage gap** — `VoiceController`, `SettingsController`'s voice-related behavior, and the rest of the TTS provider system (`TtsManager`, prompt injection in `ConversationController`) have no feature tests yet — not because the test suite can't run `RefreshDatabase` tests (it does, against a dedicated Postgres test database, `DB_DATABASE=vera_test` in `phpunit.xml`), just because nobody has written these specific tests. `PromptDirector`'s voice-mode section-exclusion logic and `VadAssetController` (no DB dependency) do have passing tests.
 
 ---
 
@@ -1394,7 +1392,7 @@ Video generation copies the image-generation layering (`VideoGenProvider` contra
 - **`pcntl` dependency** — tool-call timeout enforcement hard-requires the `pcntl` extension (see [Loop Mechanics](#loop-mechanics)); there's no fallback timeout mechanism for environments without it.
 - **Mode is per-assistant, not per-message** — there's no way to run a single one-off tool-using turn with an otherwise plain assistant, or vice versa; switching modes means editing the assistant.
 - **Progress reporting is coarse** — `AgentProgressIndicator` polls a single cached status string every 2s; it shows *that* a tool is running, not intermediate output from a long-running tool call.
-- **Image-gen catalog is user-CRUD, unlike voice** — deliberately mirrors the LLM provider pattern (`AiProvider`/`AiModel`) rather than the seeded `VoiceProvider` pattern; no `ImageGenProviderSeeder` exists. The video-gen catalog follows the same pattern.
+- **Image-gen catalog is user-CRUD** — same pattern as the LLM and voice providers; no `ImageGenProviderSeeder` exists. The video-gen catalog follows the same pattern.
 - **Video input images need a tunnel** — OpenRouter only fetches first-frame images from public HTTPS URLs, so `PUBLIC_TUNNEL_URL` must point at a running tunnel when a video from an image starts. `VideoGenerationService::firstFrameUrl()` hands the provider a 30-minute signed `/video-frames/{image}` link, signed on the path only because the tunnel rewrites the host header; `ngrok-policy.yml` limits the tunnel to that path.
 - **Video generation is web chat and Discord only** — `/create-video` works in the web chat and in Discord (see [Discord Integration → Video Requests](#video-requests)). The `generate_video` agent tool exists only in the web chat, because Discord turns don't run the agent loop. Telegram offers neither.
 
@@ -1540,7 +1538,7 @@ laravel-vera/
 │   │       ├── SettingsController.php          theme + LLM model + voice model + voice selection + image-gen model + video-gen model + Discord trigger mode
 │   │       ├── VoiceController.php             transcribe / synthesize
 │   │       ├── VoiceProviderController.php     full CRUD (same pattern as AiProviderController); prompt-only update endpoint too
-│   │       ├── VoiceModelController.php        full CRUD; store() currently broken, see issue #63
+│   │       ├── VoiceModelController.php        full CRUD
 │   │       ├── WorldController.php             world CRUD, incl. environment upload/replace and world-owned asset cleanup
 │   │       ├── WorldResidentController.php     add/update/remove a resident placement
 │   │       ├── WorldSessionController.php      per-user world sessions: index/store/rename/destroy + position updates
@@ -1565,7 +1563,7 @@ laravel-vera/
 │   │   ├── ImageGenModel.php                   provider_id/name/endpoint/config/additional_config/prompt
 │   │   ├── VideoGenProvider.php                same shape as ImageGenProvider, format openrouter
 │   │   ├── VideoGenModel.php                   same shape as ImageGenModel; config holds the video defaults
-│   │   ├── VoiceProvider.php                   name/url/api_key(encrypted)/format/instructions/prompt — seeded, not user_id-owned
+│   │   ├── VoiceProvider.php                   user_id/name/url/api_key(encrypted)/format/instructions/prompt — user-owned
 │   │   ├── VoiceModel.php                      provider_id/name/endpoint/voices/config/prompt
 │   │   ├── DiscordServer.php                   discord_guild_id/name — global catalog, synced from discovery
 │   │   ├── DiscordChannel.php                  discord_server_id/discord_channel_id/name
@@ -1622,7 +1620,7 @@ laravel-vera/
 │   └── ai.php                                  default provider + embedding + stt + tts (fallback) + image_gen (fallback) + video_gen (fallback + PUBLIC_TUNNEL_URL) + telegram + discord
 ├── database/
 │   ├── migrations/                             all tables, incl. voice_providers/voice_models + discord_servers/channels + worlds/world_residents/world_user/world_sessions
-│   └── seeders/VoiceProviderSeeder.php         seeds the TTS catalog (Orpheus, KittenTTS); re-run to add more
+│   └── seeders/VoiceProviderSeeder.php         seeds the TTS presets for every user; safe to re-run
 ├── routes/
 │   ├── web.php                                 SPA entry + auth routes + /vendor/vad/{file}
 │   ├── api.php                                 all API routes (sanctum protected)

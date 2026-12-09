@@ -163,14 +163,14 @@ class ConversationController extends Controller
     public function store(Request $request, int $assistant): JsonResponse
     {
         $validated = $request->validate([
-            'worldId' => ['nullable', 'integer', 'exists:worlds,id'],
+            'worldId' => ['nullable', 'integer', 'required_with:worldSessionId', 'exists:worlds,id'],
             'worldSessionId' => ['nullable', 'integer', 'exists:world_sessions,id'],
         ]);
 
         $assistantUser = $this->resolveAssistantUser($request, $assistant);
 
         $world = isset($validated['worldId'])
-            ? $request->user()->worlds()->find($validated['worldId'])
+            ? $request->user()->worlds()->findOrFail($validated['worldId'])
             : null;
         $resident = $world?->residents()->where('assistant_id', $assistant)->first();
 

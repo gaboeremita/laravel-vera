@@ -177,7 +177,11 @@ class SettingsController extends Controller
     public function selectVoiceModel(Request $request, int $assistant): JsonResponse
     {
         $validated = $request->validate([
-            'tts_model_id' => ['nullable', 'integer', 'exists:voice_models,id'],
+            'tts_model_id' => [
+                'nullable',
+                'integer',
+                Rule::exists('voice_models', 'id')->where(fn ($q) => $q->whereIn('provider_id', $request->user()->voiceProviders()->select('id'))),
+            ],
         ]);
 
         $settings = $request->user()->settings()

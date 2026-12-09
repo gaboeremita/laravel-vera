@@ -3,14 +3,19 @@
 namespace Database\Seeders;
 
 use App\Enums\VoiceProviderFormat;
-use App\Models\VoiceProvider;
+use App\Models\User;
 use Illuminate\Database\Seeder;
 
 class VoiceProviderSeeder extends Seeder
 {
     public function run(): void
     {
-        $orpheus = VoiceProvider::updateOrCreate(
+        User::query()->each(fn (User $user) => $this->seedFor($user));
+    }
+
+    private function seedFor(User $user): void
+    {
+        $orpheus = $user->voiceProviders()->updateOrCreate(
             ['name' => 'Orpheus'],
             [
                 'url' => 'http://127.0.0.1:5005/v1/audio/speech',
@@ -31,7 +36,7 @@ class VoiceProviderSeeder extends Seeder
             ]
         );
 
-        $kitten = VoiceProvider::updateOrCreate(
+        $kitten = $user->voiceProviders()->updateOrCreate(
             ['name' => 'KittenTTS'],
             [
                 'url' => 'http://127.0.0.1:8005/v1/audio/speech',
@@ -53,7 +58,7 @@ class VoiceProviderSeeder extends Seeder
             ]
         );
 
-        $openaiTts = VoiceProvider::updateOrCreate(
+        $openaiTts = $user->voiceProviders()->updateOrCreate(
             ['name' => 'OpenAI TTS'],
             [
                 'url' => 'https://api.openai.com/v1/audio/speech',
@@ -72,7 +77,7 @@ class VoiceProviderSeeder extends Seeder
             ]
         );
 
-        $deepgram = VoiceProvider::updateOrCreate(
+        $deepgram = $user->voiceProviders()->updateOrCreate(
             ['name' => 'Deepgram'],
             [
                 'url' => 'https://api.deepgram.com',
@@ -156,7 +161,7 @@ class VoiceProviderSeeder extends Seeder
             ]
         );
 
-        $elevenLabs = VoiceProvider::updateOrCreate(
+        $elevenLabs = $user->voiceProviders()->updateOrCreate(
             ['name' => 'ElevenLabs'],
             [
                 'url' => 'https://api.elevenlabs.io/v1/text-to-speech',

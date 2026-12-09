@@ -16,7 +16,7 @@ Use camelCase for PHP and JS variables, JS object properties and JSON/API keys. 
 Write no comments by default. Comment only a non-obvious why (a hidden constraint, workaround or gotcha), on its own line above the code, without narrating what the code does or how it got there.
 
 ## Mirror the closest sibling feature
-Build a new feature on the structure of its closest existing sibling: contracts, managers, provider classes, tools, jobs, events, table shapes, components, hooks and Tailwind classes. Video generation mirrors image generation.
+Build a new feature on the structure of its closest existing sibling: the same contracts, managers, provider classes, tools, jobs, events, table shapes, components, hooks and Tailwind classes. Reuse the sibling's code rather than copying it. When the new feature would repeat the sibling's code with only names changed, move that code into a shared base both use, and keep only the real differences in each feature.
 
 ## Delegate decisions to the LLM
 When the model can judge something from context (whether to call a tool, whether a condition holds), leave it to prose and tool descriptions. Code enforces only resources, recorded state and per-session resident sentiments.

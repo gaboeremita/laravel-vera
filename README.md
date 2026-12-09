@@ -51,7 +51,7 @@ php artisan migrate
 # Seed emotions
 php artisan emotions:sync
 
-# Seed the voice provider catalog (optional — only needed for Voice Mode)
+# Seed voice provider presets for every existing user (optional — only needed for Voice Mode; run again after registering)
 php artisan db:seed --class=VoiceProviderSeeder
 
 # Link public storage (required for emotion images and user uploads)
@@ -183,7 +183,7 @@ The active model is selected per-user via the **SELECT** button in the Providers
 
 ### Voice Providers
 
-TTS is pluggable and DB-managed the same way LLM providers are, with the same full add/edit/delete UI. `php artisan db:seed --class=VoiceProviderSeeder` (see `database/seeders/VoiceProviderSeeder.php`) still exists and still runs, but only as a convenience — it pre-populates two ready-to-use self-hosted entries (Orpheus, KittenTTS); it's not the only way to add a provider.
+TTS is pluggable and DB-managed the same way LLM providers are: each user owns their voice providers, with the same full add/edit/delete UI. `php artisan db:seed --class=VoiceProviderSeeder` (see `database/seeders/VoiceProviderSeeder.php`) gives every existing user ready-to-use presets (Orpheus, KittenTTS, OpenAI TTS, Deepgram, ElevenLabs).
 
 Each provider has:
 - A base URL, a format, and an optional API key. Four formats are supported: `openai_compatible` (any backend speaking the OpenAI TTS request shape `{model, input, voice}` → raw audio — self-hosted backends like Orpheus/KittenTTS), `openai_tts` (OpenAI's own TTS API, adds a steerable `instructions` field), `deepgram`, and `elevenlabs`
@@ -295,7 +295,7 @@ Speak to an assistant instead of typing, and hear replies read back. Fully optio
 
 Voice mode needs two things answering over HTTP: an STT endpoint and one or more TTS endpoints. None of this is managed by the app, the queue, or Herd — they're external services you run and point the app at.
 
-STT is a single fixed backend, pointed at via `AI_STT_URL` in `.env` — the app only depends on `WhisperSttProvider` talking to it. TTS is pluggable and DB-managed (see [Voice Providers](#voice-providers) above): each backend gets a `VoiceProvider` row via `VoiceProviderSeeder`, and any backend speaking the OpenAI-compatible `/v1/audio/speech` shape works with zero new PHP code — only a new seed entry.
+STT is a single fixed backend, pointed at via `AI_STT_URL` in `.env` — the app only depends on `WhisperSttProvider` talking to it. TTS is pluggable and DB-managed (see [Voice Providers](#voice-providers) above): each backend is a `VoiceProvider` row, added on the Voice page or by `VoiceProviderSeeder`, and any backend speaking the OpenAI-compatible `/v1/audio/speech` shape works with zero new PHP code.
 
 `whisper-server` only decodes WAV natively. Run it with `--convert` (shown below) so it ffmpeg-transcodes any other input format — e.g. the OGG/Opus files Discord voice messages arrive as — to WAV before decoding; without it, non-WAV audio fails with a plain `400 Invalid request` response.
 
@@ -519,7 +519,7 @@ laravel-vera/
 │   │   ├── ImageGenModel.php                  # User-managed image-gen model
 │   │   ├── VideoGenProvider.php               # User-managed video-gen provider
 │   │   ├── VideoGenModel.php                  # User-managed video-gen model (config holds duration/resolution/aspect_ratio/generate_audio/timeout)
-│   │   ├── VoiceProvider.php                 # User-managed TTS provider (seeder pre-populates 2 convenience entries)
+│   │   ├── VoiceProvider.php                 # User-owned TTS provider (seeder pre-populates presets)
 │   │   ├── VoiceModel.php                    # User-managed TTS model
 │   │   ├── DiscordServer.php                 # Known Discord server (guild id + name)
 │   │   ├── DiscordChannel.php                # Known Discord channel, belongs to a DiscordServer
@@ -610,7 +610,7 @@ laravel-vera/
 │   │   ├── add_posture_to_poses_table.php    # poses.posture; uniqueness per assistant, name and posture
 │   │   └── create_world_session_residents_table.php # A resident's saved position, spot and posture per session
 │   └── seeders/
-│       └── VoiceProviderSeeder.php           # Seeds the TTS catalog (Orpheus, KittenTTS) — re-run to add more
+│       └── VoiceProviderSeeder.php           # Seeds the TTS presets for every user — safe to re-run
 ├── resources/js/
 │   ├── app.jsx                               # React entry + React Router routes
 │   ├── contexts/
@@ -750,7 +750,7 @@ laravel-vera/
 - **Telegram integration** — long-poll bot for interacting with any configured assistant via Telegram
 - **Discord integration** — assistants respond in Discord via a separate bridge service, with per-channel trigger modes (off/always/on mention/on mention-by-name), per-server and per-channel prompt context, and shared awareness between assistants configured for the same channel. See [Discord Integration](#discord-integration)
 - **Voice Mode** — speak to an assistant and hear replies read back; local STT (whisper.cpp, single fixed backend) and pluggable, DB-managed TTS. See [Voice Mode](#voice-mode)
-- **Provider-agnostic TTS** — any backend speaking the OpenAI-compatible `/v1/audio/speech` shape plugs in via a seeded `VoiceProvider`/`VoiceModel` row, no new code. Orpheus and KittenTTS confirmed working
+- **Provider-agnostic TTS** — any backend speaking the OpenAI-compatible `/v1/audio/speech` shape plugs in via a `VoiceProvider`/`VoiceModel` row, no new code. Orpheus and KittenTTS confirmed working
 - **Per-provider/per-model voice prompts** — backend-specific instructions (e.g. Orpheus's inline vocal tags) live on the `VoiceProvider`/`VoiceModel` record and are injected only while that backend is active, via the same visual prompt-tree editor used for assistant prompts
 - **Agent mode** — assistants can be switched to an agentic loop that calls tools (`get_current_datetime`, `basic_calculator`, `generate_image`, `generate_video`) across multiple steps before replying, with a step limit, per-tool timeout/retry, and a live progress indicator in the chat UI. See [Agent Mode](#agent-mode)
 - **Image generation** — DB-managed, user-editable provider/model catalog (same pattern as LLM providers); generate an image manually via `/create-image <description>` in chat, or let an agent-mode assistant call it as a tool. See [Image Generation Providers](#image-generation-providers)

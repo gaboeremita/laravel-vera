@@ -36,6 +36,24 @@ it('creates a conversation scoped to a world session', function () {
     expect($conversation->world_session_id)->toBe($session->id);
 });
 
+it('requires the world when a world session is given', function () {
+    [$user, , $worldUser, $assistant] = setUpWorldSessionAssistant();
+    $session = WorldSession::factory()->for($worldUser)->create();
+
+    $this->actingAs($user)->postJson(route('conversations.store', $assistant), [
+        'worldSessionId' => $session->id,
+    ])->assertUnprocessable()->assertJsonValidationErrors('worldId');
+});
+
+it('refuses a world the user does not have', function () {
+    [$user, , , $assistant] = setUpWorldSessionAssistant();
+    $otherWorld = Region::factory()->forUser(User::factory()->create())->create();
+
+    $this->actingAs($user)->postJson(route('conversations.store', $assistant), [
+        'worldId' => $otherWorld->world_id,
+    ])->assertNotFound();
+});
+
 it('finds the same session-scoped conversation on a repeat store call', function () {
     [$user, $world, $worldUser, $assistant] = setUpWorldSessionAssistant();
     $session = WorldSession::factory()->for($worldUser)->create();

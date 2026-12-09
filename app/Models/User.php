@@ -69,6 +69,11 @@ class User extends Authenticatable
         return $this->hasMany(VideoGenProvider::class);
     }
 
+    public function voiceProviders(): HasMany
+    {
+        return $this->hasMany(VoiceProvider::class);
+    }
+
     public function assistants(): BelongsToMany
     {
         return $this->belongsToMany(Assistant::class)

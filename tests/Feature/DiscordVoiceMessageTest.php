@@ -30,15 +30,13 @@ function setUpDiscordAssistantWithTts(array $settingsData = []): array
 {
     [$user, $assistant] = setUpDiscordAssistant($settingsData);
 
-    $voiceProvider = VoiceProvider::create([
-        'user_id' => $user->id,
+    $voiceProvider = VoiceProvider::factory()->for($user)->create([
         'name' => 'Fake TTS',
         'url' => 'https://fake-tts.test',
         'format' => 'openai_compatible',
     ]);
 
-    $voiceModel = VoiceModel::create([
-        'provider_id' => $voiceProvider->id,
+    $voiceModel = VoiceModel::factory()->for($voiceProvider, 'provider')->create([
         'name' => 'Fake Voice Model',
         'endpoint' => 'tts-1',
         'voices' => ['nova'],
@@ -470,15 +468,13 @@ test('[US2] synthesized reply uses the voice selected in settings', function () 
     [$user, $assistant] = setUpDiscordAssistant(['discordVoiceResponseMode' => 'both']);
     mockStt('Hello there');
 
-    $voiceProvider = VoiceProvider::create([
-        'user_id' => $user->id,
+    $voiceProvider = VoiceProvider::factory()->for($user)->create([
         'name' => 'ElevenLabs',
         'url' => 'https://fake-elevenlabs.test/v1/text-to-speech',
         'format' => 'elevenlabs',
     ]);
 
-    $voiceModel = VoiceModel::create([
-        'provider_id' => $voiceProvider->id,
+    $voiceModel = VoiceModel::factory()->for($voiceProvider, 'provider')->create([
         'name' => 'Multilingual v2',
         'endpoint' => 'eleven_multilingual_v2',
         'voices' => ['default-voice-id', 'chosen-voice-id'],
