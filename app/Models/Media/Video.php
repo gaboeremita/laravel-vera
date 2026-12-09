@@ -3,6 +3,7 @@
 namespace App\Models\Media;
 
 use App\Enums\VideoStatus;
+use App\Models\Ai\VideoGenModel;
 use Database\Factories\Media\VideoFactory;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
@@ -10,7 +11,6 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\MorphTo;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Str;
-use App\Models\Ai\VideoGenModel;
 
 class Video extends Model
 {

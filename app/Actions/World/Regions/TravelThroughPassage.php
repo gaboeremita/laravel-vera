@@ -3,6 +3,7 @@
 namespace App\Actions\World\Regions;
 
 use App\Actions\World\Quests\AnnounceZonesEntered;
+use App\Actions\World\Residents\ResolveResidentRegion;
 use App\Enums\Posture;
 use App\Events\World\Quests\PlayerEnteredRegion;
 use App\Models\World\Regions\PassageLink;
@@ -12,7 +13,6 @@ use App\Models\World\Sessions\WorldSessionResident;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
-use App\Actions\World\Residents\ResolveResidentRegion;
 
 class TravelThroughPassage
 {

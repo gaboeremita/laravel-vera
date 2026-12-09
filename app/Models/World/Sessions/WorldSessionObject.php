@@ -2,12 +2,12 @@
 
 namespace App\Models\World\Sessions;
 
+use App\Models\World\Regions\Region;
 use Database\Factories\World\Sessions\WorldSessionObjectFactory;
 use Illuminate\Database\Eloquent\Attributes\Fillable;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
-use App\Models\World\Regions\Region;
 
 /**
  * What activity effects changed about one object of the region, for one session.

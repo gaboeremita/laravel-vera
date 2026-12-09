@@ -3,14 +3,14 @@
 namespace App\Models\Assistants;
 
 use App\Events\World\Quests\ResidentSentimentsChanged;
+use App\Models\Conversations\Conversation;
+use App\Models\World\Residents\WorldResident;
+use App\Models\World\Sessions\WorldSession;
 use Database\Factories\Assistants\SentimentFactory;
 use Illuminate\Database\Eloquent\Attributes\Fillable;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
-use App\Models\Conversations\Conversation;
-use App\Models\World\Residents\WorldResident;
-use App\Models\World\Sessions\WorldSession;
 
 /**
  * How the assistant feels about the user in one conversation: a score from

@@ -7,6 +7,11 @@ use App\Enums\AssistantKind;
 use App\Enums\AssistantMode;
 use App\Enums\AssistantPortraitType;
 use App\Enums\Posture;
+use App\Models\Archives\Archive;
+use App\Models\Conversations\Conversation;
+use App\Models\Media\Image;
+use App\Models\User;
+use App\Models\World\Residents\WorldResident;
 use Database\Factories\Assistants\AssistantFactory;
 use Illuminate\Database\Eloquent\Attributes\Fillable;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
@@ -17,11 +22,6 @@ use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Database\Eloquent\Relations\MorphMany;
 use Illuminate\Database\Eloquent\Relations\MorphOne;
 use Illuminate\Support\Collection;
-use App\Models\Archives\Archive;
-use App\Models\Conversations\Conversation;
-use App\Models\Media\Image;
-use App\Models\User;
-use App\Models\World\Residents\WorldResident;
 
 #[Fillable(['name', 'slug', 'description', 'prompt', 'opening_message', 'archive_id', 'mode', 'agent_config', 'portrait_type', 'kind', 'sentiment_definitions', 'hovers', 'shimmers', 'body'])]
 class Assistant extends Model

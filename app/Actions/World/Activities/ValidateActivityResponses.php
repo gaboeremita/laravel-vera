@@ -3,8 +3,8 @@
 namespace App\Actions\World\Activities;
 
 use App\Models\World\Facts\Fact;
-use App\Models\World\World;
 use App\Models\World\Residents\WorldResident;
+use App\Models\World\World;
 
 /**
  * Checks a list of responses against its shape and the world it belongs to,

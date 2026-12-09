@@ -2,10 +2,13 @@
 
 namespace App\Actions\World\Facts;
 
+use App\Actions\World\Inventory\ResolveInventory;
+use App\Actions\World\Narration\Narrate;
+use App\Actions\World\Narration\ResolveNarratorModel;
 use App\Models\Conversations\Conversation;
-use App\Models\World\Inventory\CreditTransaction;
-use App\Models\World\Facts\Fact;
 use App\Models\Conversations\Message;
+use App\Models\World\Facts\Fact;
+use App\Models\World\Inventory\CreditTransaction;
 use App\Models\World\Regions\Region;
 use App\Models\World\Residents\WorldResident;
 use App\Models\World\Sessions\WorldSession;
@@ -13,9 +16,6 @@ use App\Services\AgentLoop\Tools\World\Facts\VerdictTool;
 use App\Services\LlmResponseTagParser;
 use RuntimeException;
 use Throwable;
-use App\Actions\World\Inventory\ResolveInventory;
-use App\Actions\World\Narration\Narrate;
-use App\Actions\World\Narration\ResolveNarratorModel;
 
 /**
  * Judges, with a model that isn't playing the character, whether the moment

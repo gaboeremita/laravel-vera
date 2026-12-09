@@ -1,15 +1,15 @@
 <?php
 
-use App\Models\World\Activities\ActivityTerms;
 use App\Models\Archives\Archive;
 use App\Models\Archives\ArchiveEntry;
 use App\Models\Assistants\Assistant;
+use App\Models\User;
+use App\Models\World\Activities\ActivityTerms;
 use App\Models\World\Inventory\InventoryItem;
 use App\Models\World\Inventory\Item;
-use App\Models\World\Regions\Region;
 use App\Models\World\Inventory\StartingInventory;
 use App\Models\World\Inventory\StartingInventoryItem;
-use App\Models\User;
+use App\Models\World\Regions\Region;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 
 uses(RefreshDatabase::class);

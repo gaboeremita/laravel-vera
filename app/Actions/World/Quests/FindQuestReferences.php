@@ -7,8 +7,8 @@ use App\Models\World\Facts\Fact;
 use App\Models\World\Inventory\Item;
 use App\Models\World\Quests\Quest;
 use App\Models\World\Regions\Region;
-use App\Models\World\World;
 use App\Models\World\Residents\WorldResident;
+use App\Models\World\World;
 use Illuminate\Support\Collection;
 
 /**

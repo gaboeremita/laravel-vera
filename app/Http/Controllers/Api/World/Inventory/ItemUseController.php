@@ -3,9 +3,9 @@
 namespace App\Http\Controllers\Api\World\Inventory;
 
 use App\Actions\World\Facts\LearnFact;
-use App\Actions\World\Narration\Narrate;
 use App\Actions\World\Inventory\ResolveInventory;
 use App\Actions\World\Inventory\TransferInventory;
+use App\Actions\World\Narration\Narrate;
 use App\Enums\World\RevealSource;
 use App\Exceptions\World\NarratorUnavailable;
 use App\Http\Controllers\Controller;

@@ -3,13 +3,13 @@
 namespace App\Models\World\Inventory;
 
 use App\Enums\World\HandoverRequestStatus;
+use App\Models\Conversations\Conversation;
+use App\Models\World\Sessions\WorldSession;
 use Database\Factories\World\Inventory\HandoverRequestFactory;
 use Illuminate\Database\Eloquent\Attributes\Fillable;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
-use App\Models\Conversations\Conversation;
-use App\Models\World\Sessions\WorldSession;
 
 #[Fillable(['world_session_id', 'conversation_id', 'inventory_id', 'credits', 'items', 'reason', 'status', 'answered_at'])]
 class HandoverRequest extends Model

@@ -3,15 +3,6 @@
 namespace App\Models\World;
 
 use App\Enums\AssistantKind;
-use Database\Factories\World\WorldFactory;
-use Illuminate\Database\Eloquent\Attributes\Fillable;
-use Illuminate\Database\Eloquent\Attributes\Hidden;
-use Illuminate\Database\Eloquent\Factories\HasFactory;
-use Illuminate\Database\Eloquent\Model;
-use Illuminate\Database\Eloquent\Relations\BelongsTo;
-use Illuminate\Database\Eloquent\Relations\BelongsToMany;
-use Illuminate\Database\Eloquent\Relations\HasMany;
-use Illuminate\Database\Eloquent\Relations\MorphOne;
 use App\Models\Ai\AiModel;
 use App\Models\Media\Image;
 use App\Models\User;
@@ -21,6 +12,15 @@ use App\Models\World\Quests\Campaign;
 use App\Models\World\Quests\Quest;
 use App\Models\World\Regions\Region;
 use App\Models\World\Residents\WorldResident;
+use Database\Factories\World\WorldFactory;
+use Illuminate\Database\Eloquent\Attributes\Fillable;
+use Illuminate\Database\Eloquent\Attributes\Hidden;
+use Illuminate\Database\Eloquent\Factories\HasFactory;
+use Illuminate\Database\Eloquent\Model;
+use Illuminate\Database\Eloquent\Relations\BelongsTo;
+use Illuminate\Database\Eloquent\Relations\BelongsToMany;
+use Illuminate\Database\Eloquent\Relations\HasMany;
+use Illuminate\Database\Eloquent\Relations\MorphOne;
 
 #[Fillable(['name', 'slug', 'description', 'assistant_context_prompt', 'npc_context_prompt', 'spawn_region_id', 'spawn_passage_id', 'narrator_model_id', 'review_reveals', 'sentiment_definitions', 'creator_password'])]
 #[Hidden(['creator_password'])]

@@ -2,12 +2,12 @@
 
 namespace App\Models\Archives;
 
+use App\Models\World\Inventory\Item;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\MorphToMany;
-use App\Models\World\Inventory\Item;
 
 class ArchiveEntry extends Model
 {

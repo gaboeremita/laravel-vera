@@ -2,13 +2,13 @@
 
 namespace App\Models\Media;
 
+use App\Models\World\Inventory\Item;
 use Database\Factories\Media\SoundFactory;
 use Illuminate\Database\Eloquent\Attributes\Fillable;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Support\Facades\Storage;
-use App\Models\World\Inventory\Item;
 
 /**
  * A sound file stored once per content hash, so anything that uses the same

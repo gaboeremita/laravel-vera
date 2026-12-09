@@ -2,8 +2,8 @@
 
 use App\Enums\VideoStatus;
 use App\Jobs\PollVideoGeneration;
-use App\Models\Conversations\Message;
 use App\Models\Assistants\Pose;
+use App\Models\Conversations\Message;
 use App\Models\Media\Video;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Bus;

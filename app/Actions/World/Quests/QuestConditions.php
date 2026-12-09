@@ -3,8 +3,8 @@
 namespace App\Actions\World\Quests;
 
 use App\Contracts\World\QuestTrigger;
-use App\Models\World\Residents\WorldResident;
 use App\Models\World\Quests\WorldSessionQuest;
+use App\Models\World\Residents\WorldResident;
 
 /**
  * Evaluates a quest's condition trees.

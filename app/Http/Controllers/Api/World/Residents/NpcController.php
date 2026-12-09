@@ -6,13 +6,13 @@ use App\Actions\DeleteAssistantAssets;
 use App\Actions\World\Quests\FindQuestReferences;
 use App\Enums\AssistantKind;
 use App\Enums\AssistantMode;
+use App\Http\Controllers\Api\Assistants\AssistantController;
 use App\Http\Controllers\Controller;
 use App\Models\Assistants\Assistant;
 use App\Models\World\Residents\WorldResident;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Str;
-use App\Http\Controllers\Api\Assistants\AssistantController;
 
 class NpcController extends Controller
 {

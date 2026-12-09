@@ -2,8 +2,8 @@
 
 namespace App\Actions\World\Facts;
 
-use App\Enums\World\RevealSource;
 use App\Enums\TurnMode;
+use App\Enums\World\RevealSource;
 use App\Models\World\Facts\Fact;
 use App\Models\World\Facts\KnownFact;
 use App\Models\World\Residents\WorldResident;

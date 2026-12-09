@@ -8,10 +8,10 @@ use App\Http\Controllers\Controller;
 use App\Http\Requests\World\UpdateObjectStartingInventoryRequest;
 use App\Http\Requests\World\UpdatePlayerStartingInventoryRequest;
 use App\Http\Requests\World\UpdateResidentStartingInventoryRequest;
-use App\Models\World\Regions\Region;
 use App\Models\World\Inventory\StartingInventory;
-use App\Models\World\World;
+use App\Models\World\Regions\Region;
 use App\Models\World\Residents\WorldResident;
+use App\Models\World\World;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Support\Facades\Gate;
 

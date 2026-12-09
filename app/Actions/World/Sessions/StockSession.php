@@ -2,9 +2,9 @@
 
 namespace App\Actions\World\Sessions;
 
+use App\Actions\World\Inventory\ResolveInventory;
 use App\Models\World\Sessions\WorldSession;
 use Illuminate\Support\Facades\DB;
-use App\Actions\World\Inventory\ResolveInventory;
 
 class StockSession
 {

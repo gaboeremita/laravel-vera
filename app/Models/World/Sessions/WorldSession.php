@@ -3,12 +3,6 @@
 namespace App\Models\World\Sessions;
 
 use App\Enums\World\InventoryHolder;
-use Database\Factories\World\Sessions\WorldSessionFactory;
-use Illuminate\Database\Eloquent\Attributes\Fillable;
-use Illuminate\Database\Eloquent\Factories\HasFactory;
-use Illuminate\Database\Eloquent\Model;
-use Illuminate\Database\Eloquent\Relations\BelongsTo;
-use Illuminate\Database\Eloquent\Relations\HasMany;
 use App\Models\Conversations\Conversation;
 use App\Models\World\Facts\FactAcknowledgement;
 use App\Models\World\Facts\KnownFact;
@@ -23,6 +17,12 @@ use App\Models\World\Quests\WorldSessionQuest;
 use App\Models\World\Regions\Region;
 use App\Models\World\Residents\WorldResident;
 use App\Models\World\WorldUser;
+use Database\Factories\World\Sessions\WorldSessionFactory;
+use Illuminate\Database\Eloquent\Attributes\Fillable;
+use Illuminate\Database\Eloquent\Factories\HasFactory;
+use Illuminate\Database\Eloquent\Model;
+use Illuminate\Database\Eloquent\Relations\BelongsTo;
+use Illuminate\Database\Eloquent\Relations\HasMany;
 
 #[Fillable(['title', 'region_id', 'position', 'arrival_facing', 'creator_mode_at', 'frozen_resident_ids'])]
 class WorldSession extends Model

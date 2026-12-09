@@ -3,6 +3,11 @@
 namespace App\Models\Conversations;
 
 use App\Enums\ConversationStatus;
+use App\Models\Assistants\Assistant;
+use App\Models\Assistants\AssistantUser;
+use App\Models\User;
+use App\Models\World\Residents\WorldResident;
+use App\Models\World\Sessions\WorldSession;
 use Database\Factories\Conversations\ConversationFactory;
 use Illuminate\Database\Eloquent\Attributes\Fillable;
 use Illuminate\Database\Eloquent\Builder;
@@ -11,11 +16,6 @@ use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Database\Eloquent\Relations\MorphTo;
-use App\Models\Assistants\Assistant;
-use App\Models\Assistants\AssistantUser;
-use App\Models\User;
-use App\Models\World\Residents\WorldResident;
-use App\Models\World\Sessions\WorldSession;
 
 /**
  * Always between two parties: the owner, who started it, and the counterpart

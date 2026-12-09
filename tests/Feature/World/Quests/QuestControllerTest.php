@@ -1,11 +1,11 @@
 <?php
 
+use App\Models\User;
 use App\Models\World\Facts\Fact;
 use App\Models\World\Inventory\Item;
 use App\Models\World\Quests\Quest;
-use App\Models\World\Regions\Region;
-use App\Models\User;
 use App\Models\World\Quests\WorldSessionQuest;
+use App\Models\World\Regions\Region;
 use Database\Factories\World\Quests\QuestFactory;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 

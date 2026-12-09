@@ -4,6 +4,12 @@ namespace App\Models\World\Residents;
 
 use App\Enums\AssistantKind;
 use App\Enums\World\WorldResidentBehavior;
+use App\Models\Assistants\Assistant;
+use App\Models\Assistants\AssistantUser;
+use App\Models\User;
+use App\Models\World\Facts\Fact;
+use App\Models\World\Regions\Region;
+use App\Models\World\World;
 use App\Services\LlmProviders\LlmManager;
 use Database\Factories\World\Residents\WorldResidentFactory;
 use Illuminate\Database\Eloquent\Attributes\Fillable;
@@ -12,12 +18,6 @@ use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\BelongsToMany;
 use Illuminate\Database\Eloquent\Relations\HasMany;
-use App\Models\Assistants\Assistant;
-use App\Models\Assistants\AssistantUser;
-use App\Models\User;
-use App\Models\World\Facts\Fact;
-use App\Models\World\Regions\Region;
-use App\Models\World\World;
 
 #[Fillable(['region_id', 'assistant_id', 'position', 'rotation', 'behavior', 'behavior_settings', 'opening_message', 'custom_prompt', 'public_description', 'zone_access'])]
 class WorldResident extends Model

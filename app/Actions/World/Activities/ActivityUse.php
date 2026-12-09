@@ -2,8 +2,8 @@
 
 namespace App\Actions\World\Activities;
 
-use App\Models\World\Inventory\Inventory;
 use App\Models\World\Facts\KnownFact;
+use App\Models\World\Inventory\Inventory;
 use App\Models\World\Regions\Region;
 use App\Models\World\Sessions\WorldSession;
 use App\Models\World\Sessions\WorldSessionObject;

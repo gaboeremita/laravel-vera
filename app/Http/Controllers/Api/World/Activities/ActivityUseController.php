@@ -2,13 +2,13 @@
 
 namespace App\Http\Controllers\Api\World\Activities;
 
-use App\Actions\World\Inventory\ResolveInventory;
 use App\Actions\World\Activities\UseActivity;
+use App\Actions\World\Inventory\ResolveInventory;
 use App\Events\World\Quests\PlayerUsedActivity;
 use App\Exceptions\World\NarratorUnavailable;
 use App\Http\Controllers\Controller;
-use App\Models\World\Inventory\Inventory;
 use App\Models\World\Facts\KnownFact;
+use App\Models\World\Inventory\Inventory;
 use App\Traits\ResolvesWorldSession;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;

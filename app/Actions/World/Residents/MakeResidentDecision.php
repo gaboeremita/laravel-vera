@@ -61,6 +61,7 @@ class MakeResidentDecision
         private readonly ChatModelRunner $modelRunner,
         private readonly LlmResponseTagParser $tagParser,
         private readonly RecordResidentActivity $recordResidentActivity,
+        private readonly RecallResidentMemory $recallResidentMemory,
     ) {}
 
     /**
@@ -123,7 +124,7 @@ class MakeResidentDecision
         $director->except([...BuildResidentWorldPrompt::RESIDENT_TURN_EXCLUDED_SECTIONS, 'emotion tags', 'pose tags']);
         $director->withLongTermMemory($conversation);
 
-        $toolbox = new WorldToolbox($residentRegion, $location['zoneChain'], $occupiedSpots, $assistant->posturesByPoseName(), $companions, userAvailable: $busyWith === null, userInSight: $userInSight, residentPoint: $residentPoint, recall: fn () => app(RecallResidentMemory::class)->handle($assistant, $user), body: $assistant->body);
+        $toolbox = new WorldToolbox($residentRegion, $location['zoneChain'], $occupiedSpots, $assistant->posturesByPoseName(), $companions, userAvailable: $busyWith === null, userInSight: $userInSight, residentPoint: $residentPoint, recall: fn () => $this->recallResidentMemory->handle($assistant, $user), body: $assistant->body);
         $residentIdsInRoom = $residentPoint !== null ? $this->resolveWorldState->residentIdsInRoom($region->layout ?? [], $residentPoint, $positions['residents'] ?? []) : [];
         $residentInventory = $this->resolveInventory->forResident($session, $resident);
         $toolbox->withActivityGate(new ActivityGate($region, $residentInventory, $residentIdsInRoom));

@@ -1,8 +1,8 @@
 <?php
 
+use App\Models\User;
 use App\Models\World\Quests\Campaign;
 use App\Models\World\Quests\Quest;
-use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 
 uses(RefreshDatabase::class);

@@ -2,8 +2,8 @@
 
 namespace Database\Factories\World\Regions;
 
-use App\Models\World\Regions\Region;
 use App\Models\User;
+use App\Models\World\Regions\Region;
 use App\Models\World\World;
 use Illuminate\Database\Eloquent\Factories\Factory;
 

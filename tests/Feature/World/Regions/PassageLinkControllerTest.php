@@ -1,8 +1,8 @@
 <?php
 
+use App\Models\User;
 use App\Models\World\Regions\PassageLink;
 use App\Models\World\Regions\Region;
-use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 
 uses(RefreshDatabase::class);

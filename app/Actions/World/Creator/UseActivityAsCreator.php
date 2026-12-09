@@ -4,8 +4,8 @@ namespace App\Actions\World\Creator;
 
 use App\Actions\World\Activities\ActivityEffects;
 use App\Actions\World\Activities\ActivityUse;
-use App\Actions\World\Inventory\ResolveInventory;
 use App\Actions\World\Activities\UseActivity;
+use App\Actions\World\Inventory\ResolveInventory;
 use App\Models\World\Inventory\Inventory;
 use App\Models\World\Regions\Region;
 use App\Models\World\Sessions\WorldSession;

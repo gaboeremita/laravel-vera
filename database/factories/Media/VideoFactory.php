@@ -3,9 +3,9 @@
 namespace Database\Factories\Media;
 
 use App\Enums\VideoStatus;
+use App\Models\Ai\VideoGenModel;
 use App\Models\Conversations\Message;
 use App\Models\Media\Video;
-use App\Models\Ai\VideoGenModel;
 use Illuminate\Database\Eloquent\Factories\Factory;
 
 /**

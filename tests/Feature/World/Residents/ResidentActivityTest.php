@@ -1,8 +1,8 @@
 <?php
 
+use App\Models\User;
 use App\Models\World\Regions\Region;
 use App\Models\World\Residents\ResidentActivity;
-use App\Models\User;
 use App\Models\World\Sessions\WorldSession;
 use App\Models\World\WorldUser;
 use Illuminate\Foundation\Testing\RefreshDatabase;

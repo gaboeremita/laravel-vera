@@ -1,13 +1,13 @@
 <?php
 
 use App\Enums\World\RevealSource;
-use App\Models\World\Activities\ActivityTerms;
 use App\Models\Ai\AiModel;
+use App\Models\User;
+use App\Models\World\Activities\ActivityTerms;
 use App\Models\World\Facts\Fact;
-use App\Models\World\Inventory\InventoryItem;
 use App\Models\World\Facts\KnownFact;
 use App\Models\World\Facts\RevealAttempt;
-use App\Models\User;
+use App\Models\World\Inventory\InventoryItem;
 use App\Models\World\Sessions\WorldSession;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 

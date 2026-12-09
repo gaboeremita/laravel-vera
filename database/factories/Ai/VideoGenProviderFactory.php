@@ -3,8 +3,8 @@
 namespace Database\Factories\Ai;
 
 use App\Enums\VideoGenProviderFormat;
-use App\Models\User;
 use App\Models\Ai\VideoGenProvider;
+use App\Models\User;
 use Illuminate\Database\Eloquent\Factories\Factory;
 
 /**

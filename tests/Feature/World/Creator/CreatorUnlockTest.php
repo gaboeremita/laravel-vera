@@ -1,8 +1,8 @@
 <?php
 
 use App\Models\Conversations\Conversation;
-use App\Models\World\Regions\Region;
 use App\Models\User;
+use App\Models\World\Regions\Region;
 use App\Models\World\Sessions\WorldSessionResident;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 

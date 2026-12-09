@@ -1,8 +1,8 @@
 <?php
 
 use App\Events\VideoGenerationFinished;
-use App\Models\User;
 use App\Models\Media\Video;
+use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Broadcast;
 

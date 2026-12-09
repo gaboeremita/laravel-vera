@@ -1,7 +1,7 @@
 <?php
 
-use App\Models\World\Regions\Region;
 use App\Models\User;
+use App\Models\World\Regions\Region;
 use App\Models\World\World;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Http\UploadedFile;

@@ -2,9 +2,9 @@
 
 namespace App\Services\AgentLoop\Tools\World\Residents;
 
-use RuntimeException;
 use App\Services\AgentLoop\Tools\World\WorldTool;
 use App\Services\AgentLoop\Tools\World\WorldToolbox;
+use RuntimeException;
 
 class TalkToTool extends WorldTool
 {

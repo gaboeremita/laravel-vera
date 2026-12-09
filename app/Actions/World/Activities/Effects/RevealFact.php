@@ -6,8 +6,8 @@ use App\Actions\World\Activities\ActivityUse;
 use App\Actions\World\Facts\LearnFact;
 use App\Enums\World\RevealSource;
 use App\Models\World\Facts\Fact;
-use App\Models\World\World;
 use App\Models\World\Residents\WorldResident;
+use App\Models\World\World;
 
 /**
  * The player learns a fact.

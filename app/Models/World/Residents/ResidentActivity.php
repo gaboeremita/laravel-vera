@@ -2,12 +2,12 @@
 
 namespace App\Models\World\Residents;
 
+use App\Models\World\Sessions\WorldSession;
 use Database\Factories\World\Residents\ResidentActivityFactory;
 use Illuminate\Database\Eloquent\Attributes\Fillable;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
-use App\Models\World\Sessions\WorldSession;
 
 #[Fillable(['world_session_id', 'world_resident_id', 'source', 'verb', 'target', 'activity', 'reason', 'narration', 'zone_id', 'outcome', 'outcome_reason', 'finished_at'])]
 class ResidentActivity extends Model

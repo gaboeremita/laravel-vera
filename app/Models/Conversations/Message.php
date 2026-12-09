@@ -2,6 +2,8 @@
 
 namespace App\Models\Conversations;
 
+use App\Models\Media\Image;
+use App\Models\Media\Video;
 use Database\Factories\Conversations\MessageFactory;
 use Illuminate\Database\Eloquent\Casts\Attribute;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
@@ -9,8 +11,6 @@ use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\MorphOne;
 use Illuminate\Database\Eloquent\Relations\MorphTo;
-use App\Models\Media\Image;
-use App\Models\Media\Video;
 
 class Message extends Model
 {

@@ -3,6 +3,11 @@
 namespace App\Models\World\Regions;
 
 use App\Enums\AssistantKind;
+use App\Models\Media\Image;
+use App\Models\Media\Track;
+use App\Models\World\Activities\ActivityTerms;
+use App\Models\World\Residents\WorldResident;
+use App\Models\World\World;
 use Database\Factories\World\Regions\RegionFactory;
 use Illuminate\Database\Eloquent\Attributes\Fillable;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
@@ -11,11 +16,6 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Database\Eloquent\Relations\MorphOne;
 use Illuminate\Support\Facades\Storage;
-use App\Models\Media\Image;
-use App\Models\Media\Track;
-use App\Models\World\Activities\ActivityTerms;
-use App\Models\World\Residents\WorldResident;
-use App\Models\World\World;
 
 #[Fillable(['world_id', 'name', 'slug', 'description', 'environment_disk', 'environment_path', 'environment_original_name', 'assistant_context_prompt', 'npc_context_prompt', 'settings', 'layout'])]
 class Region extends Model

@@ -3,12 +3,12 @@
 namespace App\Models\World\Sessions;
 
 use App\Enums\Posture;
+use App\Models\World\Regions\Region;
+use App\Models\World\Residents\WorldResident;
 use Database\Factories\World\Sessions\WorldSessionResidentFactory;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
-use App\Models\World\Regions\Region;
-use App\Models\World\Residents\WorldResident;
 
 class WorldSessionResident extends Model
 {

@@ -2,8 +2,8 @@
 
 use App\Directors\PromptDirector;
 use App\Enums\TurnSection;
-use App\Models\Conversations\Conversation;
 use App\Models\Assistants\Pose;
+use App\Models\Conversations\Conversation;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Http;
 

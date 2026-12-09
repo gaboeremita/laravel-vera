@@ -3,8 +3,8 @@
 namespace App\Actions\World\Quests;
 
 use App\Models\World\Quests\Quest;
-use App\Models\World\Residents\WorldResident;
 use App\Models\World\Quests\WorldSessionQuest;
+use App\Models\World\Residents\WorldResident;
 use Illuminate\Support\Collection;
 use InvalidArgumentException;
 

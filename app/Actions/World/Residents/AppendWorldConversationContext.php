@@ -2,6 +2,10 @@
 
 namespace App\Actions\World\Residents;
 
+use App\Actions\World\Inventory\BuildHeldStatePrompt;
+use App\Actions\World\Inventory\ResolveInventory;
+use App\Actions\World\Navigation\ResolveSpotStacking;
+use App\Actions\World\Navigation\ResolveWorldState;
 use App\Directors\PromptDirector;
 use App\Enums\TurnSection;
 use App\Models\Assistants\Assistant;
@@ -9,10 +13,6 @@ use App\Models\Conversations\Conversation;
 use App\Models\World\Regions\Region;
 use App\Models\World\Sessions\WorldSession;
 use Illuminate\Auth\Access\AuthorizationException;
-use App\Actions\World\Inventory\BuildHeldStatePrompt;
-use App\Actions\World\Inventory\ResolveInventory;
-use App\Actions\World\Navigation\ResolveSpotStacking;
-use App\Actions\World\Navigation\ResolveWorldState;
 
 class AppendWorldConversationContext
 {

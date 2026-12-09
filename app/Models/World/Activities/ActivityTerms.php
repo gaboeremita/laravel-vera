@@ -2,13 +2,13 @@
 
 namespace App\Models\World\Activities;
 
+use App\Models\World\Regions\Region;
+use App\Models\World\Residents\WorldResident;
 use Database\Factories\World\Activities\ActivityTermsFactory;
 use Illuminate\Database\Eloquent\Attributes\Fillable;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
-use App\Models\World\Regions\Region;
-use App\Models\World\Residents\WorldResident;
 
 /**
  * What happens when the player uses one activity of an object: an ordered

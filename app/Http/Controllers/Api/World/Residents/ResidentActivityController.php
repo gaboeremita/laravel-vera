@@ -2,9 +2,9 @@
 
 namespace App\Http\Controllers\Api\World\Residents;
 
+use App\Actions\World\Navigation\ResolveWorldState;
 use App\Actions\World\Residents\RecordResidentActivity;
 use App\Actions\World\Residents\ResolveResidentRegion;
-use App\Actions\World\Navigation\ResolveWorldState;
 use App\Http\Controllers\Controller;
 use App\Models\World\Residents\ResidentActivity;
 use App\Traits\ResolvesWorldUser;

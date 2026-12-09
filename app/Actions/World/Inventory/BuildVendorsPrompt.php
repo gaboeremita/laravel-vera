@@ -2,14 +2,14 @@
 
 namespace App\Actions\World\Inventory;
 
+use App\Actions\World\Navigation\ResolveWorldState;
+use App\Actions\World\Residents\ResolveResidentRegion;
 use App\Models\World\Activities\ActivityTerms;
 use App\Models\World\Inventory\InventoryItem;
 use App\Models\World\Regions\Region;
 use App\Models\World\Residents\WorldResident;
 use App\Models\World\Sessions\WorldSession;
 use Illuminate\Support\Collection;
-use App\Actions\World\Navigation\ResolveWorldState;
-use App\Actions\World\Residents\ResolveResidentRegion;
 
 class BuildVendorsPrompt
 {

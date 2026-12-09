@@ -1,8 +1,8 @@
 <?php
 
 use App\Http\Resources\World\RegionResource;
-use App\Models\World\Regions\Region;
 use App\Models\User;
+use App\Models\World\Regions\Region;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Storage;

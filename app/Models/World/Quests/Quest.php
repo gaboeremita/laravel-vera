@@ -2,13 +2,13 @@
 
 namespace App\Models\World\Quests;
 
+use App\Models\World\World;
 use Database\Factories\World\Quests\QuestFactory;
 use Illuminate\Database\Eloquent\Attributes\Fillable;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
-use App\Models\World\World;
 
 /**
  * A quest written for a world. Everything but its key, title and campaign

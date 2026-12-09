@@ -2,10 +2,10 @@
 
 namespace App\Models\Discord;
 
+use App\Models\Assistants\AssistantUser;
 use Illuminate\Database\Eloquent\Attributes\Fillable;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
-use App\Models\Assistants\AssistantUser;
 
 #[Fillable(['assistant_user_id', 'discord_channel_id', 'trigger_mode', 'prompt'])]
 class AssistantDiscordChannel extends Model

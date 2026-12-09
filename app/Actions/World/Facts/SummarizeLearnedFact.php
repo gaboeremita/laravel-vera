@@ -2,10 +2,10 @@
 
 namespace App\Actions\World\Facts;
 
+use App\Actions\World\Narration\ResolveNarratorModel;
 use App\Models\World\Facts\KnownFact;
 use App\Models\World\World;
 use Throwable;
-use App\Actions\World\Narration\ResolveNarratorModel;
 
 /**
  * What the player was actually told about a fact, written once from the

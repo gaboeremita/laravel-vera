@@ -5,13 +5,13 @@ namespace App\Models\World\Quests;
 use App\Enums\World\EndingStatus;
 use App\Enums\World\QuestEventType;
 use App\Enums\World\QuestStatus;
+use App\Models\World\Sessions\WorldSession;
 use Database\Factories\World\Quests\WorldSessionQuestFactory;
 use Illuminate\Database\Eloquent\Attributes\Fillable;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
-use App\Models\World\Sessions\WorldSession;
 
 /**
  * One run of a quest in a session. A repeatable quest can have several.

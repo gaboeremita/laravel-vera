@@ -1,9 +1,9 @@
 <?php
 
-use App\Models\Assistants\AssistantUser;
-use App\Models\User;
 use App\Models\Ai\VideoGenModel;
 use App\Models\Ai\VideoGenProvider;
+use App\Models\Assistants\AssistantUser;
+use App\Models\User;
 use App\Services\VideoGenProviders\VideoGenManager;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 

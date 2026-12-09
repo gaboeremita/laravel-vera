@@ -2,6 +2,7 @@
 
 namespace App\Models\World\Facts;
 
+use App\Models\World\Residents\WorldResident;
 use Database\Factories\World\Facts\FactFactory;
 use Illuminate\Database\Eloquent\Attributes\Fillable;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
@@ -9,7 +10,6 @@ use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\BelongsToMany;
 use Illuminate\Database\Eloquent\Relations\HasMany;
-use App\Models\World\Residents\WorldResident;
 
 #[Fillable(['world_resident_id', 'topic', 'content', 'disclosure'])]
 class Fact extends Model

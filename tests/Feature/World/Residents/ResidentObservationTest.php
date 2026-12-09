@@ -2,8 +2,8 @@
 
 use App\Models\Assistants\AssistantUser;
 use App\Models\Conversations\Conversation;
-use App\Models\World\Regions\Region;
 use App\Models\User;
+use App\Models\World\Regions\Region;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Testing\TestResponse;

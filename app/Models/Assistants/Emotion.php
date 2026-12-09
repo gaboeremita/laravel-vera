@@ -3,13 +3,13 @@
 namespace App\Models\Assistants;
 
 use App\Models\Concerns\HasNormalizedBlendshapes;
+use App\Models\Media\Image;
+use App\Models\Media\Video;
 use Database\Factories\Assistants\EmotionFactory;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\MorphOne;
-use App\Models\Media\Image;
-use App\Models\Media\Video;
 
 class Emotion extends Model
 {

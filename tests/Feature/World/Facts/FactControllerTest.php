@@ -2,10 +2,10 @@
 
 use App\Enums\World\RevealSource;
 use App\Models\Ai\AiModel;
+use App\Models\User;
 use App\Models\World\Facts\Fact;
 use App\Models\World\Facts\KnownFact;
 use App\Models\World\Facts\RevealAttempt;
-use App\Models\User;
 use App\Models\World\Residents\WorldResident;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 

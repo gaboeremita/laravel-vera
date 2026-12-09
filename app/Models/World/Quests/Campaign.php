@@ -2,13 +2,13 @@
 
 namespace App\Models\World\Quests;
 
+use App\Models\World\World;
 use Database\Factories\World\Quests\CampaignFactory;
 use Illuminate\Database\Eloquent\Attributes\Fillable;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
-use App\Models\World\World;
 
 /**
  * A named group of a world's quests, with its own rubric for the ending

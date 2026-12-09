@@ -1,16 +1,16 @@
 <?php
 
-use App\Actions\World\Residents\RecallResidentMemory;
 use App\Actions\World\Inventory\ResolveInventory;
+use App\Actions\World\Residents\RecallResidentMemory;
 use App\Contracts\EmbeddingProvider;
 use App\Models\Archives\Archive;
 use App\Models\Archives\ArchiveEntry;
 use App\Models\Assistants\Assistant;
 use App\Models\Assistants\AssistantUser;
 use App\Models\Conversations\Conversation;
+use App\Models\Settings;
 use App\Models\World\Inventory\InventoryItem;
 use App\Models\World\Inventory\Item;
-use App\Models\Settings;
 use App\Models\World\Residents\WorldResident;
 use App\Models\World\Sessions\WorldSession;
 use App\Services\AgentLoop\Tools\World\Inventory\GiveTool;

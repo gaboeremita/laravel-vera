@@ -3,15 +3,15 @@
 namespace App\Models\World\Inventory;
 
 use App\Enums\World\InventoryHolder;
+use App\Models\World\Regions\Region;
+use App\Models\World\Residents\WorldResident;
+use App\Models\World\Sessions\WorldSession;
 use Database\Factories\World\Inventory\InventoryFactory;
 use Illuminate\Database\Eloquent\Attributes\Fillable;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
-use App\Models\World\Regions\Region;
-use App\Models\World\Residents\WorldResident;
-use App\Models\World\Sessions\WorldSession;
 
 /**
  * What one holder has in one session. A null credits balance or item quantity is unlimited;

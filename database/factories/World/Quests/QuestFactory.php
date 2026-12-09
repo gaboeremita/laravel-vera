@@ -3,8 +3,8 @@
 namespace Database\Factories\World\Quests;
 
 use App\Models\World\Quests\Quest;
-use App\Models\World\World;
 use App\Models\World\Residents\WorldResident;
+use App\Models\World\World;
 use Illuminate\Database\Eloquent\Factories\Factory;
 
 /**

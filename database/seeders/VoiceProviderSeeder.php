@@ -63,7 +63,7 @@ class VoiceProviderSeeder extends Seeder
             [
                 'url' => 'https://api.openai.com/v1/audio/speech',
                 'format' => VoiceProviderFormat::OpenAiTts,
-                'api_key' => env('OPENAI_API_KEY'),
+                'api_key' => config('services.openai.key'),
                 'instructions' => 'Requires an OpenAI API key. Add OPENAI_API_KEY to your .env file.',
             ]
         );
@@ -82,7 +82,7 @@ class VoiceProviderSeeder extends Seeder
             [
                 'url' => 'https://api.deepgram.com',
                 'format' => VoiceProviderFormat::Deepgram,
-                'api_key' => env('DEEPGRAM_API_KEY'),
+                'api_key' => config('services.deepgram.key'),
                 'instructions' => 'Requires a Deepgram API key. Add DEEPGRAM_API_KEY to your .env file.',
             ]
         );
@@ -166,7 +166,7 @@ class VoiceProviderSeeder extends Seeder
             [
                 'url' => 'https://api.elevenlabs.io/v1/text-to-speech',
                 'format' => VoiceProviderFormat::ElevenLabs,
-                'api_key' => env('ELEVENLABS_API_KEY'),
+                'api_key' => config('services.elevenlabs.key'),
                 'instructions' => "Requires an ElevenLabs API key. Add ELEVENLABS_API_KEY to your .env file.\n\n"
                     ."The seeded voices below are ElevenLabs' legacy Default voices, which ElevenLabs is retiring on Dec 31, 2026. "
                     .'Grab current voice IDs from your Voice Library (elevenlabs.io/app/voice-library) and add them as models below.',

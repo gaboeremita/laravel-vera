@@ -3,12 +3,12 @@
 namespace App\Models\World\Facts;
 
 use App\Enums\World\RevealSource;
+use App\Models\World\Sessions\WorldSession;
 use Database\Factories\World\Facts\KnownFactFactory;
 use Illuminate\Database\Eloquent\Attributes\Fillable;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
-use App\Models\World\Sessions\WorldSession;
 
 #[Fillable(['world_session_id', 'fact_id', 'source', 'source_name', 'summary'])]
 class KnownFact extends Model

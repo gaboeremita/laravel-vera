@@ -3,15 +3,15 @@
 namespace App\Models\World\Inventory;
 
 use App\Enums\World\InventoryHolder;
+use App\Models\World\Regions\Region;
+use App\Models\World\Residents\WorldResident;
+use App\Models\World\World;
 use Database\Factories\World\Inventory\StartingInventoryFactory;
 use Illuminate\Database\Eloquent\Attributes\Fillable;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
-use App\Models\World\Regions\Region;
-use App\Models\World\Residents\WorldResident;
-use App\Models\World\World;
 
 #[Fillable(['world_id', 'holder', 'world_resident_id', 'region_id', 'object_id', 'credits'])]
 class StartingInventory extends Model

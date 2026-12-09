@@ -4,8 +4,8 @@ namespace App\Actions\World\Inventory;
 
 use App\Enums\World\InventoryHolder;
 use App\Models\World\Inventory\Inventory;
-use App\Models\World\Regions\Region;
 use App\Models\World\Inventory\StartingInventory;
+use App\Models\World\Regions\Region;
 use App\Models\World\Residents\WorldResident;
 use App\Models\World\Sessions\WorldSession;
 use Illuminate\Support\Facades\DB;

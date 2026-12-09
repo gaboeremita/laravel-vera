@@ -4,8 +4,8 @@ namespace Database\Factories\World\Inventory;
 
 use App\Enums\World\InventoryHolder;
 use App\Models\World\Inventory\StartingInventory;
-use App\Models\World\World;
 use App\Models\World\Residents\WorldResident;
+use App\Models\World\World;
 use Illuminate\Database\Eloquent\Factories\Factory;
 
 /**

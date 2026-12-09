@@ -1,11 +1,12 @@
 <?php
 
-use App\Models\Assistants\AssistantUser;
-use App\Models\User;
 use App\Models\Ai\VoiceModel;
 use App\Models\Ai\VoiceProvider;
+use App\Models\Assistants\AssistantUser;
+use App\Models\User;
 use App\Services\TtsProviders\TtsManager;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\Http;
 
 uses(RefreshDatabase::class);
 
@@ -104,4 +105,56 @@ it('refuses to select another user\'s voice model', function () {
     $this->actingAs($assistantUser->user)->putJson(route('settings.selectVoiceModel', ['assistant' => $assistantUser->assistant_id]), [
         'tts_model_id' => $foreignModel->id,
     ])->assertUnprocessable()->assertJsonValidationErrors('tts_model_id');
+});
+
+it('saves the prompt of a provider and of a model', function () {
+    $user = User::factory()->create();
+    $model = VoiceModel::factory()->for(VoiceProvider::factory()->for($user), 'provider')->create();
+    $this->actingAs($user);
+
+    $this->patchJson(route('voice-providers.updatePrompt', ['id' => $model->provider_id]), [
+        'prompt' => ['instructions' => ['Use <laugh> sparingly.']],
+    ])->assertSuccessful();
+    $this->patchJson(route('voice-models.updatePrompt', ['provider' => $model->provider_id, 'model' => $model->id]), [
+        'prompt' => ['tts instructions' => 'Speak slowly.'],
+    ])->assertSuccessful();
+
+    expect($model->provider->fresh())
+        ->prompt->toBe(['instructions' => ['Use <laugh> sparingly.']])
+        ->url->toBe($model->provider->url);
+    expect($model->fresh())
+        ->prompt->toBe(['tts instructions' => 'Speak slowly.'])
+        ->voices->toBe(['tara']);
+});
+
+it('rejects a provider prompt without named sections', function () {
+    $provider = VoiceProvider::factory()->create();
+
+    $this->actingAs($provider->user)->patchJson(route('voice-providers.updatePrompt', ['id' => $provider->id]), [
+        'prompt' => ['one line', 'another line'],
+    ])->assertUnprocessable()->assertJsonValidationErrors(['prompt' => 'must be an object with named keys']);
+});
+
+it('speaks with the latest voice model and voice chosen on the page', function () {
+    $assistantUser = AssistantUser::factory()->create();
+    $provider = VoiceProvider::factory()->for($assistantUser->user)->create();
+    $firstModel = VoiceModel::factory()->for($provider, 'provider')->create(['endpoint' => 'first-model']);
+    $secondModel = VoiceModel::factory()->for($provider, 'provider')->create(['endpoint' => 'second-model']);
+    $assistant = ['assistant' => $assistantUser->assistant_id];
+    Http::preventStrayRequests();
+    Http::fake(['fake-tts.test/*' => Http::response('audio-bytes')]);
+    $this->actingAs($assistantUser->user);
+
+    $this->putJson(route('settings.selectVoiceModel', $assistant), ['tts_model_id' => $firstModel->id])->assertSuccessful();
+    $this->putJson(route('settings.updateVoice', $assistant), ['tts_voice' => 'leo'])->assertSuccessful();
+    $this->postJson(route('voice.synthesize', $assistant), ['text' => 'Hello'])->assertSuccessful()->assertContent('audio-bytes');
+
+    $this->putJson(route('settings.selectVoiceModel', $assistant), ['tts_model_id' => $secondModel->id])->assertSuccessful();
+    $this->putJson(route('settings.updateVoice', $assistant), ['tts_voice' => 'mia'])->assertSuccessful();
+    $this->postJson(route('voice.synthesize', $assistant), ['text' => 'Hello again'])->assertSuccessful();
+
+    expect(Http::recorded()->map(fn (array $exchange) => $exchange[0]->data())->all())->toBe([
+        ['model' => 'first-model', 'input' => 'Hello', 'voice' => 'leo'],
+        ['model' => 'second-model', 'input' => 'Hello again', 'voice' => 'mia'],
+    ]);
 });

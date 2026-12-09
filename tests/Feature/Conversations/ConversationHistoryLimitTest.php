@@ -2,8 +2,8 @@
 
 use App\Actions\BuildConversationHistory;
 use App\Models\Assistants\Assistant;
-use App\Models\Conversations\Conversation;
 use App\Models\Assistants\Pose;
+use App\Models\Conversations\Conversation;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 
 uses(RefreshDatabase::class);

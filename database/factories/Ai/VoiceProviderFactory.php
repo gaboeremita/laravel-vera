@@ -3,8 +3,8 @@
 namespace Database\Factories\Ai;
 
 use App\Enums\VoiceProviderFormat;
-use App\Models\User;
 use App\Models\Ai\VoiceProvider;
+use App\Models\User;
 use Illuminate\Database\Eloquent\Factories\Factory;
 
 /**

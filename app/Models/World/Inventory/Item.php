@@ -2,13 +2,6 @@
 
 namespace App\Models\World\Inventory;
 
-use Database\Factories\World\Inventory\ItemFactory;
-use Illuminate\Database\Eloquent\Attributes\Fillable;
-use Illuminate\Database\Eloquent\Builder;
-use Illuminate\Database\Eloquent\Factories\HasFactory;
-use Illuminate\Database\Eloquent\Model;
-use Illuminate\Database\Eloquent\Relations\BelongsTo;
-use Illuminate\Database\Eloquent\Relations\MorphOne;
 use App\Models\Archives\ArchiveEntry;
 use App\Models\Assistants\Assistant;
 use App\Models\Media\Image;
@@ -17,6 +10,13 @@ use App\Models\World\Facts\Fact;
 use App\Models\World\Residents\WorldResident;
 use App\Models\World\Sessions\WorldSession;
 use App\Models\World\World;
+use Database\Factories\World\Inventory\ItemFactory;
+use Illuminate\Database\Eloquent\Attributes\Fillable;
+use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Database\Eloquent\Factories\HasFactory;
+use Illuminate\Database\Eloquent\Model;
+use Illuminate\Database\Eloquent\Relations\BelongsTo;
+use Illuminate\Database\Eloquent\Relations\MorphOne;
 
 #[Fillable(['world_id', 'world_session_id', 'made_by_resident_id', 'name', 'description', 'base_price', 'contents', 'use_requirement', 'consumed_on_use', 'releases_credits', 'releases_items', 'sound_id', 'reveals_fact_id', 'state_entry_id', 'offered_by_assistant_id'])]
 class Item extends Model

@@ -2,19 +2,19 @@
 
 namespace App\Actions\World\Residents;
 
+use App\Actions\World\Navigation\ResolveWorldState;
 use App\Enums\AssistantBody;
 use App\Enums\ConversationStatus;
 use App\Enums\Posture;
 use App\Models\Assistants\Assistant;
+use App\Models\Assistants\Pose;
 use App\Models\Conversations\Conversation;
 use App\Models\Conversations\Message;
-use App\Models\Assistants\Pose;
 use App\Models\World\Regions\Region;
 use App\Models\World\Residents\ResidentActivity;
 use App\Models\World\Residents\WorldResident;
 use App\Models\World\Sessions\WorldSession;
 use Illuminate\Support\Str;
-use App\Actions\World\Navigation\ResolveWorldState;
 
 class BuildResidentWorldPrompt
 {

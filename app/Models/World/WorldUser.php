@@ -2,13 +2,13 @@
 
 namespace App\Models\World;
 
+use App\Models\User;
+use App\Models\World\Sessions\WorldSession;
 use Database\Factories\World\WorldUserFactory;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Database\Eloquent\Relations\Pivot;
-use App\Models\User;
-use App\Models\World\Sessions\WorldSession;
 
 class WorldUser extends Pivot
 {

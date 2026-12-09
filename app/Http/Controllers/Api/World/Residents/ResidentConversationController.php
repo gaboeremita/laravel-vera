@@ -2,8 +2,8 @@
 
 namespace App\Http\Controllers\Api\World\Residents;
 
-use App\Actions\World\Residents\StartResidentConversation;
 use App\Actions\World\Residents\GenerateResidentConversationTurn;
+use App\Actions\World\Residents\StartResidentConversation;
 use App\Enums\ConversationStatus;
 use App\Enums\Posture;
 use App\Http\Controllers\Controller;

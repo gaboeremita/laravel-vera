@@ -2,16 +2,16 @@
 
 namespace App\Models\Assistants;
 
+use App\Models\Conversations\Conversation;
+use App\Models\Discord\AssistantDiscordChannel;
+use App\Models\Discord\AssistantDiscordServer;
+use App\Models\User;
 use Database\Factories\Assistants\AssistantUserFactory;
 use Illuminate\Database\Eloquent\Attributes\Fillable;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Database\Eloquent\Relations\Pivot;
-use App\Models\Conversations\Conversation;
-use App\Models\Discord\AssistantDiscordChannel;
-use App\Models\Discord\AssistantDiscordServer;
-use App\Models\User;
 
 #[Fillable(['memory_prompt'])]
 class AssistantUser extends Pivot

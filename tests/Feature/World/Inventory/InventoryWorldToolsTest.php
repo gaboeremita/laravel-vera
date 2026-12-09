@@ -5,9 +5,9 @@ use App\Enums\World\HandoverRequestStatus;
 use App\Models\Assistants\Assistant;
 use App\Models\Assistants\AssistantUser;
 use App\Models\Conversations\Conversation;
+use App\Models\Settings;
 use App\Models\World\Inventory\HandoverRequest;
 use App\Models\World\Inventory\InventoryItem;
-use App\Models\Settings;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Http;
 

@@ -2,12 +2,12 @@
 
 namespace App\Models\World\Inventory;
 
+use App\Models\World\Sessions\WorldSession;
 use Database\Factories\World\Inventory\ItemTransferFactory;
 use Illuminate\Database\Eloquent\Attributes\Fillable;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
-use App\Models\World\Sessions\WorldSession;
 
 /**
  * One item's movement between inventories; a null side is outside every

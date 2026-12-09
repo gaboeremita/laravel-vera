@@ -2,10 +2,10 @@
 
 use App\Contracts\SttProvider;
 use App\Contracts\TtsProvider;
-use App\Models\Assistants\AssistantUser;
-use App\Models\Settings;
 use App\Models\Ai\VoiceModel;
 use App\Models\Ai\VoiceProvider;
+use App\Models\Assistants\AssistantUser;
+use App\Models\Settings;
 use App\Services\TtsProviders\TtsManager;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Http;

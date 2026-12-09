@@ -1,11 +1,11 @@
 <?php
 
-use App\Models\World\Activities\ActivityTerms;
 use App\Models\Assistants\Assistant;
 use App\Models\Assistants\AssistantUser;
-use App\Models\Conversations\Conversation;
 use App\Models\Assistants\Sentiment;
+use App\Models\Conversations\Conversation;
 use App\Models\User;
+use App\Models\World\Activities\ActivityTerms;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 
 uses(RefreshDatabase::class);

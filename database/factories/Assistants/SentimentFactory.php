@@ -2,8 +2,8 @@
 
 namespace Database\Factories\Assistants;
 
-use App\Models\Conversations\Conversation;
 use App\Models\Assistants\Sentiment;
+use App\Models\Conversations\Conversation;
 use Illuminate\Database\Eloquent\Factories\Factory;
 
 /**
