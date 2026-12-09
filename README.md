@@ -177,7 +177,9 @@ Each model has:
 - An endpoint/model identifier (e.g. `google/gemma-4-26b-a4b-it`)
 - An optional **thinking key** — the JSON field name in the API response holding the model's reasoning/chain-of-thought text (e.g. `reasoning`, `reasoning_content`); left blank if the model doesn't expose one
 - A **supports tool calling** toggle — required for the model to be usable by an agent-mode assistant
-- Config (JSON, validated against the provider's schema) and additional config (JSON, merged into the request body as-is — an escape hatch for anything the schema doesn't cover) and a prompt override
+- Config (JSON, validated against the provider's schema) and additional config (JSON, merged into the request body as-is — an escape hatch for anything the schema doesn't cover)
+
+Providers and models can each have a prompt, which is added to the prompt of every assistant and resident that uses them (see [Prompt Configuration](#prompt-configuration)).
 
 The active model is selected per-user via the **SELECT** button in the Providers UI. If no model is selected, the fallback config from `.env` is used.
 
@@ -272,6 +274,8 @@ The `SettingsController@show` endpoint returns `available_themes` by reading `Th
 Each assistant's prompt is stored as a JSON object in the `prompt` column of the `Assistant` model (database-driven). At request time, `PromptDirector` receives this JSON, filters sections as needed, and assembles it into the system prompt via `PromptBuilder`. Available emotions are injected automatically from the assistant's emotion set.
 
 The structure of the prompt JSON is flexible — any key becomes a section in the assembled system prompt. The `opening_message` field on the `Assistant` model is used as the first message when a new conversation is created.
+
+**LLM provider/model prompts** are plain text edited on the Providers page. They follow the assistant's own sections as `provider prompt` and then `model prompt`, whenever an assistant or resident speaks or acts: chat on every channel, reactions to the image, video and background commands, resident decisions and conversations, and quest rewards. An empty prompt adds no section. The narrator, quest judging, memory summaries and the writers of image, video and background descriptions don't receive them.
 
 **Voice provider/model prompts** work the same way but live outside the assistant's own prompt: when voice mode is active, `voice provider prompt` and `voice model prompt` are appended as their own sections, sourced from the active `VoiceProvider`/`VoiceModel`'s `prompt` field (edited on the Voice page, not the Prompt page). This is how backend-specific instructions — e.g. Orpheus's inline `<laugh>`/`<chuckle>`/etc. vocal tags — stay out of the assistant's own prompt entirely, so switching to a provider without that capability (like KittenTTS) doesn't leave behind instructions for tags it can't produce.
 

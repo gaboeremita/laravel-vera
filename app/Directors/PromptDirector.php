@@ -6,6 +6,7 @@ use App\Builders\PromptBuilder;
 use App\Contracts\EmbeddingProvider;
 use App\DTOs\PromptLayout;
 use App\Enums\TurnSection;
+use App\Models\Ai\AiModel;
 use App\Models\Archives\ArchiveEntry;
 use App\Models\Assistants\AssistantUser;
 use App\Models\Conversations\Conversation;
@@ -86,6 +87,23 @@ class PromptDirector
     public function append(string $key, mixed $value): static
     {
         $this->config = $this->merged($this->config, $key, $value);
+
+        return $this;
+    }
+
+    /**
+     * Add what the user wrote for every model of the provider, then for this
+     * model. The config-defined default model has neither.
+     */
+    public function withModelPrompts(?AiModel $aiModel): static
+    {
+        if (filled($aiModel?->provider->prompt)) {
+            $this->append('provider prompt', $aiModel->provider->prompt);
+        }
+
+        if (filled($aiModel?->prompt)) {
+            $this->append('model prompt', $aiModel->prompt);
+        }
 
         return $this;
     }

@@ -60,14 +60,15 @@ class ReactToCreatorMove
         $position = $session->residentStates()->where('world_resident_id', $resident->id)->value('position') ?? $resident->position;
         $zone = $position !== null ? $this->resolveWorldState->locate($region->layout ?? [], $position)['zone'] : null;
 
-        $director = new PromptDirector($assistant->prompt);
+        $aiModel = $this->llmManager->resolveModelForAssistantUser($assistantUser);
+
+        $director = (new PromptDirector($assistant->prompt))->withModelPrompts($aiModel);
         $this->appendWorldConversationContext->handle($director, $assistant, $region, $position !== null ? ['residents' => [$resident->id => $position]] : null, $session, current: $conversation);
         $director->except(BuildResidentWorldPrompt::RESIDENT_TURN_EXCLUDED_SECTIONS);
         $this->appendExpressionTags->handle($director, $assistant);
         $director->withLongTermMemory($conversation);
 
         $sentiment = Sentiment::of($conversation);
-        $aiModel = $this->llmManager->resolveModelForAssistantUser($assistantUser);
         $canUseTools = (bool) $aiModel?->supports_tools;
         $sentimentsPrompt = app(BuildSentimentsPrompt::class)->handle($sentiment, TurnMode::InCharacter, $canUseTools);
         if ($sentimentsPrompt !== null) {

@@ -5,11 +5,10 @@ namespace App\Models\Ai;
 use Database\Factories\Ai\VideoGenModelFactory;
 use Illuminate\Database\Eloquent\Attributes\Fillable;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
-use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 
 #[Fillable(['provider_id', 'name', 'endpoint', 'prompt', 'config', 'additional_config'])]
-class VideoGenModel extends Model
+class VideoGenModel extends ProviderModel
 {
     /** @use HasFactory<VideoGenModelFactory> */
     use HasFactory;
@@ -17,9 +16,8 @@ class VideoGenModel extends Model
     protected function casts(): array
     {
         return [
-            'config' => 'array',
+            ...parent::casts(),
             'additional_config' => 'array',
-            'prompt' => 'array',
         ];
     }
 

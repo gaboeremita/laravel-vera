@@ -88,18 +88,6 @@ class ImageGenPromptEnhancer
             return [];
         }
 
-        return array_filter([
-            $this->stringifyPrompt($imageGenModel->provider->prompt ?? null),
-            $this->stringifyPrompt($imageGenModel->prompt ?? null),
-        ]);
-    }
-
-    private function stringifyPrompt(mixed $prompt): ?string
-    {
-        if (empty($prompt)) {
-            return null;
-        }
-
-        return is_array($prompt) ? implode("\n", $prompt) : (string) $prompt;
+        return array_filter([$imageGenModel->provider->prompt ?? null, $imageGenModel->prompt]);
     }
 }

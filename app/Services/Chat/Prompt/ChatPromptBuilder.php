@@ -13,11 +13,13 @@ class ChatPromptBuilder
     public function __construct(private readonly Container $container) {}
 
     /**
-     * The assistant's prompt for the turn, with what each of the channel's contributors adds.
+     * The assistant's prompt for the turn, with the model's own prompts and what each of the channel's contributors adds.
      */
     public function build(ChatTurnContext $turn): PromptLayout
     {
-        $director = (new PromptDirector($turn->assistant->prompt))->except($turn->channel()->excludedSections());
+        $director = (new PromptDirector($turn->assistant->prompt))
+            ->except($turn->channel()->excludedSections())
+            ->withModelPrompts($turn->aiModel);
 
         foreach ($turn->channel()->promptContributors() as $contributor) {
             /** @var PromptContributor $contributor */

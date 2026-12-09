@@ -103,7 +103,9 @@ class GenerateResidentConversationTurn
         $region = $this->resolveResidentRegion->handle($session, $speakerResident);
         $assistantUser = AssistantUser::where('user_id', $session->worldUser->user_id)->where('assistant_id', $speaker->id)->firstOrFail();
 
-        $director = new PromptDirector($speaker->prompt);
+        $aiModel = $this->llmManager->resolveModelForAssistantUser($assistantUser);
+
+        $director = (new PromptDirector($speaker->prompt))->withModelPrompts($aiModel);
         $this->appendWorldConversationContext->handle($director, $speaker, $region, $positions, $session, current: $conversation);
         $director->append('talking with', $this->buildResidentWorldPrompt->conversationTurnInstruction($other->name));
         $director->except(BuildResidentWorldPrompt::RESIDENT_TURN_EXCLUDED_SECTIONS);
@@ -131,7 +133,6 @@ class GenerateResidentConversationTurn
             : ['role' => 'user', 'content' => "{$other->name}: {$message->content}"], $this->buildConversationHistory->residentMessages($conversation));
         $currentMessage = array_pop($history);
 
-        $aiModel = $this->llmManager->resolveModelForAssistantUser($assistantUser);
         $stop = new StopConversationTool;
         $tools = [$stop];
         $offer = null;

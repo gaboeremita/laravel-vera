@@ -5,11 +5,10 @@ namespace App\Models\Ai;
 use Database\Factories\Ai\ImageGenModelFactory;
 use Illuminate\Database\Eloquent\Attributes\Fillable;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
-use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 
 #[Fillable(['provider_id', 'name', 'endpoint', 'prompt', 'config', 'additional_config'])]
-class ImageGenModel extends Model
+class ImageGenModel extends ProviderModel
 {
     /** @use HasFactory<ImageGenModelFactory> */
     use HasFactory;
@@ -17,9 +16,8 @@ class ImageGenModel extends Model
     protected function casts(): array
     {
         return [
-            'config' => 'array',
+            ...parent::casts(),
             'additional_config' => 'array',
-            'prompt' => 'array',
         ];
     }
 

@@ -5,11 +5,10 @@ namespace App\Models\Ai;
 use Database\Factories\Ai\AiModelFactory;
 use Illuminate\Database\Eloquent\Attributes\Fillable;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
-use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 
 #[Fillable(['provider_id', 'name', 'endpoint', 'thinking_key', 'prompt', 'config', 'additional_config', 'supports_tools', 'cache_marks', 'conversation_key_field'])]
-class AiModel extends Model
+class AiModel extends ProviderModel
 {
     /** @use HasFactory<AiModelFactory> */
     use HasFactory;
@@ -17,7 +16,7 @@ class AiModel extends Model
     protected function casts(): array
     {
         return [
-            'config' => 'array',
+            ...parent::casts(),
             'additional_config' => 'array',
             'supports_tools' => 'boolean',
             'cache_marks' => 'boolean',

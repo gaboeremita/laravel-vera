@@ -103,7 +103,7 @@ class MakeResidentDecision
             ? $world->residents()->with('assistant')->find($validated['userBusyWith'])?->assistant->name
             : null;
         $busyWithOthers = collect($validated['busyResidents'] ?? [])->mapWithKeys(fn (array $busy) => [(int) $busy['id'] => $busy['talkingWith'] ?? null])->all();
-        $director = new PromptDirector($assistant->prompt);
+        $director = (new PromptDirector($assistant->prompt))->withModelPrompts($aiModel);
         $this->appendWorldConversationContext->handle($director, $assistant, $residentRegion, $positions, $session, $userActivity, $validated['stackedSpots'] ?? [], $busyWith, $residentActivity, $busyWithOthers, $conversation);
         $director->addToTurn(TurnSection::CurrentState, 'available activities', $this->buildResidentWorldPrompt->availableActivities($residentRegion, $assistant, $location, $occupiedSpots, $posture, $positions['user'] ?? null, $validated['userState']['spotId'] ?? null));
         $vendors = $assistant->body->trades() ? $this->buildVendorsPrompt->handle($session, $region, $resident, $positions) : null;

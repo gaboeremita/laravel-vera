@@ -117,18 +117,6 @@ class VideoGenPromptEnhancer
             return [];
         }
 
-        return array_filter([
-            $this->stringifyPrompt($videoGenModel->provider->prompt ?? null),
-            $this->stringifyPrompt($videoGenModel->prompt ?? null),
-        ]);
-    }
-
-    private function stringifyPrompt(mixed $prompt): ?string
-    {
-        if (empty($prompt)) {
-            return null;
-        }
-
-        return is_array($prompt) ? implode("\n", $prompt) : (string) $prompt;
+        return array_filter([$videoGenModel->provider->prompt ?? null, $videoGenModel->prompt]);
     }
 }

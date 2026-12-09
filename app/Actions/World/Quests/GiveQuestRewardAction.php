@@ -109,7 +109,10 @@ class GiveQuestRewardAction
         $session = $run->worldSession;
         $assistantUser = AssistantUser::where('assistant_id', $resident->assistant_id)->where('user_id', $session->worldUser->user_id)->firstOrFail();
         $region = app(ResolveResidentRegion::class)->handle($session, $resident);
-        $director = new PromptDirector($resident->assistant->prompt);
+        $llmManager = new LlmManager;
+        $aiModel = $llmManager->resolveModelForAssistantUser($assistantUser);
+
+        $director = (new PromptDirector($resident->assistant->prompt))->withModelPrompts($aiModel);
         app(AppendWorldConversationContext::class)->handle($director, $resident->assistant, $region);
         $director->except(self::EXCLUDED_PROMPT_SECTIONS);
         $director->append('the reward', implode(' ', array_filter([
@@ -117,7 +120,7 @@ class GiveQuestRewardAction
             $session->worldUser->world->sentimentNames() !== [] ? 'Let the quest move your feelings about the user too, usually 1 to 3 points each: someone rude who still got the job done might rise in one and fall in another.' : null,
         ])));
 
-        return [(new LlmManager)->forAssistantUser($assistantUser), $director->build()->fullText()];
+        return [$llmManager->forModel($aiModel), $director->build()->fullText()];
     }
 
     /**

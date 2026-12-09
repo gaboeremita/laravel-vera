@@ -62,7 +62,7 @@ Laravel Backend (API)
     |
     |-- Sanctum session auth (cookie + CSRF)
     |-- ChatMessageHandler runs every chat turn (web, Discord, Telegram) through one pipeline to the LlmProvider contract
-    |-- PromptDirector assembles system prompt from Assistant->prompt (DB) + active voice provider/model prompt (voice mode only)
+    |-- PromptDirector assembles system prompt from Assistant->prompt (DB) + LLM provider/model prompts + active voice provider/model prompt (voice mode only)
     |-- LlmManager resolves provider: user Settings → AiModel → AiProvider → GenericProvider or AnthropicProvider
     |-- TtsManager resolves provider: user Settings → VoiceModel → VoiceProvider → format's provider class
     |-- Both fall back to config/ai.php if nothing selected
@@ -430,9 +430,11 @@ The system prompt is assembled entirely on the backend from data stored in the d
 Renders a prompt config array recursively into natural language. Strings pass through as-is, sequential arrays become comma-separated lists, associative arrays become labeled sub-sections.
 
 **`App\Directors\PromptDirector`**
-Accepts the `Assistant->prompt` JSON array (from DB) as its config. Supports `only([...])`, `except([...])`, and `append(key, value)` for injecting dynamic data (e.g. emotion tags, retrieved lore, voice provider/model prompts — see [Prompt Architecture for Voice Mode](#prompt-architecture-for-voice-mode)). Called on every chat turn. Also supports `withRetrieval()` for RAG — embedding the user's message and retrieving semantically similar archive entries — and `withDiscordEnvironment()`, called only from `DiscordEnvironmentPrompt`, which injects server/channel prompt context and sibling-assistant awareness (see [Discord Integration](#discord-integration)).
+Accepts the `Assistant->prompt` JSON array (from DB) as its config. Supports `only([...])`, `except([...])`, and `append(key, value)` for injecting dynamic data (e.g. emotion tags, retrieved lore, voice provider/model prompts — see [Prompt Architecture for Voice Mode](#prompt-architecture-for-voice-mode)). Called on every chat turn. `withModelPrompts(?AiModel)` adds the LLM provider's prompt and then the model's as the unchanging sections `provider prompt` and `model prompt`, skipping empty ones; every place where an assistant or resident speaks or acts calls it. Also supports `withRetrieval()` for RAG — embedding the user's message and retrieving semantically similar archive entries — and `withDiscordEnvironment()`, called only from `DiscordEnvironmentPrompt`, which injects server/channel prompt context and sibling-assistant awareness (see [Discord Integration](#discord-integration)).
 
 ### Models & Database
+
+The four provider models (`AiProvider`, `VoiceProvider`, `ImageGenProvider`, `VideoGenProvider`) extend the abstract `App\Models\Ai\Provider`, which holds the encrypted, hidden `api_key`, the appended `has_key` and the owning user. Their model records extend the abstract `App\Models\Ai\ProviderModel`, which casts `config`. `prompt` is plain text on all of them except the voice records, where it is a JSON tree of named sections.
 
 **`User`** — standard Laravel user; belongs to many `Assistant`s via `AssistantUser`
 
@@ -479,7 +481,7 @@ Accepts the `Assistant->prompt` JSON array (from DB) as its config. Supports `on
 **`VoiceProvider`**
 - `user_id`, `name` (unique per user), `url`, `api_key` (nullable, encrypted), `format` (`VoiceProviderFormat` enum), `instructions` (text — shown in the Voice UI, e.g. what local processes to start), `prompt` (nullable JSON — injected into voice-mode conversations while this provider is active)
 - `api_key` hidden; `has_key` appended, same as `AiProvider`
-- No `user_id` — global catalog, not user-owned
+- Belongs to a user, same as `AiProvider`
 - Has many `VoiceModel`s
 
 **`VoiceModel`**

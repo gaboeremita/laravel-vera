@@ -5,11 +5,10 @@ namespace App\Models\Ai;
 use Database\Factories\Ai\VoiceModelFactory;
 use Illuminate\Database\Eloquent\Attributes\Fillable;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
-use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 
 #[Fillable(['provider_id', 'name', 'endpoint', 'voices', 'config', 'prompt'])]
-class VoiceModel extends Model
+class VoiceModel extends ProviderModel
 {
     /** @use HasFactory<VoiceModelFactory> */
     use HasFactory;
@@ -17,8 +16,8 @@ class VoiceModel extends Model
     protected function casts(): array
     {
         return [
+            ...parent::casts(),
             'voices' => 'array',
-            'config' => 'array',
             'prompt' => 'array',
         ];
     }

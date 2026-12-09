@@ -52,7 +52,9 @@ class OpenConversationAsCreator
 
         $earlier = Conversation::between($assistant, $other->assistant)->where('world_session_id', $session->id)->first();
 
-        $director = new PromptDirector($assistant->prompt);
+        $aiModel = $this->llmManager->resolveModelForAssistantUser($assistantUser);
+
+        $director = (new PromptDirector($assistant->prompt))->withModelPrompts($aiModel);
         $this->appendWorldConversationContext->handle($director, $assistant, $region, null, $session, current: $earlier);
         $director->except(BuildResidentWorldPrompt::RESIDENT_TURN_EXCLUDED_SECTIONS);
         $this->appendExpressionTags->handle($director, $assistant);
@@ -65,7 +67,7 @@ class OpenConversationAsCreator
 
         $result = $this->modelRunner->run(
             $assistant,
-            $this->llmManager->resolveModelForAssistantUser($assistantUser),
+            $aiModel,
             $this->composeChatRequest->handle($director->build(), $history, null),
             $userChat,
         );

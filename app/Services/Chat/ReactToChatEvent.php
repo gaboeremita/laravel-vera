@@ -37,8 +37,11 @@ class ReactToChatEvent
     {
         $assistant = $incoming->assistantUser->assistant;
         $conversation = $incoming->conversation;
+        $aiModel = $this->llmManager->resolveModelForAssistantUser($incoming->assistantUser);
 
-        $director = (new PromptDirector($assistant->prompt))->except(['opening_message', 'voice mode']);
+        $director = (new PromptDirector($assistant->prompt))
+            ->except(['opening_message', 'voice mode'])
+            ->withModelPrompts($aiModel);
         if ($incoming->channel->showsExpressions()) {
             $this->appendExpressionTags->handle($director, $assistant);
         } else {
@@ -57,7 +60,7 @@ class ReactToChatEvent
 
         $result = $this->modelRunner->run(
             $assistant,
-            $this->llmManager->resolveModelForAssistantUser($incoming->assistantUser),
+            $aiModel,
             $this->composeChatRequest->handle($director->build(), $history, $currentMessage),
             $conversation,
         );
