@@ -20,7 +20,7 @@ class AssistantVrmLodController extends Controller
         abort_if($vrm === null, 422, 'Upload the full VRM model before its low-detail version.');
 
         $request->validate([
-            'vrm' => ['required', 'file', 'extensions:vrm', 'max:51200'],
+            'vrm' => ['required', 'file', 'extensions:'.$assistant->body->modelExtension(), 'max:51200'],
         ]);
 
         $file = $request->file('vrm');

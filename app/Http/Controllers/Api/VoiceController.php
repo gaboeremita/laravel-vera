@@ -43,6 +43,7 @@ class VoiceController extends Controller
     public function synthesize(Request $request, int $assistant, TtsManager $ttsManager): Response
     {
         $assistantUser = $this->resolveAssistantUser($request, $assistant);
+        abort_unless($assistantUser->assistant->body->speaks(), 422, 'This assistant answers with sounds and actions, and has no voice.');
 
         $validated = $request->validate([
             'text' => ['required', 'string'],

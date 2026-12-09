@@ -8,6 +8,8 @@ class PlanTool extends WorldTool
 {
     private const STEP_ACTIONS = ['go_to', 'use', 'zone', 'pose', 'do', 'stay', 'swim_to_edge', 'wander'];
 
+    private const OBJECT_STEP_ACTIONS = ['use', 'zone', 'swim_to_edge'];
+
     public function name(): string
     {
         return 'plan';
@@ -15,6 +17,10 @@ class PlanTool extends WorldTool
 
     public function description(): string
     {
+        if (! $this->toolbox->body->usesObjects()) {
+            return 'Does something that takes several steps, in order, such as getting a drink of water: go_to the water bowl, then pose eating from it. Each step is go_to (target), pose (a pose of yours), do (anything else, described in a few words, such as sniffing around or scratching an ear; your narration carries it), wander (optionally a place as target; roam and explore for a while) or stay. Steps run one after another; if one fails, the rest stop and you decide again.';
+        }
+
         return 'Does something that takes several steps, in order, such as getting a drink: go_to the bar, use the back bar to mix a drink, then use a stool to drink it. Each step is go_to (target), use (spot and activity), zone (activity of the place you are in by then), pose (a pose of yours), do (anything else, described in a few words, such as singing a song or making tea where you stand; your narration carries it) swim_to_edge (to the nearest side of the pool, while in the water), wander (optionally a place as target; roam and explore for a while) or stay. Steps run one after another; if one fails, the rest stop and you decide again.';
     }
 
@@ -30,7 +36,7 @@ class PlanTool extends WorldTool
                     'items' => [
                         'type' => 'object',
                         'properties' => [
-                            'action' => ['type' => 'string', 'enum' => self::STEP_ACTIONS],
+                            'action' => ['type' => 'string', 'enum' => $this->stepActions()],
                             'target' => ['type' => 'string', 'description' => 'For go_to, a place, thing or spot id, or "user" to go to the user; for wander, a place id.'],
                             'spot' => ['type' => 'string', 'description' => 'For use, the spot id.'],
                             'activity' => ['type' => 'string', 'description' => 'For use and zone, the activity id.'],
@@ -69,6 +75,14 @@ class PlanTool extends WorldTool
     }
 
     /**
+     * @return array<int, string>
+     */
+    private function stepActions(): array
+    {
+        return $this->toolbox->body->usesObjects() ? self::STEP_ACTIONS : array_values(array_diff(self::STEP_ACTIONS, self::OBJECT_STEP_ACTIONS));
+    }
+
+    /**
      * @param  array<string, mixed>  $step
      * @param  array<int, array<string, mixed>>  $location  zones she will be in when this step starts
      * @return array{0: array{verb: string, target: ?string, activity: ?string, pose: ?string, description: ?string}, 1: array<int, array<string, mixed>>}
@@ -81,6 +95,9 @@ class PlanTool extends WorldTool
         $pose = trim((string) ($step['pose'] ?? ''));
         $description = trim((string) ($step['description'] ?? ''));
         $normalized = ['verb' => $action, 'target' => null, 'activity' => null, 'pose' => null, 'description' => $description !== '' ? mb_substr($description, 0, 200) : null];
+        if (! in_array($action, $this->stepActions(), true)) {
+            throw new RuntimeException(sprintf('"%s" is not a step you can take; a step is one of %s.', $action, implode(', ', $this->stepActions())));
+        }
 
         switch ($action) {
             case 'go_to':

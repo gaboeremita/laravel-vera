@@ -455,7 +455,7 @@ class ConversationController extends Controller
             }
         }
 
-        app(AppendWorldConversationContext::class)->handle($director, $assistantModel, $region, $validated['positions'] ?? null, $worldSession, $userActivity, $validated['stackedSpots'] ?? [], residentActivity: $residentActivity, current: $conversation);
+        app(AppendWorldConversationContext::class)->handle($director, $assistantModel, $region, $validated['positions'] ?? null, $worldSession, $userActivity, $validated['stackedSpots'] ?? [], residentActivity: $residentActivity, current: $conversation, withUser: true);
         if ($worldSession === null && $conversation->worldSession !== null) {
             app(AppendWorldConversationContext::class)->appendConversationsWithOthers($director, $assistantModel, $conversation->worldSession, $conversation);
         }
@@ -476,7 +476,9 @@ class ConversationController extends Controller
             if ($inventoryResident !== null) {
                 $playerInventory = app(ResolveInventory::class)->forPlayer($worldSession);
                 $residentInventory = app(ResolveInventory::class)->forResident($worldSession, $inventoryResident);
-                $director->addToTurn(TurnSection::CurrentState, 'inventory', app(BuildInventoryPrompt::class)->handle($residentInventory));
+                if ($assistantModel->body->trades()) {
+                    $director->addToTurn(TurnSection::CurrentState, 'inventory', app(BuildInventoryPrompt::class)->handle($residentInventory));
+                }
                 $spotsPoint = $validated['positions']['residents'][$inventoryResident->id] ?? null;
                 if ($spotsPoint !== null && $region !== null && ! empty($region->layout['zones'])) {
                     $spotsRegion = $creatorTurn ? $region : app(ApplyResidentZoneAccess::class)->handle($region, $inventoryResident);
@@ -507,7 +509,7 @@ class ConversationController extends Controller
         }
         $factTools = [];
         $questsResident = $worldSession !== null ? $inventoryResident : null;
-        if ($questsResident !== null) {
+        if ($questsResident !== null && ($assistantModel->body->trades() || $turnMode === TurnMode::Creator)) {
             $questsPrompt = app(BuildQuestsPrompt::class)->handle($worldSession, $questsResident, $turnMode, (bool) $aiModel?->supports_tools);
             if ($questsPrompt !== null) {
                 $director->addToTurn(TurnSection::RecentActivity, 'quests', $questsPrompt);
@@ -588,6 +590,7 @@ class ConversationController extends Controller
                     posePostures: $assistantModel->posturesByPoseName(),
                     residentPoint: $residentPoint,
                     staysAtPost: ! $creatorTurn && $resident->staysAtPost(),
+                    body: $assistantModel->body,
                 );
                 if ($residentInventory !== null && ! $creatorTurn) {
                     $residentIdsInRoom = $residentPoint !== null ? app(ResolveWorldState::class)->residentIdsInRoom($region->layout ?? [], $residentPoint, $validated['positions']['residents'] ?? []) : [];
@@ -596,7 +599,7 @@ class ConversationController extends Controller
                 $tools = [...$tools, ...$worldToolbox->tools()];
             }
 
-            if ($residentInventory !== null && $aiModel?->supports_tools) {
+            if ($residentInventory !== null && $assistantModel->body->trades() && $aiModel?->supports_tools) {
                 $askForTool = new AskForTool($residentInventory, $conversation);
                 $tools = [...$tools, new GiveTool($residentInventory, $playerInventory, 'the user'), $askForTool, new CheckHoldsTool($playerInventory)];
                 $itemImageService = new ImageGenerationService;
@@ -607,7 +610,9 @@ class ConversationController extends Controller
 
             if ($factsResident !== null) {
                 $factTools = $this->factTools($worldSession, $conversation, $factsResident, $turnMode, $region, $validated['positions']['residents'][$factsResident->id] ?? null);
-                $questTools = $this->questTools($worldSession, $conversation, $factsResident, $turnMode, new OfferMoment($worldSession, $factsResident, $region, $validated['positions'] ?? null));
+                $questTools = $assistantModel->body->trades() || $turnMode === TurnMode::Creator
+                    ? $this->questTools($worldSession, $conversation, $factsResident, $turnMode, new OfferMoment($worldSession, $factsResident, $region, $validated['positions'] ?? null))
+                    : [];
                 $tools = [...$tools, ...array_values($factTools), ...array_values($questTools)];
             }
 
@@ -673,7 +678,7 @@ class ConversationController extends Controller
         $audioContentType = null;
         $audioError = null;
 
-        if ($forceVoice) {
+        if ($forceVoice && $assistantModel->body->speaks()) {
             try {
                 $ttsManager = app(TtsManager::class);
                 $tts = $ttsManager->forAssistantUser($assistantUser);

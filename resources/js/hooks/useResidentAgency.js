@@ -7,7 +7,7 @@ import { finishActivity, startActivity } from '../components/world/activityLog.j
 import { fullSpotIds, stackedSpots } from '../components/world/spotOccupancy.js';
 import { idleWait } from '../components/world/residentMotion.js';
 import { onSameFloor } from '../components/world/worldLocation.js';
-import { decisionPace, isFar } from '../components/world/residentDetail.js';
+import { decisionPace, isFar, isIdle } from '../components/world/residentDetail.js';
 
 const STAGGER_MS = 2000;
 const RECHECK_MS = 5000;
@@ -22,8 +22,8 @@ const NO_FROZEN = [];
  * previous one finishes (or at her own pace; one to two minutes when she is
  * more than 30 m from the user), skipping while the user talks
  * to her, while she is in a conversation with another resident, while she is
- * on another floor from the user, while the world is paused or the page is
- * hidden, and after five minutes with no input from the user.
+ * on another floor from the user or more than 60 m from them, while the world
+ * is paused or the page is hidden, and after five minutes with no input from the user.
  */
 export function useResidentAgency({ enabled, worldId, sessionId, residents, regionId, layout, chatResidentId, residentCommands, occupiedSpots, getPositions, getFollowTarget, getResidentPosition, getUserState, getUserBusyWith, getBusyResidents, claimTarget, releaseTarget, isBusy, isPaused, onSpeak, onThought, addToast, frozenResidentIds = NO_FROZEN }) {
 	const chatResidentRef = useRef(chatResidentId);
@@ -130,7 +130,8 @@ export function useResidentAgency({ enabled, worldId, sessionId, residents, regi
 				const userAway = Date.now() - lastInputAt > USER_AWAY_MS;
 				const positions = latest().getPositions();
 				const otherFloor = !onSameFloor(latest().layout, positions.user, positions.residents?.[resident.id]);
-				if (!commands || userAway || otherFloor || document.visibilityState === 'hidden' || occupied()) {
+				const idle = isIdle(positions.residents?.[resident.id], positions.user);
+				if (!commands || userAway || otherFloor || idle || document.visibilityState === 'hidden' || occupied()) {
 					wait = RECHECK_MS;
 					continue;
 				}

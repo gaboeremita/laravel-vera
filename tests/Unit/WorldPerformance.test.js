@@ -143,6 +143,16 @@ test('far from the user a resident decides every one to two minutes and a conver
 	assert.equal(turnGap(5000, false), 5000);
 });
 
+test('more than 60 m from the user a resident is idle', async () => {
+	const { isIdle } = await import('../../resources/js/components/world/residentDetail.js');
+	const user = { x: 0, y: 0, z: 0 };
+	assert.equal(isIdle({ x: 59, y: 0, z: 0 }, user), false);
+	assert.equal(isIdle({ x: 60, y: 0, z: 0 }, user), false);
+	assert.equal(isIdle({ x: 0, y: 0, z: 61 }, user), true);
+	assert.equal(isIdle(null, user), false);
+	assert.equal(isIdle({ x: 61, y: 0, z: 0 }, undefined), false);
+});
+
 test('a grid without any ground is neither kept nor restored', async () => {
 	const { createNavigationGrid } = await import('../../resources/js/components/world/worldNavigation.js');
 	const options = { bounds: { minX: 0, maxX: 1, minZ: 0, maxZ: 1 }, minY: -1, maxY: 1 };

@@ -2,6 +2,7 @@
 
 namespace App\Models;
 
+use App\Enums\AssistantBody;
 use App\Enums\Posture;
 use App\Models\Concerns\HasNormalizedBlendshapes;
 use Database\Factories\PoseFactory;
@@ -18,12 +19,22 @@ class Pose extends Model
     public const WORLD_MOTION_NAMES = ['walk', 'walking', 'walk-cycle', 'walk_cycle', 'walk cycle', 'walk-start', 'walk_start', 'walk start', 'walk-stop', 'walk_stop', 'walk stop', 'greeting', 'greet', 'talk', 'talking', 'swim', 'swimming', 'swim-to-edge', 'swim_to_edge', 'swim to edge', 'swimming-to-edge', 'swimming_to_edge', 'swimming to edge'];
 
     /**
+     * Clips a body that carries its own clips plays on its own: its idles (every clip whose name starts with
+     * "idle") and its ways of moving.
+     */
+    public const CLIP_MOTION_NAMES = ['walk', 'run'];
+
+    /**
      * Whether she picks this pose herself: everything except her idle default
      * and the motions the world plays on its own.
      */
-    public function isChosen(): bool
+    public function isChosen(AssistantBody $body = AssistantBody::Humanoid): bool
     {
         $name = mb_strtolower(trim($this->name));
+
+        if ($body->carriesClips()) {
+            return ! str_starts_with($name, 'idle') && ! in_array($name, self::CLIP_MOTION_NAMES, true);
+        }
 
         return $name !== 'default' && ! in_array($name, self::WORLD_MOTION_NAMES, true);
     }

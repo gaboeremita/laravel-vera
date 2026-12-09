@@ -3,8 +3,9 @@ import { route } from 'ziggy-js';
 import { api } from '../utils/api.js';
 import { stripForSpeech } from '../utils/parsers.js';
 import { speakingSeconds } from '../components/world/residentMotion.js';
-import { isFar, turnGap } from '../components/world/residentDetail.js';
+import { isFar, isIdle, turnGap } from '../components/world/residentDetail.js';
 import { createLineCache, deliverLine, facesPoint, voicesLine } from '../components/world/worldVoice.js';
+import { speaks } from '../utils/assistantBody.js';
 
 const TURN_GAP_MS = 5000;
 const SPEECH_LINGER_MS = 4000;
@@ -15,7 +16,7 @@ const PAUSED_RECHECK_MS = 500;
  * in the world: one line at a time from whoever did not speak last, at least
  * five seconds apart, until the server stops it for now or the user stops
  * it. Both residents are busy for as long as it runs; a paused world holds
- * it mid-way.
+ * it mid-way, and so does everyone in it being more than 60 m from the user.
  */
 export function useResidentConversations({ enabled, paused = false, voiceEnabled = false, worldId, sessionId, residents, residentCommands, residentPositions, residentVoices, getPositions, getView, onSpeech, onShimmeringChange, addToast }) {
 	const conversationsRef = useRef(new Map());
@@ -46,7 +47,7 @@ export function useResidentConversations({ enabled, paused = false, voiceEnabled
 		const spoken = stripForSpeech(text);
 		const commands = residentCommands.current.get(residentId);
 		const seconds = await deliverLine({
-			voiced: Boolean(resident && position && user && spoken && voicesLine({
+			voiced: Boolean(resident && speaks(resident.assistant.body) && position && user && spoken && voicesLine({
 				voiceEnabled: latestRef.current.voiceEnabled,
 				distance: Math.hypot(position.x - user.x, position.z - user.z),
 				facing: facesPoint(latestRef.current.getView?.(), position),
@@ -86,7 +87,8 @@ export function useResidentConversations({ enabled, paused = false, voiceEnabled
 		let wait = TURN_GAP_MS;
 		while (conversation.status === 'active') {
 			await sleep(wait);
-			while (pausedRef.current && conversation.status === 'active') await sleep(PAUSED_RECHECK_MS);
+			const everyoneIdle = () => conversation.residentIds.every((residentId) => isIdle(residentPositions.current.get(residentId), latestRef.current.getPositions().user));
+			while ((pausedRef.current || everyoneIdle()) && conversation.status === 'active') await sleep(PAUSED_RECHECK_MS);
 			if (conversation.status !== 'active') return;
 			let response;
 			try {

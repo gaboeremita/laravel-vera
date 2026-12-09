@@ -26,6 +26,7 @@ class NpcController extends Controller
                 'slug' => $npc->slug,
                 'description' => $npc->description,
                 'kind' => $npc->kind->value,
+                'body' => $npc->body->value,
                 'portrait_type' => $npc->portrait_type->value,
                 'vrm_url' => $npc->vrm?->url,
                 'image_url' => $npc->cardImage?->url,

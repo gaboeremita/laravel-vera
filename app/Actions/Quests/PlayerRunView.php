@@ -5,8 +5,8 @@ namespace App\Actions\Quests;
 use App\Models\WorldSessionQuest;
 
 /**
- * A run as the player sees it. Hidden beats stay out until they finish, so
- * they never reach the browser early.
+ * A run as the player sees it. A beat shows once it is current, or once it
+ * finishes if it is hidden, so later beats never reach the browser early.
  */
 class PlayerRunView
 {
@@ -28,7 +28,7 @@ class PlayerRunView
             'run' => $run->run,
             'status' => $run->status->value,
             'beats' => collect($quest->beats())
-                ->filter(fn (array $beat) => ! ($beat['hidden'] ?? false) || $run->hasFinished($beat['id']))
+                ->filter(fn (array $beat) => $run->hasFinished($beat['id']) || (in_array($beat['id'], $currentIds, true) && ! ($beat['hidden'] ?? false)))
                 ->map(fn (array $beat) => [
                     'id' => $beat['id'],
                     'text' => $beat['text'],

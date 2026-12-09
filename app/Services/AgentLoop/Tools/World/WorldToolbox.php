@@ -4,6 +4,7 @@ namespace App\Services\AgentLoop\Tools\World;
 
 use App\Actions\ApplyResidentZoneAccess;
 use App\Contracts\AgentTool;
+use App\Enums\AssistantBody;
 use App\Models\Region;
 use Closure;
 use RuntimeException;
@@ -31,6 +32,7 @@ class WorldToolbox
      * @param  bool  $staysAtPost  whether she keeps to her post, with no tools that move her
      * @param  ?array{x: float, y: float, z: float}  $residentPoint  where she is; null when unknown
      * @param  ?Closure(): ?array{from: string, memory: string}  $recall  brings back one of her memories
+     * @param  AssistantBody  $body  her body, which decides whether she uses objects, zone activities and water
      */
     public function __construct(
         public readonly Region $region,
@@ -43,6 +45,7 @@ class WorldToolbox
         public readonly bool $staysAtPost = false,
         public readonly ?array $residentPoint = null,
         private readonly ?Closure $recall = null,
+        public readonly AssistantBody $body = AssistantBody::Humanoid,
     ) {
         $this->poseNames = array_keys($posePostures);
     }
@@ -74,15 +77,18 @@ class WorldToolbox
             new StopTool($this),
         ];
 
-        if ($this->spots() !== []) {
-            $tools[] = new UseTool($this);
+        if ($this->body->usesObjects()) {
+            if ($this->spots() !== []) {
+                $tools[] = new UseTool($this);
+            }
+
+            if ($this->zoneActivityIds() !== []) {
+                $tools[] = new ZoneTool($this);
+            }
+
+            $tools[] = new SwimToEdgeTool($this);
         }
 
-        if ($this->zoneActivityIds() !== []) {
-            $tools[] = new ZoneTool($this);
-        }
-
-        $tools[] = new SwimToEdgeTool($this);
         $tools[] = new WanderTool($this);
         $tools[] = new PlanTool($this);
 

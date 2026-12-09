@@ -10,6 +10,7 @@ import ModelVoiceFields from '../components/ModelVoiceFields.jsx';
 import TermRuleSettings from '../components/TermRuleSettings.jsx';
 import SentimentsEditor from '../components/SentimentsEditor.jsx';
 import { toSentimentPayload } from '../utils/sentiments.js';
+import { carriesClips, modelExtension } from '../utils/assistantBody.js';
 import useLocalPrompt from '../hooks/useLocalPrompt.js';
 
 export default function CreateAssistantPage({ kind = 'assistant' }) {
@@ -48,6 +49,8 @@ export default function CreateAssistantPage({ kind = 'assistant' }) {
 	// Portrait type
 	const [portraitType, setPortraitType] = useState(isNpc ? 'avatar3d' : 'image');
 	const [pendingVrmFile, setPendingVrmFile] = useState(null);
+	const [body, setBody] = useState('humanoid');
+	const bodyCarriesClips = carriesClips(body);
 
 	useEffect(() => {
 		api.get(route('archives.index'))
@@ -230,7 +233,10 @@ export default function CreateAssistantPage({ kind = 'assistant' }) {
 			formData.append('opening_message', openingMessage.trim());
 			formData.append('mode', isNpc ? 'assistant' : assistantMode);
 			formData.append('portrait_type', portraitType);
-			if (isNpc) formData.append('vrm', pendingVrmFile);
+			if (isNpc) {
+				formData.append('body', body);
+				formData.append('vrm', pendingVrmFile);
+			}
 
 			if (promptMode === 'json') {
 				try {
@@ -267,7 +273,7 @@ export default function CreateAssistantPage({ kind = 'assistant' }) {
 					formData.append(`restricted_emotions[${i}][name]`, emotion.name);
 					formData.append(`restricted_emotions[${i}][image]`, emotion.file);
 				});
-			} else {
+			} else if (!bodyCarriesClips) {
 				stagedPoses.forEach((pose, i) => {
 					formData.append(`poses[${i}][name]`, pose.name);
 					formData.append(`poses[${i}][posture]`, pose.posture);
@@ -415,6 +421,20 @@ export default function CreateAssistantPage({ kind = 'assistant' }) {
 						</select>
 					</div>
 
+					{isNpc && <div>
+						<label className="text-fg-3 text-[0.65rem] tracking-[0.1em] uppercase block mb-1">
+							Body
+						</label>
+						<select
+							value={body}
+							onChange={(e) => { setBody(e.target.value); setPendingVrmFile(null); }}
+							className="w-full bg-bg-1 border border-line-1 text-accent text-sm px-3 py-2 outline-none focus:border-accent/50 transition-colors"
+						>
+							<option value="humanoid">Person</option>
+							<option value="quadruped">Four-legged animal</option>
+						</select>
+					</div>}
+
 					{isNpc && <ModelVoiceFields value={modelVoice} onChange={(changes) => setModelVoice((current) => ({ ...current, ...changes }))} addToast={addToast} />}
 
 					{!isNpc && <div>
@@ -459,11 +479,12 @@ export default function CreateAssistantPage({ kind = 'assistant' }) {
 					{portraitType === 'avatar3d' && (
 						<div className="space-y-1">
 							<label className="text-fg-3 text-[0.65rem] tracking-[0.1em] uppercase block">
-								VRM File {isNpc ? <span className="text-danger">*</span> : <span className="text-fg-3 normal-case">(optional, can upload later)</span>}
+								{modelExtension(body).toUpperCase()} File {isNpc ? <span className="text-danger">*</span> : <span className="text-fg-3 normal-case">(optional, can upload later)</span>}
 							</label>
 							<input
 								type="file"
-								accept=".vrm"
+								key={body}
+								accept={`.${modelExtension(body)}`}
 								onChange={(e) => setPendingVrmFile(e.target.files?.[0] ?? null)}
 								className="w-full text-sm text-accent file:mr-3 file:border file:border-line-1 file:bg-bg-1 file:text-fg-3 file:text-[0.65rem] file:tracking-[0.1em] file:px-3 file:py-1 file:cursor-pointer"
 							/>
@@ -529,7 +550,9 @@ export default function CreateAssistantPage({ kind = 'assistant' }) {
 						{/* Divider */}
 						<div className="border-t border-line-1" />
 
-						<PosturePoseSections
+						{bodyCarriesClips ? (
+							<p className="text-fg-3 text-xs">Its poses are the animation clips in its model file, one per clip, named after the clip.</p>
+						) : <PosturePoseSections
 							poses={stagedPoses}
 							onAdd={handleAddPose}
 							onDelete={handleDeletePose}
@@ -539,7 +562,7 @@ export default function CreateAssistantPage({ kind = 'assistant' }) {
 							onUpdateDefaultBlendshapes={handleUpdateDefaultPoseBlendshapes}
 							onUploadDefaultAnimation={handleUploadDefaultPoseAnimation}
 							onDeleteDefaultAnimation={handleDeleteDefaultPoseAnimation}
-						/>
+						/>}
 					</>
 				)}
 

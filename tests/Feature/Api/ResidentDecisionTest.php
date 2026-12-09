@@ -148,7 +148,9 @@ it('decides an action, records it and stores the line in her session conversatio
         ->zone_id->toBe('pool-terrace');
 
     $conversation = Conversation::where('world_session_id', $scenario[5]->id)->sole();
-    expect($conversation->messages()->find($response->json('messageId'))->content)->toBe('(The sun is too good to waste) *stretches out on the lounger*');
+    expect($conversation->messages()->find($response->json('messageId')))
+        ->content->toBe('(The sun is too good to waste) *stretches out on the lounger*')
+        ->source->toBe('idle');
 });
 
 it('reuses the conversation she already has in this session', function () {

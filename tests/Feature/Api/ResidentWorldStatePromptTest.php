@@ -246,7 +246,7 @@ it('adds nothing for a user who is simply standing', function () {
         'residents' => [$scenario[4]->id => ['x' => 5, 'y' => 0, 'z' => -8]],
     ], ['userState' => ['posture' => 'standing']])->assertSuccessful();
 
-    expect(sentPrompt())->toContain('away from you')->not->toContain('away from you, ');
+    expect(sentPrompt())->toContain('away from you, talking with you');
 });
 
 it('rejects a user state naming an activity the world does not have', function (array $userState, string $field) {

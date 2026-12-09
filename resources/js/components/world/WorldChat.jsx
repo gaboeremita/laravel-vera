@@ -13,6 +13,7 @@ import ChatMessage from '../ChatMessage.jsx';
 import GivePanel from './GivePanel.jsx';
 import GoodsStrip from './GoodsStrip.jsx';
 import { askForLine } from './inventoryChanges.js';
+import { speaks } from '../../utils/assistantBody.js';
 
 export default function WorldChat({ world, resident, onClose, addToast, onPoseTrigger, worldSessionId, getPositions, getResidentPosture, getResidentState, getUserState, getOccupiedSpots, getStackedSpots, onVoiceAudio, onSilentReply, onAction, actionSender: actionSenderRef, inventory, onInventory, onLearnedFacts, onHandoverRequest, questOffer = null, onQuestOffer, onOpenQuestOffer, openingLine = null }) {
 	const [conversationId, setConversationId] = useState(null);
@@ -137,7 +138,7 @@ export default function WorldChat({ world, resident, onClose, addToast, onPoseTr
 
 	const speakReply = async (rawText, ttsInstructions) => {
 		const text = stripForSpeech(rawText);
-		if (!text) return;
+		if (!text || !speaks(resident.assistant.body)) return;
 		try {
 			const payload = { text };
 			if (ttsInstructions) payload.instructions = ttsInstructions;
