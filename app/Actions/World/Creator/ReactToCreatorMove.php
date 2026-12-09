@@ -60,7 +60,7 @@ class ReactToCreatorMove
         $position = $session->residentStates()->where('world_resident_id', $resident->id)->value('position') ?? $resident->position;
         $zone = $position !== null ? $this->resolveWorldState->locate($region->layout ?? [], $position)['zone'] : null;
 
-        $aiModel = $this->llmManager->resolveModelForAssistantUser($assistantUser);
+        $aiModel = $this->llmManager->selectedModel($assistantUser);
 
         $director = (new PromptDirector($assistant->prompt))->withModelPrompts($aiModel);
         $this->appendWorldConversationContext->handle($director, $assistant, $region, $position !== null ? ['residents' => [$resident->id => $position]] : null, $session, current: $conversation);

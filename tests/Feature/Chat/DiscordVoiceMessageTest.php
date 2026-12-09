@@ -74,9 +74,9 @@ function mockFailingStt(): void
 function mockTtsManager(TtsProvider $tts): void
 {
     $managerMock = Mockery::mock(TtsManager::class);
-    $managerMock->shouldReceive('forAssistantUser')->andReturn($tts);
-    $managerMock->shouldReceive('resolveVoice')->andReturn(null);
-    $managerMock->shouldReceive('resolveVoiceModel')->andReturn(null);
+    $managerMock->shouldReceive('forModel')->andReturn($tts);
+    $managerMock->shouldReceive('selectedVoice')->andReturn(null);
+    $managerMock->shouldReceive('selectedModel')->andReturn(null);
 
     app()->instance(TtsManager::class, $managerMock);
 }

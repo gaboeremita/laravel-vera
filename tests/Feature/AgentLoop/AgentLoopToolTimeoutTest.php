@@ -56,7 +56,7 @@ test('a tool call that exceeds agent.tool_timeout is interrupted, not left to ru
     };
 
     $runner = new AgentLoopRunner(
-        (new LlmManager)->fromModel(
+        (new LlmManager)->forModel(
             AiModel::with('provider')->first()
         ),
         [$slowTool],

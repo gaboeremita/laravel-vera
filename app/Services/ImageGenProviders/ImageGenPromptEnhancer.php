@@ -19,12 +19,14 @@ class ImageGenPromptEnhancer
 
     private const HISTORY_LIMIT = 20;
 
+    public function __construct(private readonly LlmManager $llmManager) {}
+
     /**
      * @throws \RuntimeException if the underlying LLM request fails
      */
     public function enhance(string $rawPrompt, AssistantUser $assistantUser, Conversation $conversation, ?ImageGenModel $imageGenModel = null): string
     {
-        $llm = (new LlmManager)->forAssistantUser($assistantUser);
+        $llm = $this->llmManager->forAssistantUser($assistantUser);
 
         $systemPrompt = $this->buildSystemPrompt($assistantUser, $conversation, $rawPrompt, $imageGenModel);
         $history = $this->recentHistory($conversation);

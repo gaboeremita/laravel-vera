@@ -14,21 +14,19 @@ use InvalidArgumentException;
  */
 class ResolveNarratorModel
 {
+    public function __construct(private readonly LlmManager $llmManager) {}
+
     /**
      * @throws NarratorUnavailable when the world has no narrator model and the app has no default one
      */
     public function handle(World $world): LlmProvider
     {
-        $llmManager = new LlmManager;
-        $model = $world->narratorModel()->with('provider')->first();
-        if ($model !== null) {
-            return $llmManager->fromModel($model);
-        }
-
         try {
-            return $llmManager->fromConfig();
+            $model = $world->narratorModel()->with('provider')->first() ?? $this->llmManager->fallbackModel();
         } catch (InvalidArgumentException) {
             throw new NarratorUnavailable('No narrator model is set for this world. Choose one in the world\'s configuration.');
         }
+
+        return $this->llmManager->forModel($model);
     }
 }

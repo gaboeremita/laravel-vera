@@ -6,6 +6,7 @@ use App\Models\Assistants\AssistantUser;
 use App\Models\User;
 use App\Services\TtsProviders\TtsManager;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Http\Client\Request;
 use Illuminate\Support\Facades\Http;
 
 uses(RefreshDatabase::class);
@@ -95,7 +96,7 @@ it('selects the assistant\'s voice model', function () {
         'tts_model_id' => $model->id,
     ])->assertSuccessful();
 
-    expect(app(TtsManager::class)->resolveVoiceModel($assistantUser)?->id)->toBe($model->id);
+    expect(app(TtsManager::class)->selectedModel($assistantUser)?->id)->toBe($model->id);
 });
 
 it('refuses to select another user\'s voice model', function () {
@@ -157,4 +158,20 @@ it('speaks with the latest voice model and voice chosen on the page', function (
         ['model' => 'first-model', 'input' => 'Hello', 'voice' => 'leo'],
         ['model' => 'second-model', 'input' => 'Hello again', 'voice' => 'mia'],
     ]);
+});
+
+it('speaks with the configured model and its own voice when the selected voice model is deleted', function () {
+    config()->set('ai.tts', ['url' => 'https://fallback-tts.test/speech', 'key' => '', 'model' => 'fallback-model', 'format' => 'openai_compatible', 'voice' => 'tara', 'timeout' => 30]);
+    $assistantUser = AssistantUser::factory()->create();
+    $model = VoiceModel::factory()->for(VoiceProvider::factory()->for($assistantUser->user), 'provider')->create();
+    $assistantUser->saveSettings(['tts_model_id' => $model->id, 'tts_voice' => 'leo']);
+    $model->delete();
+    Http::preventStrayRequests();
+    Http::fake(['fallback-tts.test/*' => Http::response('audio-bytes')]);
+
+    $this->actingAs($assistantUser->user)->postJson(route('voice.synthesize', ['assistant' => $assistantUser->assistant_id]), ['text' => 'Hello'])
+        ->assertSuccessful()
+        ->assertContent('audio-bytes');
+
+    Http::assertSent(fn (Request $request) => $request['model'] === 'fallback-model' && $request['voice'] === 'tara');
 });

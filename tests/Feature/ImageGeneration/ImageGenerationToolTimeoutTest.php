@@ -11,7 +11,7 @@ test('timeoutSeconds reflects the resolved per-assistant image-gen configuration
     [$user, $assistant, $conversation] = setUpAgentAssistant();
     $assistantUser = AssistantUser::where('user_id', $user->id)->where('assistant_id', $assistant->id)->firstOrFail();
 
-    $service = new ImageGenerationService;
+    $service = app(ImageGenerationService::class);
     $defaultTool = new ImageGenerationTool($service, $assistantUser, $conversation);
     $defaultTimeout = $defaultTool->timeoutSeconds();
 
@@ -28,7 +28,7 @@ test('retryAttempts is 1 — no retry — unlike the shared global default', fun
     [$user, $assistant, $conversation] = setUpAgentAssistant();
     $assistantUser = AssistantUser::where('user_id', $user->id)->where('assistant_id', $assistant->id)->firstOrFail();
 
-    $tool = new ImageGenerationTool(new ImageGenerationService, $assistantUser, $conversation);
+    $tool = new ImageGenerationTool(app(ImageGenerationService::class), $assistantUser, $conversation);
 
     expect($tool->retryAttempts())->toBe(1);
     expect(config('agent.tool_retry_attempts'))->toBeGreaterThan(1);

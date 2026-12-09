@@ -78,7 +78,7 @@ class MakeResidentDecision
         $residentRegion = $this->applyResidentZoneAccess->handle($region, $resident);
 
         $assistantUser = AssistantUser::where('assistant_id', $assistant->id)->where('user_id', $user->id)->firstOrFail();
-        $aiModel = $this->llmManager->resolveModelForAssistantUser($assistantUser);
+        $aiModel = $this->llmManager->selectedModel($assistantUser);
         if ($assistant->kind !== AssistantKind::WorldNpc && ! $aiModel?->supports_tools) {
             throw new ChatTurnRejected('Assistants living in a world need a model that supports tool calling. Choose one in this assistant\'s settings.');
         }

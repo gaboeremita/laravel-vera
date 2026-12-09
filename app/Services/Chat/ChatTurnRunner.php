@@ -105,16 +105,16 @@ class ChatTurnRunner
 
     private function resolve(IncomingChatMessage $message, Message $userMessage): ChatTurnContext
     {
-        $voiceModel = $message->delivery->isSpoken() ? $this->ttsManager->resolveVoiceModel($message->assistantUser) : null;
+        $voiceModel = $message->delivery->isSpoken() ? $this->ttsManager->selectedModel($message->assistantUser) : null;
 
         return new ChatTurnContext(
             $message,
             $userMessage,
             $userMessage->image,
-            $this->llmManager->resolveModelForAssistantUser($message->assistantUser),
+            $this->llmManager->selectedModel($message->assistantUser),
             $this->turnMode($message),
             $voiceModel,
-            $voiceModel !== null ? $this->ttsManager->fromModel($voiceModel) : null,
+            $voiceModel !== null ? $this->ttsManager->forModel($voiceModel) : null,
             $this->sentiment($message),
         );
     }

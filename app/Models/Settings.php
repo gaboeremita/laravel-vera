@@ -26,9 +26,4 @@ class Settings extends Model
     {
         return $this->belongsTo(Assistant::class);
     }
-
-    public static function voiceCacheKey(int $userId, int $assistantId): string
-    {
-        return "voice_settings:{$userId}:{$assistantId}";
-    }
 }

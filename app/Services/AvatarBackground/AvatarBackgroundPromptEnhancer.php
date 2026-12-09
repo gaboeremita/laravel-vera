@@ -26,6 +26,8 @@ class AvatarBackgroundPromptEnhancer
 
     private const HISTORY_LIMIT = 20;
 
+    public function __construct(private readonly LlmManager $llmManager) {}
+
     /**
      * @return array{floor: string, surroundings: string}
      *
@@ -33,7 +35,7 @@ class AvatarBackgroundPromptEnhancer
      */
     public function enhance(string $rawDescription, AssistantUser $assistantUser, Conversation $conversation): array
     {
-        $llm = (new LlmManager)->forAssistantUser($assistantUser);
+        $llm = $this->llmManager->forAssistantUser($assistantUser);
 
         $systemPrompt = $this->buildSystemPrompt($assistantUser, $conversation, $rawDescription);
         $history = $this->recentHistory($conversation);

@@ -97,13 +97,13 @@ it('selects, shows and clears the assistant\'s video model', function () {
         ->assertSuccessful()
         ->assertJsonPath('video_gen_model_id', $model->id);
 
-    expect(app(VideoGenManager::class)->resolveVideoGenModel($assistantUser)?->id)->toBe($model->id);
+    expect(app(VideoGenManager::class)->selectedModel($assistantUser)?->id)->toBe($model->id);
 
     $this->actingAs($user)->putJson(route('settings.selectVideoGenModel', ['assistant' => $assistantUser->assistant_id]), [
         'video_gen_model_id' => null,
     ])->assertSuccessful();
 
-    expect(app(VideoGenManager::class)->resolveVideoGenModel($assistantUser))->toBeNull();
+    expect(app(VideoGenManager::class)->selectedModel($assistantUser))->toBeNull();
 });
 
 it('refuses to select another user\'s video model', function () {
@@ -126,5 +126,5 @@ it('leaves the assistant with no video model when the selected one is deleted', 
 
     $this->actingAs($user)->deleteJson(route('video-gen-models.destroy', ['provider' => $model->provider_id, 'model' => $model->id]))->assertSuccessful();
 
-    expect(app(VideoGenManager::class)->resolveVideoGenModel($assistantUser))->toBeNull();
+    expect(app(VideoGenManager::class)->selectedModel($assistantUser))->toBeNull();
 });

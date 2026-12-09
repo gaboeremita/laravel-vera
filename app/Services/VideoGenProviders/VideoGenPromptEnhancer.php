@@ -22,6 +22,8 @@ class VideoGenPromptEnhancer
 
     private const HISTORY_LIMIT = 20;
 
+    public function __construct(private readonly LlmManager $llmManager) {}
+
     /**
      * @return array{description: string, duration: ?int, aspectRatio: ?string, generateAudio: ?bool}
      *
@@ -29,7 +31,7 @@ class VideoGenPromptEnhancer
      */
     public function enhance(string $rawPrompt, AssistantUser $assistantUser, Conversation $conversation, ?VideoGenModel $videoGenModel = null): array
     {
-        $llm = (new LlmManager)->forAssistantUser($assistantUser);
+        $llm = $this->llmManager->forAssistantUser($assistantUser);
 
         $systemPrompt = $this->buildSystemPrompt($assistantUser, $conversation, $rawPrompt, $videoGenModel);
         $history = $this->recentHistory($conversation);

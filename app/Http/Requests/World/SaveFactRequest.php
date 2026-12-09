@@ -2,6 +2,7 @@
 
 namespace App\Http\Requests\World;
 
+use App\Actions\CheckToolCallingSupport;
 use App\Models\World\Facts\Fact;
 use App\Models\World\Residents\WorldResident;
 use Illuminate\Foundation\Http\FormRequest;
@@ -44,13 +45,13 @@ class SaveFactRequest extends FormRequest
     /**
      * @return array<int, callable>
      */
-    public function after(): array
+    public function after(CheckToolCallingSupport $checkToolCallingSupport): array
     {
         return [
-            function (Validator $validator): void {
+            function (Validator $validator) use ($checkToolCallingSupport): void {
                 /** @var WorldResident $resident */
                 $resident = $this->route('resident');
-                if (! $resident->canCallToolsFor($this->user())) {
+                if (! $checkToolCallingSupport->handle($resident->assistant, $this->user())) {
                     $validator->errors()->add('topic', self::toolsUnsupportedReason($resident));
                 }
             },

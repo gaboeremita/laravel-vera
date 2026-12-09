@@ -2,76 +2,35 @@
 
 namespace App\Services\VideoGenProviders;
 
-use App\Contracts\VideoGenProvider as VideoGenProviderContract;
-use App\Enums\VideoGenProviderFormat;
+use App\Contracts\VideoGenProvider;
 use App\Models\Ai\VideoGenModel;
-use App\Models\Ai\VideoGenProvider;
-use App\Models\Assistants\AssistantUser;
-use App\Models\Settings;
+use App\Services\Ai\ProviderManager;
 
-class VideoGenManager
+/**
+ * @extends ProviderManager<VideoGenModel, VideoGenProvider>
+ */
+class VideoGenManager extends ProviderManager
 {
-    public function forAssistantUser(AssistantUser $assistantUser): VideoGenProviderContract
+    protected function modelClass(): string
     {
-        $videoGenModel = $this->resolveVideoGenModel($assistantUser);
-
-        return $videoGenModel ? $this->fromModel($videoGenModel) : $this->fromConfig();
+        return VideoGenModel::class;
     }
 
-    public function resolveVideoGenModel(AssistantUser $assistantUser): ?VideoGenModel
+    protected function settingKey(): string
     {
-        $settings = Settings::where('user_id', $assistantUser->user_id)
-            ->where('assistant_id', $assistantUser->assistant_id)
-            ->first();
-
-        $selectedModelId = $settings?->data['video_gen_model_id'] ?? null;
-
-        return $selectedModelId
-            ? VideoGenModel::with('provider')
-                ->whereKey($selectedModelId)
-                ->whereHas('provider', fn ($q) => $q->where('user_id', $assistantUser->user_id))
-                ->first()
-            : null;
+        return 'video_gen_model_id';
     }
 
-    public function fromModel(VideoGenModel $videoGenModel): VideoGenProviderContract
+    protected function configKey(): string
     {
-        $class = $videoGenModel->provider->format->providerClass();
-
-        return $class::fromModel($videoGenModel);
-    }
-
-    public function fromConfig(): VideoGenProviderContract
-    {
-        return $this->fromModel($this->configuredModel());
+        return 'ai.video_gen';
     }
 
     /**
-     * The fallback model from config/ai.php, built in memory for when an assistant has none selected.
-     *
-     * @throws \InvalidArgumentException when no fallback model is configured
+     * The address has a default, so only a model shows that video is set up.
      */
-    public function configuredModel(): VideoGenModel
+    protected function isConfigured(array $config): bool
     {
-        $config = config('ai.video_gen');
-
-        if (! $config || empty($config['url']) || empty($config['model'])) {
-            throw new \InvalidArgumentException('No default video generation provider configured.');
-        }
-
-        $provider = new VideoGenProvider([
-            'url' => $config['url'],
-            'api_key' => $config['key'] ?? null,
-            'format' => VideoGenProviderFormat::from($config['format'] ?? 'openrouter'),
-        ]);
-
-        $model = new VideoGenModel([
-            'name' => $config['model'],
-            'endpoint' => $config['model'],
-            'config' => ['timeout' => $config['timeout'] ?? 600],
-        ]);
-        $model->setRelation('provider', $provider);
-
-        return $model;
+        return parent::isConfigured($config) && filled($config['model'] ?? null);
     }
 }

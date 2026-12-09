@@ -103,7 +103,7 @@ class GenerateResidentConversationTurn
         $region = $this->resolveResidentRegion->handle($session, $speakerResident);
         $assistantUser = AssistantUser::where('user_id', $session->worldUser->user_id)->where('assistant_id', $speaker->id)->firstOrFail();
 
-        $aiModel = $this->llmManager->resolveModelForAssistantUser($assistantUser);
+        $aiModel = $this->llmManager->selectedModel($assistantUser);
 
         $director = (new PromptDirector($speaker->prompt))->withModelPrompts($aiModel);
         $this->appendWorldConversationContext->handle($director, $speaker, $region, $positions, $session, current: $conversation);

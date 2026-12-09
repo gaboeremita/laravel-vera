@@ -2,6 +2,7 @@
 
 namespace App\Actions\World\Quests;
 
+use App\Actions\CheckToolCallingSupport;
 use App\Models\User;
 use App\Models\World\Facts\Fact;
 use App\Models\World\Quests\Quest;
@@ -69,6 +70,8 @@ class ValidateQuestDefinition
 
     /** @var array<int, string> */
     private array $grantedFlags;
+
+    public function __construct(private readonly CheckToolCallingSupport $checkToolCallingSupport) {}
 
     /**
      * @param  mixed  $definition  the decoded definition, of any shape
@@ -711,7 +714,7 @@ class ValidateQuestDefinition
             ->unique()
             ->map(fn (int $id) => $this->residents->get($id))
             ->filter()
-            ->reject(fn (WorldResident $resident) => $resident->canCallToolsFor($user))
+            ->reject(fn (WorldResident $resident) => $this->checkToolCallingSupport->handle($resident->assistant, $user))
             ->each(function (WorldResident $resident): void {
                 $this->warnings[] = "{$resident->assistant->name}'s model can't call tools, so they can't grant flags or signal questions until it can.";
             });
@@ -728,7 +731,7 @@ class ValidateQuestDefinition
         }
 
         $giver = is_int($start['giver'] ?? null) ? $this->residents->get($start['giver']) : null;
-        if ($giver !== null && ! $giver->canCallToolsFor($user)) {
+        if ($giver !== null && ! $this->checkToolCallingSupport->handle($giver->assistant, $user)) {
             $this->warnings[] = "{$giver->assistant->name}'s model can't call tools, so they can't check what the quest asks before offering it.";
         }
     }

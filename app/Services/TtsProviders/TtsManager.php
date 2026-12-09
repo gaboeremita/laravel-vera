@@ -3,79 +3,48 @@
 namespace App\Services\TtsProviders;
 
 use App\Contracts\TtsProvider;
-use App\Enums\VoiceProviderFormat;
 use App\Models\Ai\VoiceModel;
-use App\Models\Ai\VoiceProvider;
 use App\Models\Assistants\AssistantUser;
-use App\Models\Settings;
+use App\Services\Ai\ProviderManager;
 
-class TtsManager
+/**
+ * @extends ProviderManager<VoiceModel, TtsProvider>
+ */
+class TtsManager extends ProviderManager
 {
-    public function forAssistantUser(AssistantUser $assistantUser): TtsProvider
-    {
-        $voiceModel = $this->resolveVoiceModel($assistantUser);
-
-        return $voiceModel ? $this->fromModel($voiceModel) : $this->fromConfig();
-    }
-
     /**
-     * The DB-backed voice model selected for this assistant+user pair, if any.
-     * Null means the caller is falling back to config('ai.tts') — no DB row to source a provider/model prompt from.
+     * The voice chosen for the assistant. A voice belongs to the model it was
+     * chosen with, so it is left out when that model no longer exists.
      */
-    public function resolveVoiceModel(AssistantUser $assistantUser): ?VoiceModel
+    public function selectedVoice(AssistantUser $assistantUser, ?VoiceModel $selectedModel): ?string
     {
-        $settings = Settings::where('user_id', $assistantUser->user_id)
-            ->where('assistant_id', $assistantUser->assistant_id)
-            ->first();
-
-        $selectedModelId = $settings?->data['tts_model_id'] ?? null;
-
-        return $selectedModelId
-            ? VoiceModel::with('provider')->findOrFail($selectedModelId)
-            : null;
-    }
-
-    public function resolveVoice(AssistantUser $assistantUser): ?string
-    {
-        $settings = Settings::where('user_id', $assistantUser->user_id)
-            ->where('assistant_id', $assistantUser->assistant_id)
-            ->first();
-
-        return $settings?->data['tts_voice'] ?? null;
-    }
-
-    public function fromModel(VoiceModel $voiceModel): TtsProvider
-    {
-        $class = $voiceModel->provider->format->providerClass();
-
-        return $class::fromModel($voiceModel);
-    }
-
-    public function fromConfig(): TtsProvider
-    {
-        $config = config('ai.tts');
-
-        if (! $config || ! $config['url']) {
-            throw new \InvalidArgumentException('No default TTS provider configured.');
+        if ($selectedModel === null && $assistantUser->setting($this->settingKey()) !== null) {
+            return null;
         }
 
-        $format = VoiceProviderFormat::from($config['format'] ?? 'openai_compatible');
-        $class = $format->providerClass();
+        return $assistantUser->setting('tts_voice');
+    }
 
-        $voiceProvider = new VoiceProvider([
-            'url' => $config['url'],
-            'api_key' => $config['key'] ?? null,
-            'format' => $format,
-        ]);
+    protected function modelClass(): string
+    {
+        return VoiceModel::class;
+    }
 
-        $voiceModel = new VoiceModel([
-            'name' => $config['model'],
-            'endpoint' => $config['model'],
-            'voices' => $config['voice'] ? [$config['voice']] : [],
-            'config' => ['timeout' => $config['timeout'] ?? 120],
-        ]);
-        $voiceModel->setRelation('provider', $voiceProvider);
+    protected function settingKey(): string
+    {
+        return 'tts_model_id';
+    }
 
-        return $class::fromModel($voiceModel);
+    protected function configKey(): string
+    {
+        return 'ai.tts';
+    }
+
+    protected function fallbackAttributes(array $config): array
+    {
+        return [
+            ...parent::fallbackAttributes($config),
+            'voices' => array_filter([$config['voice']]),
+        ];
     }
 }

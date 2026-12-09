@@ -9,11 +9,9 @@ use App\Models\Ai\AiModel;
 use App\Models\Discord\AssistantDiscordChannel;
 use App\Models\Discord\DiscordChannel;
 use App\Models\Discord\DiscordServer;
-use App\Models\Settings;
 use App\Traits\ResolvesAssistantUser;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
-use Illuminate\Support\Facades\Cache;
 use Illuminate\Validation\Rule;
 use Illuminate\Validation\Rules\Enum;
 
@@ -23,11 +21,8 @@ class SettingsController extends Controller
 
     public function show(Request $request, int $assistant): JsonResponse
     {
-        $settings = $request->user()->settings()
-            ->where('assistant_id', $assistant)
-            ->first();
-
         $assistantUser = $this->resolveAssistantUser($request, $assistant);
+        $settings = $assistantUser->settings;
 
         $discordChannels = $assistantUser->discordChannels()
             ->with('channel.server')
@@ -112,16 +107,7 @@ class SettingsController extends Controller
             }
         }
 
-        $settings = $request->user()->settings()
-            ->where('assistant_id', $assistant)
-            ->firstOrCreate(
-                ['user_id' => $request->user()->id, 'assistant_id' => $assistant],
-                ['data' => []]
-            );
-
-        $data = $settings->data ?? [];
-        $data['ai_model_id'] = $validated['ai_model_id'];
-        $settings->update(['data' => $data]);
+        $assistantUser->saveSettings($validated);
 
         return response()->json(['ai_model_id' => $validated['ai_model_id']]);
     }
@@ -136,16 +122,7 @@ class SettingsController extends Controller
             ],
         ]);
 
-        $settings = $request->user()->settings()
-            ->where('assistant_id', $assistant)
-            ->firstOrCreate(
-                ['user_id' => $request->user()->id, 'assistant_id' => $assistant],
-                ['data' => []]
-            );
-
-        $data = $settings->data ?? [];
-        $data['image_gen_model_id'] = $validated['image_gen_model_id'];
-        $settings->update(['data' => $data]);
+        $this->resolveAssistantUser($request, $assistant)->saveSettings($validated);
 
         return response()->json(['image_gen_model_id' => $validated['image_gen_model_id']]);
     }
@@ -160,16 +137,7 @@ class SettingsController extends Controller
             ],
         ]);
 
-        $settings = $request->user()->settings()
-            ->where('assistant_id', $assistant)
-            ->firstOrCreate(
-                ['user_id' => $request->user()->id, 'assistant_id' => $assistant],
-                ['data' => []]
-            );
-
-        $data = $settings->data ?? [];
-        $data['video_gen_model_id'] = $validated['video_gen_model_id'];
-        $settings->update(['data' => $data]);
+        $this->resolveAssistantUser($request, $assistant)->saveSettings($validated);
 
         return response()->json(['video_gen_model_id' => $validated['video_gen_model_id']]);
     }
@@ -184,18 +152,7 @@ class SettingsController extends Controller
             ],
         ]);
 
-        $settings = $request->user()->settings()
-            ->where('assistant_id', $assistant)
-            ->firstOrCreate(
-                ['user_id' => $request->user()->id, 'assistant_id' => $assistant],
-                ['data' => []]
-            );
-
-        $data = $settings->data ?? [];
-        $data['tts_model_id'] = $validated['tts_model_id'];
-        $settings->update(['data' => $data]);
-
-        $this->cacheVoiceSettings($request->user()->id, $assistant, $data);
+        $this->resolveAssistantUser($request, $assistant)->saveSettings($validated);
 
         return response()->json(['tts_model_id' => $validated['tts_model_id']]);
     }
@@ -206,18 +163,7 @@ class SettingsController extends Controller
             'tts_voice' => ['nullable', 'string', 'max:100'],
         ]);
 
-        $settings = $request->user()->settings()
-            ->where('assistant_id', $assistant)
-            ->firstOrCreate(
-                ['user_id' => $request->user()->id, 'assistant_id' => $assistant],
-                ['data' => []]
-            );
-
-        $data = $settings->data ?? [];
-        $data['tts_voice'] = $validated['tts_voice'];
-        $settings->update(['data' => $data]);
-
-        $this->cacheVoiceSettings($request->user()->id, $assistant, $data);
+        $this->resolveAssistantUser($request, $assistant)->saveSettings($validated);
 
         return response()->json(['tts_voice' => $validated['tts_voice']]);
     }
@@ -229,33 +175,8 @@ class SettingsController extends Controller
             'discordVoiceResponseMode' => ['sometimes', 'string', 'in:both,voiceOnly,textOnly'],
         ]);
 
-        $settings = $request->user()->settings()
-            ->where('assistant_id', $assistant)
-            ->firstOrCreate(
-                ['user_id' => $request->user()->id, 'assistant_id' => $assistant],
-                ['data' => []]
-            );
-
-        $data = $settings->data ?? [];
-
-        if (isset($validated['theme'])) {
-            $data['theme'] = $validated['theme'];
-        }
-
-        if (isset($validated['discordVoiceResponseMode'])) {
-            $data['discordVoiceResponseMode'] = $validated['discordVoiceResponseMode'];
-        }
-
-        $settings->update(['data' => $data]);
+        $settings = $this->resolveAssistantUser($request, $assistant)->saveSettings($validated);
 
         return response()->json($settings->data);
-    }
-
-    private function cacheVoiceSettings(int $userId, int $assistantId, array $data): void
-    {
-        Cache::forever(Settings::voiceCacheKey($userId, $assistantId), [
-            'tts_model_id' => $data['tts_model_id'] ?? null,
-            'tts_voice' => $data['tts_voice'] ?? null,
-        ]);
     }
 }

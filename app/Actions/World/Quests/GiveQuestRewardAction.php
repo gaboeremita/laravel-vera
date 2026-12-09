@@ -42,6 +42,7 @@ class GiveQuestRewardAction
         private readonly TransferInventory $transferInventory,
         private readonly RecordQuestEvent $recordQuestEvent,
         private readonly BroadcastQuestRuns $broadcastQuestRuns,
+        private readonly LlmManager $llmManager,
     ) {}
 
     public function handle(WorldSessionQuest $run): void
@@ -109,8 +110,7 @@ class GiveQuestRewardAction
         $session = $run->worldSession;
         $assistantUser = AssistantUser::where('assistant_id', $resident->assistant_id)->where('user_id', $session->worldUser->user_id)->firstOrFail();
         $region = app(ResolveResidentRegion::class)->handle($session, $resident);
-        $llmManager = new LlmManager;
-        $aiModel = $llmManager->resolveModelForAssistantUser($assistantUser);
+        $aiModel = $this->llmManager->selectedModel($assistantUser);
 
         $director = (new PromptDirector($resident->assistant->prompt))->withModelPrompts($aiModel);
         app(AppendWorldConversationContext::class)->handle($director, $resident->assistant, $region);
@@ -120,7 +120,7 @@ class GiveQuestRewardAction
             $session->worldUser->world->sentimentNames() !== [] ? 'Let the quest move your feelings about the user too, usually 1 to 3 points each: someone rude who still got the job done might rise in one and fall in another.' : null,
         ])));
 
-        return [$llmManager->forModel($aiModel), $director->build()->fullText()];
+        return [$this->llmManager->forModel($aiModel), $director->build()->fullText()];
     }
 
     /**

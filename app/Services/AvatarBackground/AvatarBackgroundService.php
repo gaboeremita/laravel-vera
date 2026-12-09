@@ -12,8 +12,8 @@ use Illuminate\Support\Str;
 class AvatarBackgroundService
 {
     public function __construct(
-        private readonly ImageGenManager $imageGenManager = new ImageGenManager,
-        private readonly AvatarBackgroundPromptEnhancer $promptEnhancer = new AvatarBackgroundPromptEnhancer,
+        private readonly ImageGenManager $imageGenManager,
+        private readonly AvatarBackgroundPromptEnhancer $promptEnhancer,
     ) {}
 
     /**

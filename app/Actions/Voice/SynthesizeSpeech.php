@@ -2,7 +2,6 @@
 
 namespace App\Actions\Voice;
 
-use App\Contracts\TtsProvider;
 use App\DTOs\SynthesizedSpeech;
 use App\Models\Assistants\AssistantUser;
 use App\Services\TtsProviders\TtsManager;
@@ -14,13 +13,18 @@ class SynthesizeSpeech
     public function __construct(private readonly TtsManager $ttsManager) {}
 
     /**
+     * Says the text in the voice chosen for the assistant.
+     *
      * @param  ?string  $instructions  how to say it, as the voice provider reads it from the model's reply
      */
-    public function handle(TtsProvider $tts, string $text, ?string $voice, ?string $instructions = null): SynthesizedSpeech
+    public function handle(AssistantUser $assistantUser, string $text, ?string $instructions = null): SynthesizedSpeech
     {
+        $voiceModel = $this->ttsManager->selectedModel($assistantUser);
+        $tts = $this->ttsManager->forModel($voiceModel);
+
         $audio = $tts->synthesize(
             text: $text,
-            voice: $voice,
+            voice: $this->ttsManager->selectedVoice($assistantUser, $voiceModel),
             options: filled($instructions) ? ['instructions' => $instructions] : [],
         );
 
@@ -33,12 +37,7 @@ class SynthesizeSpeech
      */
     public function reply(AssistantUser $assistantUser, string $reply, ?string $instructions = null): SynthesizedSpeech
     {
-        return $this->handle(
-            $this->ttsManager->forAssistantUser($assistantUser),
-            mb_substr($this->speakable($reply), 0, self::REPLY_LENGTH),
-            $this->ttsManager->resolveVoice($assistantUser),
-            $instructions,
-        );
+        return $this->handle($assistantUser, mb_substr($this->speakable($reply), 0, self::REPLY_LENGTH), $instructions);
     }
 
     private function speakable(string $text): string

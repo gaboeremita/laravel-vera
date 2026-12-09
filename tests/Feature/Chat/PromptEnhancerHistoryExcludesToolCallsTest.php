@@ -43,7 +43,7 @@ test('the image prompt enhancer leaves tool call rows and empty messages out of 
 
     Http::fake(['fake-llm.test/*' => Http::response(finalAnswerResponse('a detailed library'))]);
 
-    (new ImageGenPromptEnhancer)->enhance('the library', $conversation->assistantUser(), $conversation);
+    app(ImageGenPromptEnhancer::class)->enhance('the library', $conversation->assistantUser(), $conversation);
 
     expect(array_slice(sentHistory(), 1))->toBe([
         ['user', 'show me the library'],
@@ -58,7 +58,7 @@ test('the avatar background prompt enhancer leaves tool call rows and empty mess
 
     Http::fake(['fake-llm.test/*' => Http::response(finalAnswerResponse("FLOOR: stone tiles\nSURROUNDINGS: tall shelves"))]);
 
-    (new AvatarBackgroundPromptEnhancer)->enhance('the library', $conversation->assistantUser(), $conversation);
+    app(AvatarBackgroundPromptEnhancer::class)->enhance('the library', $conversation->assistantUser(), $conversation);
 
     expect(array_slice(sentHistory(), 1, -1))->toBe([
         ['user', 'show me the library'],

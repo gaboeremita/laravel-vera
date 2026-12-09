@@ -278,8 +278,8 @@ Single `show` action: reads `Cache::get("agent-progress:{$conversationId}")` and
 - `show` — returns `selected_theme`, `available_themes`, `ai_model_id`, `tts_model_id`, `tts_voice` (scoped to the given assistant). No `available_voices` — the voice picker on the Voice page sources its options from the active `VoiceModel.voices` (a hint list, not enforced), not from this endpoint
 - `update` — saves theme only, merging into existing settings data
 - `selectModel` — saves `ai_model_id` into settings data, or clears it (nullable)
-- `selectVoiceModel` — saves `tts_model_id`, mirrors `selectModel`; writes through to the voice cache (see [Voice Settings & Caching](#voice-settings--caching))
-- `updateVoice` — saves `tts_voice` independently of model selection; also writes through to the voice cache
+- `selectVoiceModel` — saves `tts_model_id`, mirrors `selectModel` (see [Voice Settings](#voice-settings))
+- `updateVoice` — saves `tts_voice` independently of model selection
 - `updateDiscord` — replaces the full set of `assistant_discord_channels` rows for this assistant from the submitted `channels` array (upsert each, then delete any not in the submitted set); `show` also returns `discord_channels` sourced from these rows, not `Settings.data` — this is the one piece of "settings" that lives in its own relational tables rather than the JSON blob (see [Discord Integration](#discord-integration))
 
 Voice model and voice selection were split out of the theme `update` action into their own endpoints — theme is a simple always-editable preference, but voice model selection behaves like LLM model selection (pick-to-activate from a catalog), so it got its own action instead of being bundled with unrelated settings.
@@ -303,7 +303,7 @@ Manages the `prompt` JSON on an `Assistant` record:
 **`VoiceController`**
 Scoped to `assistants/{assistant}`, behind `auth:sanctum`. See [Voice Mode](#voice-mode) for the full pipeline.
 - `transcribe` — accepts an uploaded audio file (`audio`, multipart), passes raw bytes to `SttProvider::transcribe()` (constructor-injected, config-resolved), returns `{ text }`
-- `synthesize` — accepts `{ text }`, resolves the user's cached `{tts_model_id, tts_voice}` (see [Voice Settings & Caching](#voice-settings--caching)), builds a `TtsProvider` via `TtsManager` (`fromModel()` if a model is cached, `fromConfig()` otherwise), calls `synthesize()`, returns raw `audio/wav` bytes directly in the response body (not JSON)
+- `synthesize` — accepts `{ text }`, speaks it through `SynthesizeSpeech` with the assistant's selected voice model and voice (see [Voice Settings](#voice-settings)), returns the raw audio directly in the response body (not JSON)
 
 **`VoiceProviderController`** / **`VoiceModelController`**
 Full CRUD, structurally identical to `AiProviderController`/`AiModelController` — see [TTS Provider System](#tts-provider-system). Every query goes through `$request->user()->voiceProviders()`, so a user only sees and changes their own providers and models. `index` returns the user's providers with nested `models`; `store`/`update`/`destroy` exist on both controllers; `updatePrompt` on each is a separate, narrow endpoint that only ever touches the `prompt` column, kept apart from the general config save.
@@ -355,11 +355,20 @@ enum AiProviderFormat: string {
 ```
 Each case maps to a provider class via `providerClass()`.
 
+**`App\Services\Ai\ProviderManager`**
+The abstract base of `LlmManager`, `TtsManager`, `ImageGenManager` and `VideoGenManager`. It finds the model an assistant uses and builds the client that calls it:
+- `selectedModel(AssistantUser)` — reads the selected model's id from the assistant's settings and loads it with its provider, among the user's own models only. Returns `null` when none is selected. When the selected model no longer exists it also returns `null` and logs a warning
+- `fallbackModel()` — builds the model described in `config/ai.php` in memory, without saving it. Throws `InvalidArgumentException` when none is configured
+- `forModel(?ProviderModel)` — the client for the given model, or for the fallback model when it is `null`
+- `forAssistantUser(AssistantUser)` — `forModel()` with the selected model
+
+Each manager states its model class, its settings key and its block of `config/ai.php`. Managers are injected by the container.
+
 **`App\Services\LlmProviders\LlmManager`**
-Resolution order:
-1. `forAssistantUser(AssistantUser $assistantUser)` — looks up `Settings` for the user+assistant pair
-2. If `ai_model_id` is set → loads `AiModel` with its `AiProvider` → calls `fromModel()`
-3. If no model selected → `fromConfig()` reads `config/ai.php` and constructs synthetic model/provider objects
+Uses the `ai_model_id` setting and the `default` block. The fallback model sends `AI_DEFAULT_MAX_TOKENS` as `max_tokens` when it is set, and reads the model's reasoning from the response field named by `AI_DEFAULT_THINKING_KEY` (`reasoning` by default).
+
+**`App\Actions\CheckToolCallingSupport`**
+Whether the model a user selected for an assistant can call tools. Used where residents hold items or facts, or take part in quests.
 
 **`GenericProvider`**
 Handles any OpenAI-compatible chat completions API. Supports:
@@ -373,7 +382,7 @@ Handles any OpenAI-compatible chat completions API. Supports:
 Handles the Anthropic Messages API with extended thinking support.
 
 **`config/ai.php`**
-Defines the config-based fallback (`default`) and auxiliary config blocks (`embedding`, `telegram`). The `default` block mirrors the shape of an `AiModel`+`AiProvider` so `LlmManager::fromConfig()` can construct provider instances from it.
+Defines the fallback models (`default`, `tts`, `image_gen`, `video_gen`) that the managers use when no model is selected, and the settings of the other services (`embedding`, `stt`, `telegram`, `discord`).
 
 ### TTS Provider System
 
@@ -407,20 +416,13 @@ enum VoiceProviderFormat: string {
 Four wire protocols today, each with a real provider class — this is no longer "any backend speaking one shared shape plugs in for free"; a genuinely new protocol still means writing a new `TtsProvider` implementation and adding a case, same cost as `AiProviderFormat` gaining `Anthropic`.
 
 **`App\Services\TtsProviders\TtsManager`**
-Resolution order, identical structure to `LlmManager`:
-1. `forAssistantUser(AssistantUser $assistantUser)` — looks up `Settings` for the user+assistant pair
-2. If `tts_model_id` is set → loads `VoiceModel` with its `VoiceProvider` → calls `fromModel()`
-3. If no model selected → `fromConfig()` reads `config/ai.php`'s `tts` block and constructs synthetic model/provider objects
-
-`resolveVoiceModel(AssistantUser): ?VoiceModel` is a separate public method — returns the DB-backed `VoiceModel` (or `null` on the config fallback path) without instantiating a provider. `ChatTurnRunner` uses this for spoken replies to read the voice model's `prompt` and pick its provider; `VoiceController::synthesize` goes through the full `forAssistantUser()`/`fromModel()`/`fromConfig()` path since it actually needs to call `synthesize()`.
+Extends `ProviderManager` (see [LLM Provider System](#llm-provider-system)) with the `tts_model_id` setting and the `tts` block. `selectedVoice(AssistantUser, ?VoiceModel)` returns the `tts_voice` setting, or `null` when the voice model it was chosen with no longer exists, so the fallback model speaks with its own voice.
 
 **The four provider classes** (`app/Services/TtsProviders/`):
 - **`OpenAiCompatibleTtsProvider`** — posts `{model, input, voice}` JSON to the provider's URL, returns raw audio, `contentType(): audio/wav`. Renamed/generalized from an earlier `OrpheusTtsProvider`; what Orpheus-FastAPI and Kitten-TTS-Server both speak
 - **`OpenAiTtsProvider`** — same request shape as above, plus an optional `instructions` field in the request body (OpenAI TTS's steerable-delivery parameter). `parseLlmResponse()` extracts the `[emotion]` mood tag from the reply and combines it with a `tts instructions` prompt section (see below) into `VoiceModeResult->ttsInstructions`, which the frontend round-trips back through `/voice/synthesize` as `options.instructions`
 - **`DeepgramTtsProvider`** — `Authorization: Token {key}`, model selected via `?model=` query param appended to the URL, `contentType(): audio/mpeg`
 - **`ElevenLabsTtsProvider`** — `xi-api-key` header, voice id appended to the URL path rather than sent in the body, `contentType(): audio/mpeg`
-
-**`config/ai.php`**'s `tts` block is the fallback used by `TtsManager::fromConfig()` when nothing's selected in the Voice UI — same role `default` plays for `LlmManager`.
 
 ### Prompt System
 
@@ -450,9 +452,9 @@ The four provider models (`AiProvider`, `VoiceProvider`, `ImageGenProvider`, `Vi
 
 **`Settings`**
 - `user_id`, `assistant_id`, `data` (JSON)
-- Stores: `theme`, `ai_model_id`, `tts_model_id`, `tts_voice`
+- Stores: `theme`, `ai_model_id`, `image_gen_model_id`, `video_gen_model_id`, `tts_model_id`, `tts_voice`, `discordVoiceResponseMode`
 - Scoped per user+assistant pair
-- `Settings::voiceCacheKey($userId, $assistantId)` — static helper so `SettingsController` (writer) and `VoiceController` (reader) compute the identical cache key without duplicating the format string. Renamed from `ttsVoiceCacheKey` when the cached value grew from a single voice string to a `{tts_model_id, tts_voice}` pair
+- Read with `AssistantUser::setting($key, $default)` and saved with `AssistantUser::saveSettings([...])`, which keeps the other settings
 
 **`AiProvider`**
 - `name`, `url`, `api_key` (encrypted), `format` (`AiProviderFormat` enum), `prompt`, `config_schema` (JSON)
@@ -835,9 +837,9 @@ When no assistant is active, renders a neutral waiting state.
 6. ChatPromptBuilder: PromptDirector($assistant->prompt), prompt JSON comes from DB
    → each prompt contributor adds its part (expression tags, RAG retrieval, memory, …)
    → build system prompt string
-7. LlmManager::resolveModelForAssistantUser(): checks Settings for ai_model_id
+7. LlmManager::selectedModel(): checks Settings for ai_model_id
    → if set: load AiModel + AiProvider → instantiate GenericProvider or AnthropicProvider
-   → if not set: fromConfig() builds provider from config/ai.php
+   → if not set, or the model was deleted: fallbackModel() builds it from config/ai.php
 8. ChatModelRunner: LlmProvider.chat([system_prompt, ...messages]), or AgentLoopRunner with tools
 9. ChatTurnRunner: save assistant Message → ChatReplyResource returns JSON
 10. ChatPage: parseEmotionFromResponse(content) → extract [tag] + clean text
@@ -888,8 +890,8 @@ sequenceDiagram
     B->>B: display reply, parse mood tag, strip *actions* for speech
 
     B->>L: POST /voice/synthesize { text }
-    L->>L: resolve cached {tts_model_id, tts_voice} for this user+assistant
-    L->>L: TtsManager builds OpenAiCompatibleTtsProvider from the cached VoiceModel
+    L->>L: read {tts_model_id, tts_voice} for this user+assistant
+    L->>L: TtsManager builds OpenAiCompatibleTtsProvider from the selected VoiceModel
     L->>OF: POST /v1/audio/speech { input, voice }
     OF->>LC: POST /v1/completions (raw prompt, special tokens)
     LC-->>OF: thousands of <custom_token_N> (SNAC codec tokens)
@@ -939,7 +941,7 @@ interface SttProvider {
 
 **`App\Contracts\TtsProvider`** — provider-agnostic and DB-managed, mirroring the LLM side. Resolved per-request via `TtsManager`, same as `LlmProvider` via `LlmManager`. See [TTS Provider System](#tts-provider-system) for the full interface, the four concrete providers, and the `VoiceProvider`/`VoiceModel`/`VoiceProviderFormat`/`TtsManager` design; this section just covers where it plugs into voice mode's request flow (`VoiceController::synthesize`, `ChatTurnRunner` and `SpokenReplyPrompt` for prompt injection and, for OpenAI TTS specifically, `tts_instructions`).
 
-**`config/ai.php`** still has matching `stt` and `tts` blocks (url/model/format/timeout), backed by `AI_STT_*` / `AI_TTS_*` env vars — `stt`'s block is the only configuration STT has; `tts`'s block is now just the fallback `TtsManager::fromConfig()` uses when nothing's selected in the Voice UI.
+**`config/ai.php`** still has matching `stt` and `tts` blocks (url/model/format/timeout), backed by `AI_STT_*` / `AI_TTS_*` env vars — `stt`'s block is the only configuration STT has; `tts`'s block describes the fallback model `TtsManager` uses when nothing's selected in the Voice UI.
 
 ### Prompt Architecture for Voice Mode
 
@@ -964,9 +966,9 @@ A reply is spoken when the web request sets `voice_mode: true` (live voice), whe
 
 Backend-specific instructions — Orpheus's inline vocal tags being the motivating example — don't belong in the assistant's own `voice mode` prompt section, because that section is per-*assistant*, not per-*TTS-backend*. If the tag instructions lived there and someone switched the active voice model to KittenTTS (which has no such tags), the assistant would keep telling itself to use vocal tags a backend that can't render them, for every assistant, until someone remembered to go edit every assistant's prompt.
 
-Instead, `SpokenReplyPrompt`, only for spoken replies, takes the active `VoiceModel` that `ChatTurnRunner` resolved via `TtsManager::resolveVoiceModel($assistantUser)` and inserts up to two more sections right after `identity` with `PromptDirector::insertAfter()`, so voice-specific instructions sit near the top of the prompt:
+Instead, `SpokenReplyPrompt`, only for spoken replies, takes the active `VoiceModel` that `ChatTurnRunner` resolved via `TtsManager::selectedModel($assistantUser)` and inserts up to two more sections right after `identity` with `PromptDirector::insertAfter()`, so voice-specific instructions sit near the top of the prompt:
 
-Two separate section keys, not merged into the assistant's `voice mode` section or into each other — `voice provider prompt` (from `VoiceProvider.prompt`, e.g. "you can use `<laugh>`, `<chuckle>`, `<sigh>` inline") and `voice model prompt` (from `VoiceModel.prompt`, for anything specific to that particular model rather than the whole provider). Both are edited on the Voice page via the same `PromptTreeEditor`/`PromptEditor` component the assistant's own prompt uses, so authoring them doesn't require a different mental model. If the active voice model has no `prompt` set (or nothing's selected — `resolveVoiceModel()` returns `null` on the `.env` fallback path), neither section is appended — same "graceful, not hardcoded" behavior as the assistant's own `voice mode` section.
+Two separate section keys, not merged into the assistant's `voice mode` section or into each other — `voice provider prompt` (from `VoiceProvider.prompt`, e.g. "you can use `<laugh>`, `<chuckle>`, `<sigh>` inline") and `voice model prompt` (from `VoiceModel.prompt`, for anything specific to that particular model rather than the whole provider). Both are edited on the Voice page via the same `PromptTreeEditor`/`PromptEditor` component the assistant's own prompt uses, so authoring them doesn't require a different mental model. If the active voice model has no `prompt` set (or nothing's selected — `selectedModel()` returns `null` on the `.env` fallback path), neither section is appended — same "graceful, not hardcoded" behavior as the assistant's own `voice mode` section.
 
 **`tts instructions`** is a special key that can live inside that same `VoiceModel.prompt` tree — it's visible to the LLM as part of `voice model prompt` like any other key, but `OpenAiTtsProvider::fromModel()` also reads it directly (`$voiceModel->prompt['tts instructions']`) as base text for the steerable `instructions` field it sends to OpenAI's TTS API, combined at reply time with the reply's own `[emotion]` tag. No other provider reads this key — for the other three formats it's just ordinary prompt content the LLM sees, with no special behavior.
 
@@ -984,16 +986,9 @@ Voice mode surfaces a distinction that doesn't exist in text mode: VERA's mood t
 
 An earlier implementation tried to bridge these systems in code — a client-side keyword heuristic (`emotionToOrpheusTag()`) that guessed an Orpheus tag from the mood-tag name (e.g. `"happy"` → `<laugh>`). It was removed: VERA's mood set includes names with no sensible vocal-expression mapping at all (`doggy`, `disdain`, `thinking`), so the heuristic was guaranteed to guess wrong or guess nothing for most of the actual emotion set. The model is simply told about both vocabularies directly in the injected `voice provider prompt` section and asked to use the Orpheus tags itself, inline, alongside its normal dialogue — no client-side translation layer, and no risk of the instructions surviving a switch to a backend that can't act on them.
 
-### Voice Settings & Caching
+### Voice Settings
 
-Per-(user, assistant) voice selection — `tts_model_id` (which `VoiceModel` is active) and `tts_voice` (a free-text value, not an enforced enum — see [Known Limitations](#known-limitations)) — is stored the same way as `ai_model_id`: keys inside `Settings.data`, scoped by `(user_id, assistant_id)`.
-
-`VoiceController::synthesize` is on the hot path of every voice-mode turn, so it never queries `Settings` directly. Instead:
-
-- `SettingsController::selectVoiceModel` and `SettingsController::updateVoice` both **write through** to cache on save: `Cache::forever(Settings::voiceCacheKey($userId, $assistantId), ['tts_model_id' => ..., 'tts_voice' => ...])` — one cache entry holds both, not two separate keys, so a single read resolves everything `VoiceController::synthesize` needs.
-- `VoiceController::synthesize` reads via `Cache::rememberForever(...)` — a DB query only happens on a genuine cache miss (first request ever for that user+assistant pair, or after a cache flush); every subsequent synthesis call for that pair is a cache hit with zero `Settings` queries. If `tts_model_id` is set, `TtsManager::fromModel()` loads that `VoiceModel`+`VoiceProvider`; otherwise `TtsManager::fromConfig()` builds from `.env`.
-
-This is a deliberate divergence from the LLM side: `LlmManager::forAssistantUser()` queries `Settings` on every chat request, uncached, because chat turns are naturally rate-limited by LLM latency. Voice-mode turns fire this resolution on every `synthesize` call in addition to every `sendMessage` call, so it earned the cache the LLM path never needed.
+Per-(user, assistant) voice selection — `tts_model_id` (which `VoiceModel` is active) and `tts_voice` (a free-text value, not an enforced enum — see [Known Limitations](#known-limitations)) — is stored the same way as `ai_model_id`: keys inside `Settings.data`, scoped by `(user_id, assistant_id)`. `SynthesizeSpeech` reads both from the database for every spoken text, through `TtsManager`.
 
 `speed` was scoped early on (Orpheus's API does accept it) but explicitly dropped before implementation — voice mode currently ships with voice selection only.
 
@@ -1567,7 +1562,7 @@ laravel-vera/
 │   │   └── SummarizeConversation.php            queues Actions\SummarizeConversation; 3 tries, 10s backoff, releases the memory_summarizing_at lock on success/failure
 │   ├── Models/
 │   │   ├── User.php
-│   │   ├── Settings.php                        data JSON (theme, ai_model_id, tts_model_id, tts_voice, image_gen_model_id, video_gen_model_id) + voiceCacheKey()
+│   │   ├── Settings.php                        data JSON (theme, ai_model_id, tts_model_id, tts_voice, image_gen_model_id, video_gen_model_id)
 │   │   ├── Ai/
 │   │   │   ├── AiProvider.php                  url/api_key(encrypted)/format/config_schema
 │   │   │   ├── AiModel.php                     name/endpoint/thinking_key/supports_tools/prompt/config/additional_config
@@ -1616,23 +1611,24 @@ laravel-vera/
 │       │       ├── GetCurrentDatetimeTool.php  current date/time in app timezone
 │       │       ├── ImageGenerationTool.php     generate_image — wraps ImageGenerationService, attaches image to a carrier message
 │       │       └── VideoGenerationTool.php     generate_video — writes the description, queues the video on a carrier message
+│       ├── Ai/ProviderManager.php              base of the four managers: selected model → fallback model → client
 │       ├── ImageGenProviders/
-│       │   ├── ImageGenManager.php             forAssistantUser() / resolveImageGenModel() / fromModel() / fromConfig()
+│       │   ├── ImageGenManager.php             ProviderManager for image models
 │       │   ├── ImageGenerationService.php      shared generate() used by both /create-image and the agent tool
 │       │   ├── ImageGenPromptEnhancer.php      LLM rewrites the raw request into a concrete image prompt (persona + RAG + history)
 │       │   ├── OpenRouterImageGenProvider.php  OpenRouter images API, fromModel()
 │       │   └── OpenAiCompatibleImageGenProvider.php  any OpenAI-compatible image-gen backend, fromModel()
 │       ├── VideoGenProviders/
-│       │   ├── VideoGenManager.php             forAssistantUser() / resolveVideoGenModel() / fromModel() / fromConfig() / configuredModel()
+│       │   ├── VideoGenManager.php             ProviderManager for video models
 │       │   ├── VideoGenerationService.php      shared start() used by /create-video and the agent tool; closest supported length/shape; first-frame URL
 │       │   ├── VideoGenPromptEnhancer.php      LLM writes the video description plus requested length/shape/sound as JSON
 │       │   └── OpenRouterVideoGenProvider.php  OpenRouter videos API (submit, status, download, models listing), fromModel()
 │       ├── LlmProviders/
-│       │   ├── LlmManager.php                  forAssistantUser() / fromConfig()
+│       │   ├── LlmManager.php                  ProviderManager for LLM models
 │       │   ├── GenericProvider.php             OpenAI-compatible, fromModel()
 │       │   └── AnthropicProvider.php           Anthropic API, fromModel()
 │       ├── TtsProviders/
-│       │   ├── TtsManager.php                  forAssistantUser() / resolveVoiceModel() / fromModel() / fromConfig()
+│       │   ├── TtsManager.php                  ProviderManager for voice models, plus selectedVoice()
 │       │   ├── OpenAiCompatibleTtsProvider.php {model,input,voice} JSON → audio/wav
 │       │   ├── OpenAiTtsProvider.php            adds steerable `instructions`; parses [emotion] tag + `tts instructions` prompt key
 │       │   ├── DeepgramTtsProvider.php          Token auth, model in query string, audio/mpeg

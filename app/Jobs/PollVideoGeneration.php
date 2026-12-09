@@ -37,7 +37,7 @@ class PollVideoGeneration implements ShouldQueue
             return;
         }
 
-        $provider = $videoGenManager->fromModel($videoGenerationService->modelFor($this->video));
+        $provider = $videoGenManager->forModel($videoGenerationService->modelFor($this->video));
 
         try {
             if ($this->video->job_id === null) {

@@ -15,8 +15,8 @@ use Illuminate\Support\Facades\URL;
 class VideoGenerationService
 {
     public function __construct(
-        private readonly VideoGenManager $videoGenManager = new VideoGenManager,
-        private readonly VideoGenPromptEnhancer $promptEnhancer = new VideoGenPromptEnhancer,
+        private readonly VideoGenManager $videoGenManager,
+        private readonly VideoGenPromptEnhancer $promptEnhancer,
     ) {}
 
     /**
@@ -26,7 +26,7 @@ class VideoGenerationService
      */
     public function improveDescription(AssistantUser $assistantUser, Conversation $conversation, string $rawPrompt): array
     {
-        return $this->promptEnhancer->enhance($rawPrompt, $assistantUser, $conversation, $this->videoGenManager->resolveVideoGenModel($assistantUser));
+        return $this->promptEnhancer->enhance($rawPrompt, $assistantUser, $conversation, $this->videoGenManager->selectedModel($assistantUser));
     }
 
     /**
@@ -36,13 +36,13 @@ class VideoGenerationService
      */
     public function start(AssistantUser $assistantUser, Message $carrierMessage, string $description, array $requested, ?Image $firstFrame): Video
     {
-        $selectedModel = $this->videoGenManager->resolveVideoGenModel($assistantUser);
-        $model = $selectedModel ?? $this->videoGenManager->configuredModel();
+        $selectedModel = $this->videoGenManager->selectedModel($assistantUser);
+        $model = $selectedModel ?? $this->videoGenManager->fallbackModel();
         $defaults = $model->config ?? [];
 
         $duration = $requested['duration'] ?? $defaults['duration'] ?? null;
         $aspectRatio = $requested['aspectRatio'] ?? $defaults['aspect_ratio'] ?? null;
-        $supported = $this->videoGenManager->fromModel($model)->supportedSettings();
+        $supported = $this->videoGenManager->forModel($model)->supportedSettings();
 
         if ($supported !== null) {
             $duration = $this->closestDuration($duration, $supported->durations);
@@ -80,7 +80,7 @@ class VideoGenerationService
      */
     public function modelFor(Video $video): VideoGenModel
     {
-        return $video->model ?? $this->videoGenManager->configuredModel();
+        return $video->model ?? $this->videoGenManager->fallbackModel();
     }
 
     public function maximumWaitSeconds(Video $video): int

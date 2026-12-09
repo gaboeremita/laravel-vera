@@ -52,7 +52,7 @@ class OpenConversationAsCreator
 
         $earlier = Conversation::between($assistant, $other->assistant)->where('world_session_id', $session->id)->first();
 
-        $aiModel = $this->llmManager->resolveModelForAssistantUser($assistantUser);
+        $aiModel = $this->llmManager->selectedModel($assistantUser);
 
         $director = (new PromptDirector($assistant->prompt))->withModelPrompts($aiModel);
         $this->appendWorldConversationContext->handle($director, $assistant, $region, null, $session, current: $earlier);

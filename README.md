@@ -101,8 +101,8 @@ AI_DEFAULT_URL=https://openrouter.ai/api/v1/chat/completions
 AI_DEFAULT_API_KEY=
 AI_DEFAULT_MODEL=google/gemma-3-27b-it
 AI_DEFAULT_FORMAT=generic        # generic (OpenAI-compatible) | anthropic
-AI_DEFAULT_THINKING=false
-AI_DEFAULT_MAX_TOKENS=4096
+AI_DEFAULT_MAX_TOKENS=4096       # longest reply; leave empty to send no limit (anthropic requires one)
+AI_DEFAULT_THINKING_KEY=reasoning # response field that holds the model's reasoning
 AI_DEFAULT_TIMEOUT=600
 AI_STREAM=false
 
@@ -181,7 +181,7 @@ Each model has:
 
 Providers and models can each have a prompt, which is added to the prompt of every assistant and resident that uses them (see [Prompt Configuration](#prompt-configuration)).
 
-The active model is selected per-user via the **SELECT** button in the Providers UI. If no model is selected, the fallback config from `.env` is used.
+The active model is selected per-user via the **SELECT** button in the Providers UI. If no model is selected, or the selected one was deleted, the fallback config from `.env` is used. Image, video and voice models work the same way.
 
 ### Voice Providers
 
@@ -580,23 +580,25 @@ laravel-vera/
 │       │       ├── ImageGenerationTool.php   # generate_image tool
 │       │       ├── VideoGenerationTool.php   # generate_video tool
 │       │       └── World/                    # Resident world tools (WorldTool base, WorldToolbox), grouped by subdomain: Activities, Facts, Inventory, Narration, Navigation, Quests, Residents
+│       ├── Ai/
+│       │   └── ProviderManager.php           # Base of the four managers: selected model → config fallback → client
 │       ├── ImageGenProviders/
-│       │   ├── ImageGenManager.php           # Resolves provider: DB model → config fallback (mirrors LlmManager)
+│       │   ├── ImageGenManager.php           # ProviderManager for image models
 │       │   ├── ImageGenerationService.php    # Shared generate() used by /create-image and the agent tool
 │       │   ├── ImageGenPromptEnhancer.php    # LLM rewrites the raw prompt using persona/RAG/history
 │       │   ├── OpenRouterImageGenProvider.php
 │       │   └── OpenAiCompatibleImageGenProvider.php
 │       ├── VideoGenProviders/
-│       │   ├── VideoGenManager.php           # Resolves provider: DB model → config fallback (mirrors ImageGenManager)
+│       │   ├── VideoGenManager.php           # ProviderManager for video models
 │       │   ├── VideoGenerationService.php    # Shared start() used by /create-video and the agent tool; closest supported length/shape
 │       │   ├── VideoGenPromptEnhancer.php    # LLM writes the video description plus requested length/shape/sound as JSON
 │       │   └── OpenRouterVideoGenProvider.php
 │       ├── LlmProviders/
-│       │   ├── LlmManager.php                # Resolves provider: DB model → config fallback
+│       │   ├── LlmManager.php                # ProviderManager for LLM models
 │       │   ├── GenericProvider.php           # OpenAI-compatible API
 │       │   └── AnthropicProvider.php
 │       ├── TtsProviders/
-│       │   ├── TtsManager.php                # Resolves provider: DB model → config fallback (mirrors LlmManager)
+│       │   ├── TtsManager.php                # ProviderManager for voice models, plus the selected voice
 │       │   ├── OpenAiCompatibleTtsProvider.php # Self-hosted OpenAI-shaped backends (Orpheus, KittenTTS)
 │       │   ├── OpenAiTtsProvider.php          # OpenAI's TTS API; steerable instructions from [emotion] + prompt
 │       │   ├── DeepgramTtsProvider.php        # Token auth, model in query string

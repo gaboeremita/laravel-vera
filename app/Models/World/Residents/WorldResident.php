@@ -5,12 +5,9 @@ namespace App\Models\World\Residents;
 use App\Enums\AssistantKind;
 use App\Enums\World\WorldResidentBehavior;
 use App\Models\Assistants\Assistant;
-use App\Models\Assistants\AssistantUser;
-use App\Models\User;
 use App\Models\World\Facts\Fact;
 use App\Models\World\Regions\Region;
 use App\Models\World\World;
-use App\Services\LlmProviders\LlmManager;
 use Database\Factories\World\Residents\WorldResidentFactory;
 use Illuminate\Database\Eloquent\Attributes\Fillable;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
@@ -89,17 +86,6 @@ class WorldResident extends Model
         static::creating(function (WorldResident $resident): void {
             $resident->world_id ??= Region::findOrFail($resident->region_id)->world_id;
         });
-    }
-
-    /**
-     * Whether their model, as chosen by this user, can call tools, which
-     * holding items or facts depends on.
-     */
-    public function canCallToolsFor(User $user): bool
-    {
-        $assistantUser = AssistantUser::where('assistant_id', $this->assistant_id)->where('user_id', $user->id)->first();
-
-        return $assistantUser !== null && (new LlmManager)->resolveModelForAssistantUser($assistantUser)?->supports_tools === true;
     }
 
     public function world(): BelongsTo

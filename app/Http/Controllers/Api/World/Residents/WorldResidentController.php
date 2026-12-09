@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers\Api\World\Residents;
 
+use App\Actions\CheckToolCallingSupport;
 use App\Actions\World\Quests\FindQuestReferences;
 use App\Enums\AssistantKind;
 use App\Enums\AssistantPortraitType;
@@ -9,29 +10,26 @@ use App\Http\Controllers\Controller;
 use App\Http\Requests\World\UpsertWorldResidentRequest;
 use App\Http\Resources\World\WorldResidentResource;
 use App\Models\Assistants\Assistant;
-use App\Models\Assistants\AssistantUser;
 use App\Models\World\Regions\Region;
 use App\Models\World\Residents\WorldResident;
 use App\Models\World\Sessions\WorldSession;
 use App\Models\World\Sessions\WorldSessionResident;
 use App\Models\World\World;
-use App\Services\LlmProviders\LlmManager;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Gate;
 
 class WorldResidentController extends Controller
 {
-    public function upsert(UpsertWorldResidentRequest $request, World $world, Region $region, Assistant $assistant): JsonResponse
+    public function upsert(UpsertWorldResidentRequest $request, World $world, Region $region, Assistant $assistant, CheckToolCallingSupport $checkToolCallingSupport): JsonResponse
     {
         Gate::authorize('update', $world);
         abort_unless($assistant->users()->whereKey($request->user())->exists(), 404);
         abort_unless($assistant->portrait_type === AssistantPortraitType::Avatar3D && $assistant->vrm()->exists(), 422);
 
         if ($assistant->kind !== AssistantKind::WorldNpc) {
-            $assistantUser = AssistantUser::where('assistant_id', $assistant->id)->where('user_id', $request->user()->id)->firstOrFail();
             abort_unless(
-                (new LlmManager)->resolveModelForAssistantUser($assistantUser)?->supports_tools,
+                $checkToolCallingSupport->handle($assistant, $request->user()),
                 422,
                 'Assistants living in a world need a model that supports tool calling. Choose one in this assistant\'s settings.',
             );

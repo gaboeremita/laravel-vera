@@ -15,8 +15,8 @@ use App\Services\ImageGenProviders\ImageGenManager;
 use App\Services\LlmProviders\LlmManager;
 use App\Services\TtsProviders\TtsManager;
 use App\Services\VideoGenProviders\VideoGenManager;
-use Illuminate\Database\Eloquent\ModelNotFoundException;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\Log;
 
 uses(RefreshDatabase::class);
 
@@ -271,8 +271,8 @@ it('uses the model selected for the assistant', function (array $type) {
 
     $manager = app($type['manager']);
     expect($manager->forAssistantUser($assistantUser))
-        ->toEqual($manager->fromModel($model->fresh()))
-        ->not->toEqual($manager->fromConfig());
+        ->toEqual($manager->forModel($model->fresh()))
+        ->not->toEqual($manager->forModel(null));
 })->with(providerTypes());
 
 it('uses the configured model after the selection is cleared', function (array $type) {
@@ -290,7 +290,7 @@ it('uses the configured model after the selection is cleared', function (array $
     ])->assertSuccessful()->assertJsonPath($type['setting'], null);
 
     $manager = app($type['manager']);
-    expect($manager->forAssistantUser($assistantUser))->toEqual($manager->fromConfig());
+    expect($manager->forAssistantUser($assistantUser))->toEqual($manager->forModel(null));
 })->with(providerTypes());
 
 it('keeps the assistant\'s other settings when a model is selected', function (array $type) {
@@ -318,29 +318,48 @@ it('refuses to select another user\'s model', function (array $type) {
     ])->assertUnprocessable()->assertJsonValidationErrors($type['setting']);
 })->with(providerTypes('voice', 'image', 'video'));
 
-it('uses the configured model when the selected one is deleted', function (array $type) {
+it('uses the configured model and logs a warning when the selected one is deleted', function (array $type) {
     configureFallbackModel($type);
     $assistantUser = AssistantUser::factory()->create();
     $model = $type['model']::factory()->for($type['provider']::factory()->for($assistantUser->user), 'provider')->create();
     $this->actingAs($assistantUser->user)->putJson(route($type['selectRoute'], ['assistant' => $assistantUser->assistant_id]), [
         $type['setting'] => $model->id,
     ])->assertSuccessful();
-
     $this->deleteJson(route("{$type['routes']}-models.destroy", ['provider' => $model->provider_id, 'model' => $model->id]))->assertSuccessful();
+    Log::spy();
 
-    $manager = app($type['manager']);
-    expect($manager->forAssistantUser($assistantUser))->toEqual($manager->fromConfig());
-})->with(providerTypes('image', 'video'));
+    $client = app($type['manager'])->forAssistantUser($assistantUser);
 
-it('throws when the selected model was deleted', function (array $type) {
+    expect($client)->toEqual(app($type['manager'])->forModel(null));
+    Log::shouldHaveReceived('warning')->once()->withArgs(fn (string $message, array $context) => $context === [
+        'setting' => $type['setting'],
+        'model_id' => $model->id,
+        'user_id' => $assistantUser->user_id,
+        'assistant_id' => $assistantUser->assistant_id,
+    ]);
+})->with(providerTypes());
+
+it('never uses another user\'s model, even when it is the one saved', function (array $type) {
     configureFallbackModel($type);
     $assistantUser = AssistantUser::factory()->create();
-    $model = $type['model']::factory()->for($type['provider']::factory()->for($assistantUser->user), 'provider')->create();
-    $this->actingAs($assistantUser->user)->putJson(route($type['selectRoute'], ['assistant' => $assistantUser->assistant_id]), [
+    $assistantUser->saveSettings([$type['setting'] => $type['model']::factory()->create()->id]);
+
+    expect(app($type['manager'])->selectedModel($assistantUser))->toBeNull();
+})->with(providerTypes());
+
+it('returns 404 when selecting a model for an assistant the user doesn\'t have', function (array $type) {
+    $user = User::factory()->create();
+    $model = $type['model']::factory()->for($type['provider']::factory()->for($user), 'provider')->create();
+
+    $this->actingAs($user)->putJson(route($type['selectRoute'], ['assistant' => AssistantUser::factory()->create()->assistant_id]), [
         $type['setting'] => $model->id,
-    ])->assertSuccessful();
+    ])->assertNotFound();
 
-    $this->deleteJson(route("{$type['routes']}-models.destroy", ['provider' => $model->provider_id, 'model' => $model->id]))->assertSuccessful();
+    expect(Settings::count())->toBe(0);
+})->with(providerTypes());
 
-    expect(fn () => app($type['manager'])->forAssistantUser($assistantUser))->toThrow(ModelNotFoundException::class);
-})->with(providerTypes('llm', 'voice'));
+it('throws when no model is selected and no fallback is configured', function (array $type) {
+    config()->set($type['config'], null);
+
+    expect(fn () => app($type['manager'])->forAssistantUser(AssistantUser::factory()->create()))->toThrow(InvalidArgumentException::class);
+})->with(providerTypes());

@@ -10,7 +10,6 @@ use App\Http\Controllers\Controller;
 use App\Http\Requests\Chat\SendDiscordMessageRequest;
 use App\Models\Assistants\AssistantUser;
 use App\Models\Discord\DiscordChannel;
-use App\Models\Settings;
 use App\Services\Chat\Channels\DiscordChat;
 use App\Services\Chat\ChatMessageHandler;
 use App\Traits\ResolvesAssistantUser;
@@ -105,11 +104,7 @@ class DiscordMessageController extends Controller
      */
     private function voiceResponseMode(AssistantUser $assistantUser): string
     {
-        $settings = Settings::where('user_id', $assistantUser->user_id)
-            ->where('assistant_id', $assistantUser->assistant_id)
-            ->first();
-
-        return $settings?->data['discordVoiceResponseMode'] ?? 'both';
+        return $assistantUser->setting('discordVoiceResponseMode', 'both');
     }
 
     private function audioExtension(string $mimeType): string

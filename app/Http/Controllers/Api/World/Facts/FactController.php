@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers\Api\World\Facts;
 
+use App\Actions\CheckToolCallingSupport;
 use App\Actions\World\Quests\FindQuestReferences;
 use App\Http\Controllers\Controller;
 use App\Http\Requests\World\SaveFactRequest;
@@ -27,7 +28,7 @@ class FactController extends Controller
             ->map(fn (Fact $fact) => ['id' => $fact->id, 'topic' => $fact->topic, 'holderName' => $fact->holder->assistant->name]));
     }
 
-    public function index(Request $request, World $world, WorldResident $resident): JsonResponse
+    public function index(Request $request, World $world, WorldResident $resident, CheckToolCallingSupport $checkToolCallingSupport): JsonResponse
     {
         Gate::authorize('view', $world);
 
@@ -35,7 +36,7 @@ class FactController extends Controller
 
         return response()->json([
             'facts' => FactResource::collection($facts)->resolve(),
-            'toolsUnsupported' => $facts->isNotEmpty() && ! $resident->canCallToolsFor($request->user()) ? SaveFactRequest::toolsUnsupportedReason($resident) : null,
+            'toolsUnsupported' => $facts->isNotEmpty() && ! $checkToolCallingSupport->handle($resident->assistant, $request->user()) ? SaveFactRequest::toolsUnsupportedReason($resident) : null,
         ]);
     }
 

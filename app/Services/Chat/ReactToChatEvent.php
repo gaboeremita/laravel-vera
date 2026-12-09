@@ -37,7 +37,7 @@ class ReactToChatEvent
     {
         $assistant = $incoming->assistantUser->assistant;
         $conversation = $incoming->conversation;
-        $aiModel = $this->llmManager->resolveModelForAssistantUser($incoming->assistantUser);
+        $aiModel = $this->llmManager->selectedModel($incoming->assistantUser);
 
         $director = (new PromptDirector($assistant->prompt))
             ->except(['opening_message', 'voice mode'])
