@@ -23,7 +23,7 @@ interface LlmProvider
      * @param  array<int, array{role: string, content: string|null|list<array{type: 'text', text: string, cachePoint?: bool}>, images?: array, tool_calls?: array, tool_call_id?: string}>  $messages
      * @param  array<int, array{name: string, description: string, parameters: array<string, mixed>}>  $tools
      */
-    public function chat(array $messages, array $options = [], array $tools = [], ?string $conversationKey = null): LlmResponse;
+    public function chat(array $messages, array $tools = [], ?string $conversationKey = null): LlmResponse;
 
     public static function fromModel(AiModel $aiModel): static;
 }

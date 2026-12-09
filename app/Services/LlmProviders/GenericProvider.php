@@ -32,10 +32,10 @@ class GenericProvider implements LlmProvider
         );
     }
 
-    public function chat(array $messages, array $options = [], array $tools = [], ?string $conversationKey = null): LlmResponse
+    public function chat(array $messages, array $tools = [], ?string $conversationKey = null): LlmResponse
     {
         $payload = [
-            ...$this->settings->fields($options, $conversationKey),
+            ...$this->settings->fields($conversationKey),
             'messages' => array_map([$this, 'formatMessage'], $messages),
         ];
 

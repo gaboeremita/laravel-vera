@@ -36,14 +36,12 @@ final readonly class LlmRequestSettings
     }
 
     /**
-     * @param  array<string, mixed>  $options  settings for this request only, used over the model's own
      * @return array<string, mixed>
      */
-    public function fields(array $options, ?string $conversationKey): array
+    public function fields(?string $conversationKey): array
     {
         return [
             ...$this->fields,
-            ...$options,
             ...($this->conversationKeyField && $conversationKey !== null ? [$this->conversationKeyField => $conversationKey] : []),
         ];
     }

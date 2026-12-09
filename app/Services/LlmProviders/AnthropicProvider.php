@@ -33,26 +33,27 @@ class AnthropicProvider implements LlmProvider
         );
     }
 
-    public function chat(array $messages, array $options = [], array $tools = [], ?string $conversationKey = null): LlmResponse
+    public function chat(array $messages, array $tools = [], ?string $conversationKey = null): LlmResponse
     {
-        $systemPrompt = null;
+        $systemParts = [];
         $chatMessages = [];
 
         foreach ($messages as $message) {
             if ($message['role'] === 'system') {
-                $systemPrompt = $message['content'];
+                $content = $message['content'];
+                $systemParts = [...$systemParts, ...(is_array($content) ? $content : [['type' => 'text', 'text' => $content]])];
             } else {
                 $chatMessages[] = $this->formatMessage($message);
             }
         }
 
         $body = [
-            ...$this->settings->fields($options, $conversationKey),
+            ...$this->settings->fields($conversationKey),
             'messages' => $chatMessages,
         ];
 
-        if ($systemPrompt) {
-            $body['system'] = is_array($systemPrompt) ? PromptParts::format($this->cacheMarks, $systemPrompt) : $systemPrompt;
+        if ($systemParts !== []) {
+            $body['system'] = PromptParts::format($this->cacheMarks, $systemParts);
         }
 
         if (! empty($tools)) {

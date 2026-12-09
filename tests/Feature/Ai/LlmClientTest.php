@@ -59,15 +59,6 @@ it('sends the model\'s settings and waits as long as it is set to', function (st
     'Anthropic' => ['anthropic', 'https://fake-llm.test/v1/messages', ['x-api-key', 'test-key']],
 ]);
 
-it('uses the options of a single request over the model\'s settings', function (string $format) {
-    Http::fake(['fake-llm.test/*' => Http::response(llmClientReply($format))]);
-
-    app(LlmManager::class)->forModel(llmClientModel($format, ['config' => ['max_tokens' => 4000]]))
-        ->chat([['role' => 'user', 'content' => 'Hi']], ['max_tokens' => 300]);
-
-    Http::assertSent(fn (Request $request) => $request['max_tokens'] === 300);
-})->with('llm formats');
-
 it('sends no key when the provider has none', function (string $format) {
     Http::fake(['fake-llm.test/*' => Http::response(llmClientReply($format))]);
 
@@ -84,6 +75,24 @@ it('reports a failed chat request', function (string $format, Closure $response,
 })->with('llm formats')->with([
     'no connection' => [fn () => Http::failedConnection(), 'Failed to connect to LLM provider'],
     'error status' => [fn () => Http::response('overloaded', 529), 'overloaded'],
+]);
+
+it('sends every system message of a request to Anthropic', function (bool $cacheMarks, string|array $system) {
+    Http::fake(['fake-llm.test/*' => Http::response(llmClientReply('anthropic'))]);
+
+    app(LlmManager::class)->forModel(llmClientModel('anthropic', ['cache_marks' => $cacheMarks]))->chat([
+        ['role' => 'system', 'content' => 'You are Mara.'],
+        ['role' => 'user', 'content' => 'Hi'],
+        ['role' => 'system', 'content' => [['type' => 'text', 'text' => 'Answer in one line.', 'cachePoint' => true]]],
+    ]);
+
+    Http::assertSent(fn (Request $request) => $request['system'] === $system && $request['messages'] === [['role' => 'user', 'content' => 'Hi']]);
+})->with([
+    'as one text' => [false, "You are Mara.\n\nAnswer in one line."],
+    'as marked blocks' => [true, [
+        ['type' => 'text', 'text' => 'You are Mara.'],
+        ['type' => 'text', 'text' => 'Answer in one line.', 'cache_control' => ['type' => 'ephemeral']],
+    ]],
 ]);
 
 it('returns 502 with the reason when the LLM can\'t be reached during a chat', function () {

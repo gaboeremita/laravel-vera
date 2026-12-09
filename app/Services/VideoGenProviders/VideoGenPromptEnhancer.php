@@ -2,7 +2,7 @@
 
 namespace App\Services\VideoGenProviders;
 
-use App\Directors\PromptDirector;
+use App\Actions\ComposeGenerationRequest;
 use App\Models\Ai\VideoGenModel;
 use App\Models\Assistants\AssistantUser;
 use App\Models\Conversations\Conversation;
@@ -20,9 +20,10 @@ class VideoGenPromptEnhancer
         "description" holds the video prompt. "duration" holds the length in seconds the request asks for, "aspect_ratio" the shape it asks for (for example "9:16" for vertical, "16:9" for widescreen, "1:1" for square), and "generate_audio" whether it asks for sound. Each of these three is null when the request leaves it open.
         PROMPT;
 
-    private const HISTORY_LIMIT = 20;
-
-    public function __construct(private readonly LlmManager $llmManager) {}
+    public function __construct(
+        private readonly LlmManager $llmManager,
+        private readonly ComposeGenerationRequest $composeGenerationRequest,
+    ) {}
 
     /**
      * @return array{description: string, duration: ?int, aspectRatio: ?string, generateAudio: ?bool}
@@ -31,39 +32,11 @@ class VideoGenPromptEnhancer
      */
     public function enhance(string $rawPrompt, AssistantUser $assistantUser, Conversation $conversation, ?VideoGenModel $videoGenModel = null): array
     {
-        $llm = $this->llmManager->forAssistantUser($assistantUser);
-
-        $systemPrompt = $this->buildSystemPrompt($assistantUser, $conversation, $rawPrompt, $videoGenModel);
-        $history = $this->recentHistory($conversation);
-
-        $messages = [
-            ['role' => 'system', 'content' => $systemPrompt],
-            ...$history,
-            ['role' => 'user', 'content' => $rawPrompt],
-        ];
-
-        $response = $llm->chat(messages: $messages);
+        $response = $this->llmManager->forAssistantUser($assistantUser)->chat(
+            messages: $this->composeGenerationRequest->handle($assistantUser, $conversation, self::TASK_INSTRUCTION, $rawPrompt, $videoGenModel),
+        );
 
         return $this->parse(trim($response->content), $rawPrompt);
-    }
-
-    private function buildSystemPrompt(AssistantUser $assistantUser, Conversation $conversation, string $rawPrompt, ?VideoGenModel $videoGenModel): string
-    {
-        $director = (new PromptDirector($assistantUser->assistant->prompt))
-            ->except(['emotion tags', 'secret trigger', 'creator mode', 'voice mode', 'OOC mode', 'image handling', 'style rules']);
-
-        $archive = $assistantUser->assistant->archive;
-        if ($archive) {
-            $director->withRetrieval($rawPrompt, $archive->id);
-        }
-
-        $director->withLongTermMemory($conversation);
-
-        foreach ($this->additionalPrompts($videoGenModel) as $additionalPrompt) {
-            $director->append('video generation instructions', $additionalPrompt);
-        }
-
-        return $director->build()->fullText()."\n\n".self::TASK_INSTRUCTION;
     }
 
     /**
@@ -86,39 +59,5 @@ class VideoGenPromptEnhancer
             'aspectRatio' => is_string($decoded['aspect_ratio'] ?? null) ? $decoded['aspect_ratio'] : null,
             'generateAudio' => is_bool($decoded['generate_audio'] ?? null) ? $decoded['generate_audio'] : null,
         ];
-    }
-
-    /**
-     * Skips the most recent message: it's the request itself, already
-     * persisted before this runs, and is re-appended separately as the final turn.
-     *
-     * @return array<int, array{role: string, content: string}>
-     */
-    private function recentHistory(Conversation $conversation): array
-    {
-        return $conversation->messages()
-            ->whereIn('role', ['user', 'assistant'])
-            ->whereNotNull('content')
-            ->where('content', '!=', '')
-            ->orderByDesc('created_at')
-            ->skip(1)
-            ->take(self::HISTORY_LIMIT)
-            ->get(['role', 'content'])
-            ->reverse()
-            ->values()
-            ->map(fn ($m) => ['role' => $m->role, 'content' => $m->content ?? ''])
-            ->all();
-    }
-
-    /**
-     * @return string[]
-     */
-    private function additionalPrompts(?VideoGenModel $videoGenModel): array
-    {
-        if (! $videoGenModel?->provider) {
-            return [];
-        }
-
-        return array_filter([$videoGenModel->provider->prompt ?? null, $videoGenModel->prompt]);
     }
 }

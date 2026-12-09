@@ -337,7 +337,7 @@ Full CRUD for worlds, resident placements, per-user world sessions, and the NPC 
 **`App\Contracts\LlmProvider`**
 ```php
 interface LlmProvider {
-    public function chat(array $messages, array $options = [], array $tools = []): LlmResponse;
+    public function chat(array $messages, array $tools = [], ?string $conversationKey = null): LlmResponse;
     public static function fromModel(AiModel $aiModel): static;
 }
 ```
@@ -371,7 +371,7 @@ Uses the `ai_model_id` setting and the `default` block. The fallback model sends
 Whether the model a user selected for an assistant can call tools. Used where residents hold items or facts, or take part in quests.
 
 **`App\Services\LlmProviders\LlmRequestSettings`**
-Turns a model's saved settings into what both clients below add to every request: the model name, the streaming flag, the fields built from the provider's `config_schema` and `AiModel.config` via `ParameterBuilder`, `AiModel.additional_config` merged on top, and the conversation key. The `$options` passed to `chat()` win over the model's own settings. It also holds the request timeout. Both clients throw a `RuntimeException` when the connection or the request fails, which chat answers with a 502.
+Turns a model's saved settings into what both clients below add to every request: the model name, the streaming flag, the fields built from the provider's `config_schema` and `AiModel.config` via `ParameterBuilder`, `AiModel.additional_config` merged on top, and the conversation key. It also holds the request timeout. Both clients throw a `RuntimeException` when the connection or the request fails, which chat answers with a 502.
 
 **`GenericProvider`**
 Handles any OpenAI-compatible chat completions API. Supports:
@@ -380,7 +380,7 @@ Handles any OpenAI-compatible chat completions API. Supports:
 - Reasoning/thinking extraction via `AiModel.thinking_key` — the response JSON field name (e.g. `reasoning`, `reasoning_content`) holding the model's chain-of-thought, read straight off the raw API response rather than a separate reasoning-budget request parameter
 
 **`AnthropicProvider`**
-Handles the Anthropic Messages API with extended thinking support.
+Handles the Anthropic Messages API with extended thinking support. The API takes system text separately from the messages, so every system message of a request is joined there.
 
 **`config/ai.php`**
 Defines the fallback models (`default`, `tts`, `image_gen`, `video_gen`) that the managers use when no model is selected, and the settings of the other services (`embedding`, `stt`, `telegram`, `discord`).
@@ -1370,13 +1370,18 @@ Four tools ship today, all in `app/Services/AgentLoop/Tools/`:
 
 Both entry points below converge on **`ImageGenerationService::generate()`**:
 
-1. **`ImageGenManager::resolveImageGenModel()`** — looks up the `ImageGenModel` selected in `Settings.data['image_gen_model_id']` for this (user, assistant) pair; falls back to `config('ai.image_gen')` (`IMAGE_GEN_*` env vars) if nothing's selected, mirroring `LlmManager`.
-2. **`ImageGenPromptEnhancer::enhance()`** — rewrites the user's raw request into a concrete image prompt via an LLM call, using the assistant's own persona/prompt (with image-irrelevant sections like `style rules` and `emotion tags` excluded), archive RAG retrieval, recent conversation history, and any provider/model-specific `prompt` instructions — same layering pattern as [voice provider/model prompt injection](#voice-providermodel-prompt-injection).
+1. **`ImageGenManager::selectedModel()`** — the image model selected for this user and assistant, or the one described in `config('ai.image_gen')` when none is selected (see [LLM Provider System](#llm-provider-system)).
+2. **`ImageGenPromptEnhancer::enhance()`** — has the LLM turn the user's request into a concrete image prompt. An empty reply is logged, and the request is used as written.
 3. **The resolved client's `generate()`** — `OpenAiCompatibleImageGenProvider` for both formats, selected via `ImageGenProviderFormat::providerClass()`.
 
 **Manual (`/create-image <prompt>`)** — `CreateImageCommand`, which `ChatMessageHandler` runs for web chat and Discord. After generation, a separate LLM call (`ReactToChatEvent`) produces the assistant's in-character text reply to having just sent the image (parsing the usual `[emotion]`/`[intimate]` tags), and the image is attached to that reply message.
 
 **Agent tool (`generate_image`)** — called by the LLM mid-agent-loop like any other tool. `ImageGenerationTool::handle()` creates an empty carrier assistant message, attaches the generated image to it via `Image::storeFromBase64()`, and returns `{status, enhanced_prompt, image_url}` as the tool result — the image is already visible to the user by the time the loop's next step (or final reply) runs, so the model doesn't need to describe it.
+
+**`App\Actions\ComposeGenerationRequest`** builds the messages that `ImageGenPromptEnhancer`, `VideoGenPromptEnhancer` and `AvatarBackgroundPromptEnhancer` send to the LLM. Each enhancer gives its task and reads the reply in its own format. A request holds:
+- one system message: the assistant's prompt without the sections about writing replies (such as `style rules` and `emotion tags`), long-term memory, matching archive entries, and the prompts saved on the image or video provider and model. Avatar backgrounds leave those last prompts out, because they have an art style of their own
+- the last 20 messages, as `BuildConversationHistory` gives them to a chat turn
+- a user message with the task and the request
 
 ### Video Generation
 

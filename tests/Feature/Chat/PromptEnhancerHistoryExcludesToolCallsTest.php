@@ -3,6 +3,7 @@
 use App\Models\Conversations\Conversation;
 use App\Services\AvatarBackground\AvatarBackgroundPromptEnhancer;
 use App\Services\ImageGenProviders\ImageGenPromptEnhancer;
+use App\Services\VideoGenProviders\VideoGenPromptEnhancer;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\Http;
@@ -37,32 +38,20 @@ function sentHistory(): array
         ->all();
 }
 
-test('the image prompt enhancer leaves tool call rows and empty messages out of the history', function () {
+it('gives the LLM the latest messages without tool calls and empty messages', function (string $enhancer) {
     [, , $conversation] = setUpAgentAssistant();
     seedHistoryWithToolCall($conversation);
-
     Http::fake(['fake-llm.test/*' => Http::response(finalAnswerResponse('a detailed library'))]);
 
-    app(ImageGenPromptEnhancer::class)->enhance('the library', $conversation->assistantUser(), $conversation);
-
-    expect(array_slice(sentHistory(), 1))->toBe([
-        ['user', 'show me the library'],
-        ['assistant', 'Here it is.'],
-        ['user', 'the library'],
-    ]);
-});
-
-test('the avatar background prompt enhancer leaves tool call rows and empty messages out of the history', function () {
-    [, , $conversation] = setUpAgentAssistant('assistant', ['portrait_type' => 'avatar3d']);
-    seedHistoryWithToolCall($conversation);
-
-    Http::fake(['fake-llm.test/*' => Http::response(finalAnswerResponse("FLOOR: stone tiles\nSURROUNDINGS: tall shelves"))]);
-
-    app(AvatarBackgroundPromptEnhancer::class)->enhance('the library', $conversation->assistantUser(), $conversation);
+    app($enhancer)->enhance('the library', $conversation->assistantUser(), $conversation);
 
     expect(array_slice(sentHistory(), 1, -1))->toBe([
         ['user', 'show me the library'],
         ['assistant', 'Here it is.'],
         ['user', 'draw it again'],
     ]);
-});
+})->with([
+    'image' => ImageGenPromptEnhancer::class,
+    'video' => VideoGenPromptEnhancer::class,
+    'avatar background' => AvatarBackgroundPromptEnhancer::class,
+]);
