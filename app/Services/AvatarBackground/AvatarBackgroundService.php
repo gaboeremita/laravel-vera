@@ -3,8 +3,8 @@
 namespace App\Services\AvatarBackground;
 
 use App\DTOs\ImageGenResult;
-use App\Models\AssistantUser;
-use App\Models\Conversation;
+use App\Models\Assistants\AssistantUser;
+use App\Models\Conversations\Conversation;
 use App\Services\ImageGenProviders\ImageGenManager;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Str;

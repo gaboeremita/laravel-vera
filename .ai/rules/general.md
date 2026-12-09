@@ -18,6 +18,9 @@ Write no comments by default. Comment only a non-obvious why (a hidden constrain
 ## Mirror the closest sibling feature
 Build a new feature on the structure of its closest existing sibling: the same contracts, managers, provider classes, tools, jobs, events, table shapes, components, hooks and Tailwind classes. Reuse the sibling's code rather than copying it. When the new feature would repeat the sibling's code with only names changed, move that code into a shared base both use, and keep only the real differences in each feature.
 
+## Organize files by domain
+Organize files by domain. When a folder mixes several domains and grows past about 20 files, group them into domain subfolders, and put new files in the matching subfolder. Smaller folders stay flat. World code goes in a `World` folder inside each layer (`world` under `resources/js`), with subfolders for its subdomains (Quests, Residents, Creator and so on). Migrations stay flat, and factories mirror the model folders.
+
 ## Delegate decisions to the LLM
 When the model can judge something from context (whether to call a tool, whether a condition holds), leave it to prose and tool descriptions. Code enforces only resources, recorded state and per-session resident sentiments.
 

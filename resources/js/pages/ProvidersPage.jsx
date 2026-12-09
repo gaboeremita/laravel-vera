@@ -1,7 +1,7 @@
 import { useNavigate, useOutletContext } from 'react-router-dom';
 import { AnimatePresence } from 'framer-motion';
 import Header from '../components/Header.jsx';
-import ProviderAccordion from '../components/ProviderAccordion.jsx';
+import ProviderAccordion from '../components/ai/ProviderAccordion.jsx';
 import ConfirmationModal from '../components/common/ConfirmationModal.jsx';
 import useProviders from '../hooks/useProviders.js';
 import { getAssistantMenuItems } from '../utils/assistantMenu.jsx';

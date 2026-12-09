@@ -3,7 +3,7 @@
 namespace App\Actions\TermRules;
 
 use App\DTOs\TermRule;
-use App\Models\Assistant;
+use App\Models\Assistants\Assistant;
 
 class ParseTermRules
 {

@@ -1,6 +1,6 @@
 import { useEffect } from 'react';
-import ItemThumb from '../../ItemThumb.jsx';
-import { isTypingTarget } from '../keyboardFocus.js';
+import ItemThumb from '../inventory/ItemThumb.jsx';
+import { isTypingTarget } from '../navigation/keyboardFocus.js';
 
 function Offer({ credits, items }) {
 	return (

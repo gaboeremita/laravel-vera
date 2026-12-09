@@ -3,7 +3,7 @@
 namespace App\Contracts;
 
 use App\DTOs\LlmResponse;
-use App\Models\AiModel;
+use App\Models\Ai\AiModel;
 
 interface LlmProvider
 {

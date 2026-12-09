@@ -6,7 +6,7 @@ use App\Contracts\VideoGenProvider;
 use App\Enums\VideoStatus;
 use App\Events\VideoGenerationFinished;
 use App\Events\VideoGenerationStatusUpdated;
-use App\Models\Video;
+use App\Models\Media\Video;
 use App\Services\VideoGenProviders\VideoGenerationService;
 use App\Services\VideoGenProviders\VideoGenManager;
 use Illuminate\Contracts\Queue\ShouldQueue;

@@ -1,7 +1,7 @@
 import { useNavigate, useOutletContext } from 'react-router-dom';
 import { AnimatePresence } from 'framer-motion';
 import Header from '../components/Header.jsx';
-import VideoGenProviderAccordion from '../components/VideoGenProviderAccordion.jsx';
+import VideoGenProviderAccordion from '../components/ai/VideoGenProviderAccordion.jsx';
 import ConfirmationModal from '../components/common/ConfirmationModal.jsx';
 import useVideoGenProviders from '../hooks/useVideoGenProviders.js';
 import { getAssistantMenuItems } from '../utils/assistantMenu.jsx';

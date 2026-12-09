@@ -4,10 +4,10 @@ namespace App\Services\VideoGenProviders;
 
 use App\Contracts\VideoGenProvider as VideoGenProviderContract;
 use App\Enums\VideoGenProviderFormat;
-use App\Models\AssistantUser;
+use App\Models\Ai\VideoGenModel;
+use App\Models\Ai\VideoGenProvider;
+use App\Models\Assistants\AssistantUser;
 use App\Models\Settings;
-use App\Models\VideoGenModel;
-use App\Models\VideoGenProvider;
 
 class VideoGenManager
 {

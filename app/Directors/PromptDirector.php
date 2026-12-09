@@ -6,12 +6,12 @@ use App\Builders\PromptBuilder;
 use App\Contracts\EmbeddingProvider;
 use App\DTOs\PromptLayout;
 use App\Enums\TurnSection;
-use App\Models\ArchiveEntry;
-use App\Models\AssistantDiscordChannel;
-use App\Models\AssistantDiscordServer;
-use App\Models\AssistantUser;
-use App\Models\Conversation;
-use App\Models\DiscordChannel;
+use App\Models\Archives\ArchiveEntry;
+use App\Models\Assistants\AssistantUser;
+use App\Models\Conversations\Conversation;
+use App\Models\Discord\AssistantDiscordChannel;
+use App\Models\Discord\AssistantDiscordServer;
+use App\Models\Discord\DiscordChannel;
 
 class PromptDirector
 {
@@ -57,13 +57,13 @@ class PromptDirector
     }
 
     /**
-     * Exclude specific sections from the prompt, in every group.
+     * Exclude specific sections from the prompt, in every group, on top of those already excluded.
      *
      * @param  string[]  $keys
      */
     public function except(array $keys): static
     {
-        $this->excludedKeys = $keys;
+        $this->excludedKeys = array_values(array_unique([...$this->excludedKeys ?? [], ...$keys]));
 
         return $this;
     }

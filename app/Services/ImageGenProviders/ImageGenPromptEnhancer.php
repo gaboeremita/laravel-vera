@@ -3,9 +3,9 @@
 namespace App\Services\ImageGenProviders;
 
 use App\Directors\PromptDirector;
-use App\Models\AssistantUser;
-use App\Models\Conversation;
-use App\Models\ImageGenModel;
+use App\Models\Ai\ImageGenModel;
+use App\Models\Assistants\AssistantUser;
+use App\Models\Conversations\Conversation;
 use App\Services\LlmProviders\LlmManager;
 
 class ImageGenPromptEnhancer

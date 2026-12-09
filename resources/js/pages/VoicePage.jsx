@@ -2,7 +2,7 @@ import { useState } from 'react';
 import { useNavigate, useOutletContext } from 'react-router-dom';
 import { AnimatePresence } from 'framer-motion';
 import Header from '../components/Header.jsx';
-import VoiceProviderAccordion from '../components/VoiceProviderAccordion.jsx';
+import VoiceProviderAccordion from '../components/ai/VoiceProviderAccordion.jsx';
 import ConfirmationModal from '../components/common/ConfirmationModal.jsx';
 import useVoiceProviders from '../hooks/useVoiceProviders.js';
 import { getAssistantMenuItems } from '../utils/assistantMenu.jsx';

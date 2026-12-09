@@ -3,7 +3,7 @@
 namespace App\Contracts;
 
 use App\DTOs\ImageGenResult;
-use App\Models\ImageGenModel;
+use App\Models\Ai\ImageGenModel;
 
 interface ImageGenProvider
 {

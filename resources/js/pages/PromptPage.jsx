@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { useNavigate, useOutletContext } from 'react-router-dom';
 import Header from '../components/Header.jsx';
-import PromptEditor from '../components/PromptEditor.jsx';
+import PromptEditor from '../components/prompts/PromptEditor.jsx';
 import usePrompt from '../hooks/usePrompt.js';
 import { getAssistantMenuItems } from '../utils/assistantMenu.jsx';
 

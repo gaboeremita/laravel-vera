@@ -6,7 +6,7 @@ use App\Directors\PromptDirector;
 use App\Enums\AssistantPortraitType;
 use App\Enums\Posture;
 use App\Enums\TurnSection;
-use App\Models\Assistant;
+use App\Models\Assistants\Assistant;
 
 class AppendExpressionTags
 {
@@ -14,19 +14,17 @@ class AppendExpressionTags
      * Appends the assistant's expressive-signal prompt section — pose tags
      * for 3D avatar assistants (poses are their only expression/action
      * system, so emotion tags never apply), emotion tags for image-mode
-     * assistants — and excludes whichever section doesn't apply from
-     * $excludedSections, so a stale section baked into the assistant's
-     * stored prompt (e.g. from before it was in this mode) never renders
-     * alongside it and confuses the model with two competing tag formats.
+     * assistants — and excludes whichever section doesn't apply, so a stale
+     * section baked into the assistant's stored prompt (e.g. from before it
+     * was in this mode) never renders alongside it and confuses the model
+     * with two competing tag formats.
      * For 3D avatars the tag format stays with the unchanging sections, while
      * the current posture and the poses that fit it go with this turn's state.
-     *
-     * @param  array<int, string>  $excludedSections
      */
-    public function handle(PromptDirector $director, Assistant $assistantModel, array &$excludedSections, Posture $posture = Posture::Standing): void
+    public function handle(PromptDirector $director, Assistant $assistantModel, Posture $posture = Posture::Standing): void
     {
         if ($assistantModel->portrait_type === AssistantPortraitType::Avatar3D) {
-            $excludedSections[] = 'emotion tags';
+            $director->except(['emotion tags']);
 
             $poses = $assistantModel->promptPoseNames($posture);
 
@@ -43,7 +41,7 @@ class AppendExpressionTags
             return;
         }
 
-        $excludedSections[] = 'pose tags';
+        $director->except(['pose tags']);
 
         $emotions = $assistantModel->promptEmotionNames();
         $director->append('emotion tags', [

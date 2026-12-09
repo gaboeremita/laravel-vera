@@ -2,8 +2,8 @@
 
 namespace App\Actions;
 
-use App\Models\Pose;
-use App\Models\PoseAnimationFile;
+use App\Models\Assistants\Pose;
+use App\Models\Assistants\PoseAnimationFile;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\Storage;
 

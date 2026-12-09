@@ -2,7 +2,7 @@ import { useState, useRef, useEffect, useEffectEvent } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { route } from 'ziggy-js';
 import { api } from '../utils/api.js';
-import Portrait from '../components/Portrait.jsx';
+import Portrait from '../components/assistants/Portrait.jsx';
 import Scanlines from '../components/Scanlines.jsx';
 import Header from "../components/Header.jsx";
 

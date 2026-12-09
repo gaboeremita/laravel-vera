@@ -2,7 +2,7 @@
 
 namespace App\Console\Commands;
 
-use App\Models\Assistant;
+use App\Models\Assistants\Assistant;
 use Illuminate\Console\Command;
 
 use function Laravel\Prompts\textarea;

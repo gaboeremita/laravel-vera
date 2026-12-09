@@ -2,7 +2,7 @@
 
 namespace App\Traits;
 
-use App\Models\WorldUser;
+use App\Models\World\WorldUser;
 use Illuminate\Http\Request;
 
 trait ResolvesWorldUser

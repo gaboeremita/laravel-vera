@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import { X } from 'lucide-react';
-import { isTypingTarget } from '../keyboardFocus.js';
+import { isTypingTarget } from '../navigation/keyboardFocus.js';
 
 const BASE_HOLD_MS = 4500;
 const MS_PER_CHARACTER = 45;

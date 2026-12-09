@@ -2,7 +2,7 @@
 
 namespace App\Traits;
 
-use App\Models\WorldSession;
+use App\Models\World\Sessions\WorldSession;
 use Illuminate\Http\Request;
 
 trait ResolvesWorldSession

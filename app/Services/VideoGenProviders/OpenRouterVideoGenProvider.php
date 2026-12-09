@@ -6,7 +6,7 @@ use App\Contracts\VideoGenProvider;
 use App\DTOs\VideoGenJobStatus;
 use App\DTOs\VideoGenSupportedSettings;
 use App\Enums\VideoStatus;
-use App\Models\VideoGenModel;
+use App\Models\Ai\VideoGenModel;
 use Illuminate\Http\Client\ConnectionException;
 use Illuminate\Http\Client\Response;
 use Illuminate\Support\Facades\Cache;

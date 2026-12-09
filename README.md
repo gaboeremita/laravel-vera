@@ -196,8 +196,6 @@ Each model has:
 
 Selection happens on the **Voice** page (`/assistants/:id/voice`): pick a voice from a model to activate it (SELECT is implicit — choosing a voice for an inactive model activates it in the same action). If no model is selected, `AI_TTS_*` from `.env` is used as a fallback, same pattern as the LLM side.
 
-Known issue: creating a new voice **model** via "+ ADD MODEL" is currently broken (backend bug, tracked separately) — editing and deleting existing models, and full CRUD on providers, work fine.
-
 ### Image Generation Providers
 
 Image generation is pluggable and user-editable, the same way LLM providers are (unlike voice, it's not seeder-managed). Providers and models are managed through the **Image Gen Providers** page in the UI (`/assistants/:id/image-gen-providers`). Each provider has:
@@ -436,13 +434,17 @@ Each object activity can have **responses** (Regions tab → OBJECTS → an obje
 laravel-vera/
 ├── app/
 │   ├── Actions/
-│   │   ├── AppendWorldConversationContext.php # Appends the world's context prompt, resident custom_prompt, world state, world awareness and recent activity to an in-world conversation
-│   │   ├── BuildResidentWorldPrompt.php       # Resident world state, awareness reminder, recent activity, and idle decision prompt sections
-│   │   ├── ParseEnvironmentLayout.php         # Reads floor/zone/object/spot markers from an environment GLB into worlds.layout
-│   │   ├── ResolveWorldState.php              # Places a point on a floor and in the innermost zone containing it
 │   │   ├── BuildArchiveFile.php               # Renders an archive + entries to Markdown via FileBuilder
 │   │   ├── SearchArchiveEntries.php           # Hybrid (full-text + vector) archive entry search, merged via Reciprocal Rank Fusion
-│   │   └── SummarizeConversation.php          # Long-term memory summarization logic (wrapped by the queued job)
+│   │   ├── SummarizeConversation.php          # Long-term memory summarization logic (wrapped by the queued job)
+│   │   ├── TermRules/                         # Term rule parsing and marking for the assistant prompt
+│   │   ├── Voice/                             # Speech synthesis shared by live voice and voice messages
+│   │   └── World/                             # World actions, one folder per subdomain: Activities, Creator, Facts, Inventory, Narration, Navigation, Quests, Regions, Residents, Sessions
+│   │       ├── Navigation/ResolveWorldState.php # Places a point on a floor and in the innermost zone containing it
+│   │       ├── Regions/ParseEnvironmentLayout.php # Reads floor/zone/object/spot markers from an environment GLB into worlds.layout
+│   │       └── Residents/
+│   │           ├── AppendWorldConversationContext.php # Appends the world's context prompt, resident custom_prompt, world state, world awareness and recent activity to an in-world conversation
+│   │           └── BuildResidentWorldPrompt.php # Resident world state, awareness reminder, recent activity, and idle decision prompt sections
 │   ├── Builders/
 │   │   ├── FileBuilder.php                   # heading()/paragraph()/keyValue() → Markdown string
 │   │   └── PromptBuilder.php                 # Assembles system prompt from assistant config
@@ -458,7 +460,7 @@ laravel-vera/
 │   ├── Directors/
 │   │   └── PromptDirector.php                # Reads assistant prompt config, builds system prompt
 │   ├── DTOs/
-│   │   ├── AgentRunResult.php                # Agent loop result: content + tool call summary
+│   │   ├── ModelRunResult.php                # Model run result: content + tool call summary
 │   │   ├── ImageGenResult.php                 # Generated image: raw data + content type + enhanced prompt
 │   │   ├── LlmResponse.php                   # Unified response: content + thinking
 │   │   ├── ToolCallRequest.php               # Parsed LLM tool-call request: id/name/arguments
@@ -469,77 +471,92 @@ laravel-vera/
 │   │   ├── AiProviderFormat.php              # generic | anthropic
 │   │   ├── AssistantMode.php                 # assistant | agent
 │   │   ├── AssistantKind.php                 # assistant | world_npc
-│   │   ├── WorldResidentBehavior.php         # stationary | roam | autonomous
 │   │   ├── Posture.php                       # standing | sitting | lying | reclining | swimming
 │   │   ├── ImageGenProviderFormat.php        # openrouter | openai_compatible
 │   │   ├── VideoGenProviderFormat.php        # openrouter
 │   │   ├── VideoStatus.php                   # queued | generating | completed | failed
-│   │   └── VoiceProviderFormat.php           # openai_compatible | openai_tts | deepgram | elevenlabs
+│   │   ├── VoiceProviderFormat.php           # openai_compatible | openai_tts | deepgram | elevenlabs
+│   │   └── World/
+│   │       └── WorldResidentBehavior.php     # stationary | roam | autonomous
 │   ├── Http/Controllers/
 │   │   ├── Auth/
 │   │   │   └── AuthController.php            # Login/logout
 │   │   ├── VadAssetController.php            # Serves VAD's .mjs files with correct MIME type
 │   │   └── Api/
-│   │       ├── AgentProgressController.php   # Reads cached agent-loop status for the in-progress-turn indicator
-│   │       ├── AiProviderController.php      # CRUD for AI providers
-│   │       ├── AiModelController.php         # CRUD for AI models (thinking_key, supports_tools, config, additional_config)
 │   │       ├── ArchiveController.php         # Archive read/save (with async embedding), hybrid search, + Markdown export
-│   │       ├── AssistantController.php       # CRUD for assistants (multipart, emotion images, mode)
-│   │       ├── AssistantEmotionController.php# Per-assistant emotion store/update/destroy
-│   │       ├── AssistantMemoryPromptController.php # Show/update per-assistant memory summarization instructions
-│   │       ├── AssistantPromptController.php # Prompt CRUD (show/store/update/destroy)
-│   │       ├── ConversationController.php    # CRUD + message sending (voice_mode flag, /create-image, /create-video, agent-mode dispatch, sendDiscordMessage)
-│   │       ├── ConversationMemoryController.php # Show/update/summarize/unlock a conversation's long-term memory
 │   │       ├── DiscordController.php         # Discovery proxy (syncs discord_servers/channels) + server/channel prompt updates
-│   │       ├── EmotionController.php         # Serve emotions with image/video URLs
-│   │       ├── ImageGenProviderController.php# CRUD for image-gen providers
-│   │       ├── ImageGenModelController.php   # CRUD for image-gen models
-│   │       ├── VideoGenProviderController.php# CRUD for video-gen providers
-│   │       ├── VideoGenModelController.php   # CRUD for video-gen models
 │   │       ├── SettingsController.php        # Theme + active LLM/voice/image-gen/video-gen model + voice selection + Discord trigger mode
-│   │       ├── VoiceController.php           # Transcribe / synthesize
-│   │       ├── VoiceProviderController.php   # Full CRUD + prompt-only update
-│   │       ├── VoiceModelController.php      # Full CRUD + prompt-only update (store() currently broken)
-│   │       ├── WorldController.php           # CRUD for worlds, including environment upload/replace and world-owned asset cleanup
-│   │       ├── WorldResidentController.php   # Add/update/remove a resident placement (position, behavior, opening message/prompt overrides)
-│   │       ├── WorldSessionController.php    # Per-user world sessions: index/store/rename/destroy + position updates, with each resident's saved state
-│   │       ├── ResidentActivityController.php # Records a resident's actions and their outcomes per session
-│   │       ├── ResidentDecisionController.php # An autonomous resident's next self-chosen step
-│   │       ├── ResidentStateController.php   # Saves a resident's position, spot and posture per session
-│   │       └── NpcController.php             # Dedicated NPC CRUD, reusing AssistantController under the hood
+│   │       ├── Ai/
+│   │       │   ├── AiProviderController.php  # CRUD for AI providers
+│   │       │   ├── AiModelController.php     # CRUD for AI models (thinking_key, supports_tools, config, additional_config)
+│   │       │   ├── ImageGenProviderController.php # CRUD for image-gen providers
+│   │       │   ├── ImageGenModelController.php # CRUD for image-gen models
+│   │       │   ├── VideoGenProviderController.php # CRUD for video-gen providers
+│   │       │   ├── VideoGenModelController.php # CRUD for video-gen models
+│   │       │   ├── VoiceProviderController.php # Full CRUD + prompt-only update
+│   │       │   └── VoiceModelController.php  # Full CRUD + prompt-only update
+│   │       ├── Assistants/
+│   │       │   ├── AssistantController.php   # CRUD for assistants (multipart, emotion images, mode)
+│   │       │   ├── AssistantEmotionController.php # Per-assistant emotion store/update/destroy
+│   │       │   ├── AssistantMemoryPromptController.php # Show/update per-assistant memory summarization instructions
+│   │       │   ├── AssistantPromptController.php # Prompt CRUD (show/store/update/destroy)
+│   │       │   └── EmotionController.php     # Serve emotions with image/video URLs
+│   │       ├── Chat/                         # Web chat and Discord message endpoints, both handed to ChatMessageHandler, plus VoiceController (transcribe / synthesize)
+│   │       ├── Conversations/
+│   │       │   ├── AgentProgressController.php # Reads cached agent-loop status for the in-progress-turn indicator
+│   │       │   ├── ConversationController.php # Conversation CRUD
+│   │       │   └── ConversationMemoryController.php # Show/update/summarize/unlock a conversation's long-term memory
+│   │       └── World/
+│   │           ├── WorldController.php       # CRUD for worlds, including environment upload/replace and world-owned asset cleanup
+│   │           ├── Residents/
+│   │           │   ├── WorldResidentController.php # Add/update/remove a resident placement (position, behavior, opening message/prompt overrides)
+│   │           │   ├── ResidentActivityController.php # Records a resident's actions and their outcomes per session
+│   │           │   ├── ResidentDecisionController.php # An autonomous resident's next self-chosen step
+│   │           │   ├── ResidentStateController.php # Saves a resident's position, spot and posture per session
+│   │           │   └── NpcController.php     # Dedicated NPC CRUD, reusing AssistantController under the hood
+│   │           ├── Sessions/
+│   │           │   └── WorldSessionController.php # Per-user world sessions: index/store/rename/destroy + position updates, with each resident's saved state
+│   │           └── …                         # Activities, Creator, Facts, Inventory, Quests, Regions
 │   ├── Models/
 │   │   ├── User.php
-│   │   ├── Assistant.php                     # Assistant config (prompt, opening_message, emotions, mode, agent_config)
-│   │   ├── AssistantUser.php                 # Pivot: user ↔ assistant; memory_prompt (json)
-│   │   ├── WorldUser.php                     # Pivot: user ↔ world (worlds are shared the same way assistants are)
 │   │   ├── Settings.php                      # Per-user, per-assistant settings (theme, model, voice, image-gen and video-gen model)
-│   │   ├── AiProvider.php                    # DB-managed LLM provider
-│   │   ├── AiModel.php                       # DB-managed LLM model
-│   │   ├── ImageGenProvider.php               # User-managed image-gen provider
-│   │   ├── ImageGenModel.php                  # User-managed image-gen model
-│   │   ├── VideoGenProvider.php               # User-managed video-gen provider
-│   │   ├── VideoGenModel.php                  # User-managed video-gen model (config holds duration/resolution/aspect_ratio/generate_audio/timeout)
-│   │   ├── VoiceProvider.php                 # User-owned TTS provider (seeder pre-populates presets)
-│   │   ├── VoiceModel.php                    # User-managed TTS model
-│   │   ├── DiscordServer.php                 # Known Discord server (guild id + name)
-│   │   ├── DiscordChannel.php                # Known Discord channel, belongs to a DiscordServer
-│   │   ├── AssistantDiscordServer.php        # Per-assistant server prompt
-│   │   ├── AssistantDiscordChannel.php       # Per-assistant channel trigger mode + prompt
-│   │   ├── Conversation.php                  # discord_channel_id ties a conversation to a Discord channel; world_session_id scopes it to one world session; long_term_memory/memory_checkpoint_message_id/memory_summarizing_at/auto_summarize_enabled
-│   │   ├── Message.php                       # discord_message_id dedupes across assistants sharing a channel
-│   │   ├── Emotion.php                       # Expression name + restricted flag
-│   │   ├── Archive.php
-│   │   ├── ArchiveEntry.php
-│   │   ├── Tag.php
-│   │   ├── Image.php                         # Polymorphic, stored on disk
-│   │   ├── Video.php                         # Polymorphic, stored on disk: emotion videos and generated videos (status, prompt, job id, failure reason)
-│   │   ├── World.php                         # name/slug/description, environment metadata, assistant/npc context prompts, settings (incl. theme); shared via WorldUser, not owned directly
-│   │   ├── WorldResident.php                 # A world's placement of an assistant/NPC: position, rotation, behavior, per-placement overrides
-│   │   ├── WorldSession.php                  # One user's continuous thread in a world: title, last recorded position (json); owns its own conversations
-│   │   ├── ResidentActivity.php              # A resident's action in a session: verb, target, reason, outcome
-│   │   └── WorldSessionResident.php          # A resident's saved position, spot and posture in a session
+│   │   ├── Ai/
+│   │   │   ├── AiProvider.php                # DB-managed LLM provider
+│   │   │   ├── AiModel.php                   # DB-managed LLM model
+│   │   │   ├── ImageGenProvider.php          # User-managed image-gen provider
+│   │   │   ├── ImageGenModel.php             # User-managed image-gen model
+│   │   │   ├── VideoGenProvider.php          # User-managed video-gen provider
+│   │   │   ├── VideoGenModel.php             # User-managed video-gen model (config holds duration/resolution/aspect_ratio/generate_audio/timeout)
+│   │   │   ├── VoiceProvider.php             # User-owned TTS provider (seeder pre-populates presets)
+│   │   │   └── VoiceModel.php                # User-managed TTS model
+│   │   ├── Archives/
+│   │   │   ├── Archive.php
+│   │   │   ├── ArchiveEntry.php
+│   │   │   └── Tag.php
+│   │   ├── Assistants/
+│   │   │   ├── Assistant.php                 # Assistant config (prompt, opening_message, emotions, mode, agent_config)
+│   │   │   ├── AssistantUser.php             # Pivot: user ↔ assistant; memory_prompt (json)
+│   │   │   └── Emotion.php                   # Expression name + restricted flag
+│   │   ├── Conversations/
+│   │   │   ├── Conversation.php              # discord_channel_id ties a conversation to a Discord channel; world_session_id scopes it to one world session; long_term_memory/memory_checkpoint_message_id/memory_summarizing_at/auto_summarize_enabled
+│   │   │   └── Message.php                   # discord_message_id dedupes across assistants sharing a channel
+│   │   ├── Discord/
+│   │   │   ├── DiscordServer.php             # Known Discord server (guild id + name)
+│   │   │   ├── DiscordChannel.php            # Known Discord channel, belongs to a DiscordServer
+│   │   │   ├── AssistantDiscordServer.php    # Per-assistant server prompt
+│   │   │   └── AssistantDiscordChannel.php   # Per-assistant channel trigger mode + prompt
+│   │   ├── Media/
+│   │   │   ├── Image.php                     # Polymorphic, stored on disk
+│   │   │   └── Video.php                     # Polymorphic, stored on disk: emotion videos and generated videos (status, prompt, job id, failure reason)
+│   │   └── World/                            # World models, grouped by subdomain: Activities, Facts, Inventory, Quests, Regions, Residents, Sessions
+│   │       ├── World.php                     # name/slug/description, environment metadata, assistant/npc context prompts, settings (incl. theme); shared via WorldUser, not owned directly
+│   │       ├── WorldUser.php                 # Pivot: user ↔ world (worlds are shared the same way assistants are)
+│   │       ├── Residents/WorldResident.php   # A world's placement of an assistant/NPC: position, rotation, behavior, per-placement overrides
+│   │       ├── Residents/ResidentActivity.php # A resident's action in a session: verb, target, reason, outcome
+│   │       ├── Sessions/WorldSession.php     # One user's continuous thread in a world: title, last recorded position (json); owns its own conversations
+│   │       └── Sessions/WorldSessionResident.php # A resident's saved position, spot and posture in a session
 │   ├── Policies/
-│   │   └── WorldPolicy.php                   # Worlds are scoped to users granted access via WorldUser
+│   │   └── World/WorldPolicy.php             # Worlds are scoped to users granted access via WorldUser
 │   ├── Listeners/
 │   │   └── DeliverVideoToDiscord.php         # Queued on VideoGenerationFinished: sends a Discord conversation's finished/failed video to the bridge, with retries
 │   ├── Jobs/
@@ -550,6 +567,7 @@ laravel-vera/
 │   │   ├── AppServiceProvider.php            # Binds EmbeddingProvider, SttProvider
 │   │   └── Stt/WhisperSttProvider.php        # Talks to whisper-server
 │   └── Services/
+│       ├── Chat/                             # Shared chat turn pipeline: ChatMessageHandler, ChatTurnRunner, channel profiles, commands, prompt contributors, tool providers
 │       ├── AgentLoop/
 │       │   ├── AgentLoopRunner.php           # Tool-calling loop: chat → tool_calls → execute → repeat until final/step_limit
 │       │   └── Tools/
@@ -557,7 +575,7 @@ laravel-vera/
 │       │       ├── GetCurrentDatetimeTool.php# get_current_datetime tool
 │       │       ├── ImageGenerationTool.php   # generate_image tool
 │       │       ├── VideoGenerationTool.php   # generate_video tool
-│       │       └── World/                    # Resident world tools: where_can_i, what_is_in, describe, go_to, follow, stop, use, zone, swim_to_edge, wander, plan
+│       │       └── World/                    # Resident world tools (WorldTool base, WorldToolbox), grouped by subdomain: Activities, Facts, Inventory, Narration, Navigation, Quests, Residents
 │       ├── ImageGenProviders/
 │       │   ├── ImageGenManager.php           # Resolves provider: DB model → config fallback (mirrors LlmManager)
 │       │   ├── ImageGenerationService.php    # Shared generate() used by /create-image and the agent tool
@@ -635,63 +653,75 @@ laravel-vera/
 │   │   ├── VideoGenProvidersPage.jsx          # Video-gen provider/model management (same pattern as ImageGenProvidersPage)
 │   │   ├── VoicePage.jsx                     # Voice provider/model management; select model/voice, edit prompts
 │   │   ├── DiscordPage.jsx                   # Discord servers/channels; trigger mode + prompt editor per channel
-│   │   ├── WorldsPage.jsx                    # List/edit worlds; entering a world goes to its sessions page
-│   │   ├── CreateWorldPage.jsx               # World creation form + staged resident placement
-│   │   ├── EditWorldPage.jsx                 # Edit world + delete-with-confirmation
-│   │   ├── WorldSessionsPage.jsx             # List/resume/start/delete a world's sessions (mirrors ConversationsPage)
-│   │   ├── WorldPage.jsx                     # First-person 3D exploration + in-world chat panel, scoped to the active session
-│   │   └── NpcsPage.jsx                      # NPC list with inline cards; CreateNpcPage renders CreateAssistantPage with kind="world_npc"
+│   │   └── world/
+│   │       ├── WorldsPage.jsx                # List/edit worlds; entering a world goes to its sessions page
+│   │       ├── CreateWorldPage.jsx           # World creation form + staged resident placement
+│   │       ├── EditWorldPage.jsx             # Edit world + delete-with-confirmation
+│   │       ├── WorldSessionsPage.jsx         # List/resume/start/delete a world's sessions (mirrors ConversationsPage)
+│   │       ├── WorldPage.jsx                 # First-person 3D exploration + in-world chat panel, scoped to the active session
+│   │       └── NpcsPage.jsx                  # NPC list with inline cards; CreateNpcPage renders CreateAssistantPage with kind="world_npc"
 │   ├── components/
 │   │   ├── common/
 │   │   │   ├── Accordion.jsx                 # Reusable collapsible accordion
 │   │   │   ├── ConfirmationModal.jsx         # Confirmation modal
 │   │   │   └── Toggle.jsx                    # On/off switch
-│   │   ├── ModelAccordion.jsx                # Model config + select/deselect
-│   │   ├── ProviderAccordion.jsx             # Provider config + nested models
-│   │   ├── ImageGenProviderAccordion.jsx     # Image-gen provider config + nested models
-│   │   ├── ImageGenModelAccordion.jsx        # Image-gen model config + select/deselect
-│   │   ├── VideoGenProviderAccordion.jsx     # Video-gen provider config + nested models
-│   │   ├── VideoGenModelAccordion.jsx        # Video-gen model config + select/deselect
-│   │   ├── AgentProgressIndicator.jsx        # Polls and shows agent-loop status during an in-progress turn
-│   │   ├── VoiceProviderAccordion.jsx        # Editable provider form + prompt editor
-│   │   ├── VoiceModelAccordion.jsx           # Editable model form + voice picker (free text + hints) + prompt editor
-│   │   ├── DiscordServerAccordion.jsx        # Server prompt editor + nested channel accordions
-│   │   ├── DiscordChannelAccordion.jsx       # Trigger mode select (4 modes) + channel prompt editor
-│   │   ├── AssistantMemoryPromptEditor.jsx   # Prompt-tree editor for per-assistant memory instructions
-│   │   ├── PromptTreeEditor.jsx              # Manual/Paste-JSON toggle around a usePromptTree instance
-│   │   ├── EmotionGrid.jsx                   # Emotion image manager (add/rename/replace/delete)
-│   │   ├── PromptEditor.jsx                  # Local prompt tree editor (create/edit flows)
-│   │   ├── PromptNode.jsx                    # Recursive prompt tree node editor
-│   │   ├── EntryAccordion.jsx                # Archive entry accordion
 │   │   ├── Header.jsx                        # Navigation header
-│   │   ├── Portrait.jsx                      # Expression display
-│   │   ├── ChatMessage.jsx                   # Message rendering
-│   │   ├── MessageVideo.jsx                  # Generated video in a message: status placeholder, player, or failure
-│   │   ├── ThinkingBlock.jsx                 # Collapsible LLM reasoning
 │   │   ├── BootSequence.jsx                  # Boot animation
-│   │   ├── ConversationList.jsx              # Sidebar conversation list
 │   │   ├── ToastContainer.jsx                # Toast notification display, with an optional action button
 │   │   ├── Scanlines.jsx                     # CRT scanline overlay
-│   │   ├── WorldCard.jsx                     # World card (edit/enter → sessions page)
-│   │   ├── WorldForm.jsx                     # Shared create/edit world form: metadata, environment, theme, context prompts
-│   │   ├── WorldResidentsEditor.jsx          # Eligible assistant/NPC picker + per-resident placement, behavior, and overrides
-│   │   ├── WorldSessionList.jsx              # Select/new/delete sessions for a world (mirrors ConversationList)
-│   │   └── world/
+│   │   ├── archives/
+│   │   │   └── EntryAccordion.jsx            # Archive entry accordion
+│   │   ├── assistants/
+│   │   │   ├── AssistantMemoryPromptEditor.jsx # Prompt-tree editor for per-assistant memory instructions
+│   │   │   ├── EmotionGrid.jsx               # Emotion image manager (add/rename/replace/delete)
+│   │   │   └── Portrait.jsx                  # Expression display
+│   │   ├── chat/
+│   │   │   ├── AgentProgressIndicator.jsx    # Polls and shows agent-loop status during an in-progress turn
+│   │   │   ├── ChatMessage.jsx               # Message rendering
+│   │   │   ├── ConversationList.jsx          # Sidebar conversation list
+│   │   │   ├── MessageVideo.jsx              # Generated video in a message: status placeholder, player, or failure
+│   │   │   └── ThinkingBlock.jsx             # Collapsible LLM reasoning
+│   │   ├── discord/
+│   │   │   ├── DiscordServerAccordion.jsx    # Server prompt editor + nested channel accordions
+│   │   │   └── DiscordChannelAccordion.jsx   # Trigger mode select (4 modes) + channel prompt editor
+│   │   ├── prompts/
+│   │   │   ├── PromptEditor.jsx              # Local prompt tree editor (create/edit flows)
+│   │   │   ├── PromptNode.jsx                # Recursive prompt tree node editor
+│   │   │   └── PromptTreeEditor.jsx          # Manual/Paste-JSON toggle around a usePromptTree instance
+│   │   ├── ai/
+│   │   │   ├── ProviderAccordion.jsx         # Provider config + nested models
+│   │   │   ├── ModelAccordion.jsx            # Model config + select/deselect
+│   │   │   ├── ImageGenProviderAccordion.jsx # Image-gen provider config + nested models
+│   │   │   ├── ImageGenModelAccordion.jsx    # Image-gen model config + select/deselect
+│   │   │   ├── VideoGenProviderAccordion.jsx # Video-gen provider config + nested models
+│   │   │   ├── VideoGenModelAccordion.jsx    # Video-gen model config + select/deselect
+│   │   │   ├── VoiceProviderAccordion.jsx    # Editable provider form + prompt editor
+│   │   │   └── VoiceModelAccordion.jsx       # Editable model form + voice picker (free text + hints) + prompt editor
+│   │   └── world/                            # World editors and the 3D world, one folder per subdomain: activities, audio, creator, environment, facts, hud, inventory, map, narration, navigation, quests, regions, residents, sessions
+│   │       ├── WorldCard.jsx                 # World card (edit/enter → sessions page)
+│   │       ├── WorldForm.jsx                 # Shared create/edit world form: metadata, environment, theme, context prompts
 │   │       ├── WorldScene.jsx                # Canvas: environment, first-person controller, residents, interaction system; restores/reports session position
-│   │       ├── WorldEnvironment.jsx          # Loads the GLB, builds the collision octree, resolves spawn position
-│   │       ├── FirstPersonController.jsx     # Keyboard/mouse movement, pointer lock, collision-resolved stepping
-│   │       ├── ResidentController.jsx        # Resident VRM load, postures, poses, routes, spots, swimming, and the commands actions drive
-│   │       ├── residentActions.js            # Carries out a resident's action or plan through her commands
-│   │       ├── worldNavigation.js            # Navigation grid and routes (steps, walls, approaches, stuck recovery)
-│   │       ├── worldMotionPoses.js           # Postures, motion pose slots, and per-posture pose resolution
-│   │       ├── ThoughtBubble.jsx             # Reason-and-action line above an autonomous resident's head
-│   │       ├── NameTags.jsx                  # Resident names above their heads
-│   │       ├── WorldMap.jsx                  # Per-floor map with resident markers
-│   │       ├── InteractionSystem.jsx         # Proximity detection (via a resident-position ref map) + C-to-chat
 │   │       ├── WorldChat.jsx                 # In-world chat panel; resolves the resident's conversation scoped to the active session
-│   │       ├── collisionCheck.js             # WorldCollision: octree build, blocked-body check, stepped movement, spawn-finding
-│   │       ├── groundHeight.js               # Raycast-based ground height lookup against the collision octree
-│   │       └── clampToBounds.js              # Clamps a position to the environment's overall bounding box
+│   │       ├── environment/
+│   │       │   └── WorldEnvironment.jsx      # Loads the GLB, builds the collision octree, resolves spawn position
+│   │       ├── map/
+│   │       │   └── WorldMap.jsx              # Per-floor map with resident markers
+│   │       ├── navigation/
+│   │       │   ├── FirstPersonController.jsx # Keyboard/mouse movement, pointer lock, collision-resolved stepping
+│   │       │   ├── InteractionSystem.jsx     # Proximity detection (via a resident-position ref map) + C-to-chat
+│   │       │   ├── worldNavigation.js        # Navigation grid and routes (steps, walls, approaches, stuck recovery)
+│   │       │   ├── collisionCheck.js         # WorldCollision: octree build, blocked-body check, stepped movement, spawn-finding
+│   │       │   ├── groundHeight.js           # Raycast-based ground height lookup against the collision octree
+│   │       │   └── clampToBounds.js          # Clamps a position to the environment's overall bounding box
+│   │       ├── residents/
+│   │       │   ├── WorldResidentsEditor.jsx  # Eligible assistant/NPC picker + per-resident placement, behavior, and overrides
+│   │       │   ├── ResidentController.jsx    # Resident VRM load, postures, poses, routes, spots, swimming, and the commands actions drive
+│   │       │   ├── residentActions.js        # Carries out a resident's action or plan through their commands
+│   │       │   ├── worldMotionPoses.js       # Postures, motion pose slots, and per-posture pose resolution
+│   │       │   ├── ThoughtBubble.jsx         # Reason-and-action line above an autonomous resident's head
+│   │       │   └── NameTags.jsx              # Resident names above their heads
+│   │       └── sessions/
+│   │           └── WorldSessionList.jsx      # Select/new/delete sessions for a world (mirrors ConversationList)
 │   ├── hooks/
 │   │   ├── useAssistants.js                  # Assistant list + delete
 │   │   ├── useEmotions.js                    # Emotion set fetching
@@ -705,13 +735,14 @@ laravel-vera/
 │   │   ├── useVideoGenerationNotices.js      # App-wide toast when a video finishes or fails (user channel)
 │   │   ├── useConversationMemory.js          # Memory show/save/summarize/unlock, polls while summarizing
 │   │   ├── useConversationChat.js            # Shared message send/receive + pose-tag parsing, used by ChatPage and WorldChat
-│   │   ├── useResidentAgency.js              # Autonomous residents' decide-act-report loop while the user is in the world
 │   │   ├── useVoiceProviders.js              # Provider/model CRUD + model/voice selection
 │   │   ├── useDiscordSettings.js             # Discovery data + immediate-save trigger mode changes
-│   │   ├── useWorlds.js                      # World list fetching
-│   │   ├── useWorldSessions.js               # Per-world session list fetching (mirrors useWorlds)
 │   │   ├── useToast.js                       # Toast notification state
-│   │   └── useVoiceMode.js                   # Mic capture + voice activity detection
+│   │   ├── useVoiceMode.js                   # Mic capture + voice activity detection
+│   │   └── world/
+│   │       ├── useResidentAgency.js          # Autonomous residents' decide-act-report loop while the user is in the world
+│   │       ├── useWorlds.js                  # World list fetching
+│   │       └── useWorldSessions.js           # Per-world session list fetching (mirrors useWorlds)
 │   └── utils/
 │       ├── api.js                            # API wrapper (fetch with auth)
 │       ├── formatMessage.jsx                 # Text formatting (actions, thoughts, OOC)

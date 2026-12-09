@@ -2,9 +2,9 @@
 
 namespace App\Http\Resources;
 
-use App\Models\Assistant;
-use App\Models\Conversation;
-use App\Models\Message;
+use App\Models\Assistants\Assistant;
+use App\Models\Conversations\Conversation;
+use App\Models\Conversations\Message;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Http\Request;
 use Illuminate\Http\Resources\Json\JsonResource;

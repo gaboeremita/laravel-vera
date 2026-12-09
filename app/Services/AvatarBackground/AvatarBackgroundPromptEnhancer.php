@@ -3,8 +3,8 @@
 namespace App\Services\AvatarBackground;
 
 use App\Directors\PromptDirector;
-use App\Models\AssistantUser;
-use App\Models\Conversation;
+use App\Models\Assistants\AssistantUser;
+use App\Models\Conversations\Conversation;
 use App\Services\LlmProviders\LlmManager;
 use Illuminate\Support\Facades\Log;
 

@@ -3,9 +3,9 @@
 namespace App\Actions;
 
 use App\Enums\Posture;
-use App\Models\Assistant;
-use App\Models\Pose;
-use App\Models\PoseAnimationFile;
+use App\Models\Assistants\Assistant;
+use App\Models\Assistants\Pose;
+use App\Models\Assistants\PoseAnimationFile;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;

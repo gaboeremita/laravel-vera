@@ -11,4 +11,4 @@ Before planning or editing, find the row whose globs match the file's path and r
 | app/Directors/**, app/Actions/**, app/Services/** | .ai/rules/prompts.md |
 | specs/** | .ai/rules/specs.md |
 | tests/** | .ai/rules/tests.md |
-| app/Models/World*.php, app/Models/Quest*.php, app/Actions/Quests/**, app/Actions/Activities/**, app/Actions/Creator/**, app/Services/AgentLoop/Tools/World/**, app/Http/Controllers/Api/World*.php, app/Http/Controllers/Api/Creator*.php, resources/js/components/world/** | .ai/rules/world.md |
+| app/**/World/**, resources/js/**/world/**, database/factories/World/**, tests/**/World/** | .ai/rules/world.md |

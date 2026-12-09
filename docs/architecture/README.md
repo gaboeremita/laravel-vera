@@ -31,12 +31,12 @@ Mermaid is intentionally limited to broadly supported `flowchart`, `sequenceDiag
 | Concern | Primary implementation |
 | --- | --- |
 | HTTP surface and auth boundary | `routes/web.php`, `routes/api.php`, `AuthController`, `ResolvesAssistantUser`, `WorldPolicy` |
-| Conversation orchestration | `ConversationController`, `PromptDirector`, `AgentLoopRunner` |
+| Conversation orchestration | `ChatMessageHandler`, `ChatTurnRunner`, channel profiles in `Services/Chat/Channels`, `PromptDirector`, `ChatModelRunner`, `AgentLoopRunner` |
 | RAG and memory | `ArchiveController`, `SearchArchiveEntries`, `EmbedArchiveEntry`, `SummarizeConversation` |
 | Provider selection | `LlmManager`, `TtsManager`, `ImageGenManager`, `AppServiceProvider` |
-| Channel adapters | `TelegramPollCommand`, `TelegramService`, `DiscordController`, `ConversationController::sendDiscordMessage` |
+| Channel adapters | `TelegramPollCommand`, `TelegramService`, `DiscordController`, `Chat\ChatMessageController`, `Chat\DiscordMessageController` |
 | 3D runtime | `WorldPage`, `WorldScene`, `WorldEnvironment`, `FirstPersonController`, `ResidentController`, `residentActions`, `worldNavigation`, `useResidentAgency`, `VrmAvatar` |
-| Resident agency | `ParseEnvironmentLayout`, `ResolveWorldState`, `BuildResidentWorldPrompt`, `WorldToolbox` and `Tools/World/*`, `ResidentDecisionController`, `ResidentActivityController`, `ResidentStateController` |
+| Resident agency | `ParseEnvironmentLayout`, `ResolveWorldState`, `BuildResidentWorldPrompt`, `WorldToolbox` and `Tools/World/*`, `ResidentDecisionController` with `MakeResidentDecision`, `ResidentActivityController`, `ResidentStateController` |
 | Persistence | `database/migrations`, `app/Models` |
 | Runtime configuration | `config/ai.php`, `config/agent.php`, `config/queue.php`, `config/filesystems.php`, `.env.example` |
 

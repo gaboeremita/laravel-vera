@@ -1,5 +1,5 @@
 import { useEffect } from 'react';
-import { isTypingTarget } from '../keyboardFocus.js';
+import { isTypingTarget } from '../navigation/keyboardFocus.js';
 
 /**
  * Something a resident made, shown whole: its picture at full size, its

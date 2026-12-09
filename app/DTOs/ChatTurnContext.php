@@ -1,0 +1,59 @@
+<?php
+
+namespace App\DTOs;
+
+use App\Contracts\ChatChannel;
+use App\Contracts\TtsProvider;
+use App\DTOs\World\WorldTurnContext;
+use App\Enums\TurnMode;
+use App\Models\Ai\AiModel;
+use App\Models\Ai\VoiceModel;
+use App\Models\Assistants\Assistant;
+use App\Models\Assistants\Sentiment;
+use App\Models\Conversations\Conversation;
+use App\Models\Conversations\Message;
+use App\Models\Media\Image;
+
+/**
+ * Everything resolved for one chat turn, shared by the prompt contributors and tool providers.
+ */
+class ChatTurnContext
+{
+    public readonly Assistant $assistant;
+
+    /**
+     * @param  ?TtsProvider  $tts  the voice provider shaping a spoken reply, when the assistant has a voice model selected
+     */
+    public function __construct(
+        public readonly IncomingChatMessage $message,
+        public readonly Message $userMessage,
+        public readonly ?Image $attachedImage,
+        public readonly ?AiModel $aiModel,
+        public readonly TurnMode $turnMode,
+        public readonly ?VoiceModel $voiceModel,
+        public readonly ?TtsProvider $tts,
+        public readonly ?Sentiment $sentiment,
+    ) {
+        $this->assistant = $message->assistantUser->assistant;
+    }
+
+    public function channel(): ChatChannel
+    {
+        return $this->message->channel;
+    }
+
+    public function conversation(): Conversation
+    {
+        return $this->message->conversation;
+    }
+
+    public function world(): ?WorldTurnContext
+    {
+        return $this->message->world;
+    }
+
+    public function supportsTools(): bool
+    {
+        return (bool) $this->aiModel?->supports_tools;
+    }
+}

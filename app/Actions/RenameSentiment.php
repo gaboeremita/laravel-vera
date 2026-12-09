@@ -2,13 +2,13 @@
 
 namespace App\Actions;
 
-use App\Models\ActivityTerms;
-use App\Models\Assistant;
-use App\Models\Conversation;
-use App\Models\Sentiment;
+use App\Models\Assistants\Assistant;
+use App\Models\Assistants\Sentiment;
+use App\Models\Conversations\Conversation;
 use App\Models\User;
-use App\Models\World;
-use App\Models\WorldSession;
+use App\Models\World\Activities\ActivityTerms;
+use App\Models\World\Sessions\WorldSession;
+use App\Models\World\World;
 use Illuminate\Database\Eloquent\Builder;
 
 /**

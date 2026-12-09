@@ -3,11 +3,11 @@
 namespace App\Http\Controllers\Api;
 
 use App\Http\Controllers\Controller;
-use App\Models\AssistantDiscordChannel;
-use App\Models\AssistantDiscordServer;
-use App\Models\AssistantUser;
-use App\Models\DiscordChannel;
-use App\Models\DiscordServer;
+use App\Models\Assistants\AssistantUser;
+use App\Models\Discord\AssistantDiscordChannel;
+use App\Models\Discord\AssistantDiscordServer;
+use App\Models\Discord\DiscordChannel;
+use App\Models\Discord\DiscordServer;
 use App\Traits\ResolvesAssistantUser;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;

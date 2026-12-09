@@ -3,7 +3,7 @@
 namespace App\Jobs;
 
 use App\Actions\SummarizeConversation as SummarizeConversationAction;
-use App\Models\Conversation;
+use App\Models\Conversations\Conversation;
 use Illuminate\Contracts\Queue\ShouldQueue;
 use Illuminate\Foundation\Bus\Dispatchable;
 use Illuminate\Foundation\Queue\Queueable;

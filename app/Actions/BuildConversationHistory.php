@@ -2,9 +2,9 @@
 
 namespace App\Actions;
 
-use App\Models\Assistant;
-use App\Models\Conversation;
-use App\Models\Message;
+use App\Models\Assistants\Assistant;
+use App\Models\Conversations\Conversation;
+use App\Models\Conversations\Message;
 use App\Models\User;
 use App\Services\LlmResponseTagParser;
 use Illuminate\Support\Collection;

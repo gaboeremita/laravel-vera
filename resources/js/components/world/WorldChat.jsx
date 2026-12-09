@@ -6,13 +6,13 @@ import { useEmotions } from '../../hooks/useEmotions.js';
 import { useConversationChat } from '../../hooks/useConversationChat.js';
 import { useVoiceMode } from '../../hooks/useVoiceMode.js';
 import { spokenWords, stripForSpeech } from '../../utils/parsers.js';
-import { isTypingTarget } from './keyboardFocus.js';
-import { joinLines } from './activityLines.js';
+import { isTypingTarget } from './navigation/keyboardFocus.js';
+import { joinLines } from './residents/activityLines.js';
 import { useTheme } from '../../hooks/useTheme.js';
-import ChatMessage from '../ChatMessage.jsx';
-import GivePanel from './GivePanel.jsx';
-import GoodsStrip from './GoodsStrip.jsx';
-import { askForLine } from './inventoryChanges.js';
+import ChatMessage from '../chat/ChatMessage.jsx';
+import GivePanel from './inventory/GivePanel.jsx';
+import GoodsStrip from './inventory/GoodsStrip.jsx';
+import { askForLine } from './inventory/inventoryChanges.js';
 import { speaks } from '../../utils/assistantBody.js';
 
 export default function WorldChat({ world, resident, onClose, addToast, onPoseTrigger, worldSessionId, getPositions, getResidentPosture, getResidentState, getUserState, getOccupiedSpots, getStackedSpots, onVoiceAudio, onSilentReply, onAction, actionSender: actionSenderRef, inventory, onInventory, onLearnedFacts, onHandoverRequest, questOffer = null, onQuestOffer, onOpenQuestOffer, openingLine = null }) {

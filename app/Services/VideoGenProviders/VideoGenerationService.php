@@ -4,12 +4,12 @@ namespace App\Services\VideoGenProviders;
 
 use App\Enums\VideoStatus;
 use App\Jobs\PollVideoGeneration;
-use App\Models\AssistantUser;
-use App\Models\Conversation;
-use App\Models\Image;
-use App\Models\Message;
-use App\Models\Video;
-use App\Models\VideoGenModel;
+use App\Models\Ai\VideoGenModel;
+use App\Models\Assistants\AssistantUser;
+use App\Models\Conversations\Conversation;
+use App\Models\Conversations\Message;
+use App\Models\Media\Image;
+use App\Models\Media\Video;
 use Illuminate\Support\Facades\URL;
 
 class VideoGenerationService

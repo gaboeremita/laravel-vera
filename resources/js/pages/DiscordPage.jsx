@@ -2,8 +2,8 @@ import { useState } from 'react';
 import { useNavigate, useOutletContext } from 'react-router-dom';
 import { AnimatePresence } from 'framer-motion';
 import Header from '../components/Header.jsx';
-import DiscordServerAccordion from '../components/DiscordServerAccordion.jsx';
-import DiscordDmAccordion from '../components/DiscordDmAccordion.jsx';
+import DiscordServerAccordion from '../components/discord/DiscordServerAccordion.jsx';
+import DiscordDmAccordion from '../components/discord/DiscordDmAccordion.jsx';
 import useDiscordSettings from '../hooks/useDiscordSettings.js';
 import { getAssistantMenuItems } from '../utils/assistantMenu.jsx';
 

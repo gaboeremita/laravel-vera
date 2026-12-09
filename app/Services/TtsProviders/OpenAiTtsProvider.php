@@ -4,7 +4,7 @@ namespace App\Services\TtsProviders;
 
 use App\Contracts\TtsProvider;
 use App\DTOs\VoiceModeResult;
-use App\Models\VoiceModel;
+use App\Models\Ai\VoiceModel;
 use Illuminate\Http\Client\ConnectionException;
 use Illuminate\Support\Facades\Http;
 use RuntimeException;

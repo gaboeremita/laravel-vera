@@ -3,7 +3,7 @@
 namespace App\Jobs;
 
 use App\Contracts\EmbeddingProvider;
-use App\Models\ArchiveEntry;
+use App\Models\Archives\ArchiveEntry;
 use Illuminate\Contracts\Queue\ShouldQueue;
 use Illuminate\Foundation\Bus\Dispatchable;
 use Illuminate\Foundation\Queue\Queueable;

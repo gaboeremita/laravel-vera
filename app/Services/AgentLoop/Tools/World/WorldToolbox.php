@@ -2,10 +2,25 @@
 
 namespace App\Services\AgentLoop\Tools\World;
 
-use App\Actions\ApplyResidentZoneAccess;
+use App\Actions\World\Residents\ApplyResidentZoneAccess;
 use App\Contracts\AgentTool;
 use App\Enums\AssistantBody;
-use App\Models\Region;
+use App\Models\World\Regions\Region;
+use App\Services\AgentLoop\Tools\World\Activities\ActivityGate;
+use App\Services\AgentLoop\Tools\World\Activities\UseTool;
+use App\Services\AgentLoop\Tools\World\Navigation\DescribeTool;
+use App\Services\AgentLoop\Tools\World\Navigation\FollowTool;
+use App\Services\AgentLoop\Tools\World\Navigation\GoToTool;
+use App\Services\AgentLoop\Tools\World\Navigation\StopTool;
+use App\Services\AgentLoop\Tools\World\Navigation\SwimToEdgeTool;
+use App\Services\AgentLoop\Tools\World\Navigation\WanderTool;
+use App\Services\AgentLoop\Tools\World\Navigation\WhatIsInTool;
+use App\Services\AgentLoop\Tools\World\Navigation\WhereCanITool;
+use App\Services\AgentLoop\Tools\World\Navigation\ZoneTool;
+use App\Services\AgentLoop\Tools\World\Residents\PlanTool;
+use App\Services\AgentLoop\Tools\World\Residents\RememberTool;
+use App\Services\AgentLoop\Tools\World\Residents\TalkToTool;
+use App\Services\AgentLoop\Tools\World\Residents\ThinkTool;
 use Closure;
 use RuntimeException;
 

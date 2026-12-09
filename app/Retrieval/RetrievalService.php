@@ -3,7 +3,7 @@
 namespace App\Retrieval;
 
 use App\Contracts\EmbeddingProvider;
-use App\Models\ArchiveEntry;
+use App\Models\Archives\ArchiveEntry;
 use Illuminate\Support\Collection;
 
 class RetrievalService

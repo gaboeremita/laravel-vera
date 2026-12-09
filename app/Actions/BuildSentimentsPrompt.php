@@ -3,7 +3,7 @@
 namespace App\Actions;
 
 use App\Enums\TurnMode;
-use App\Models\Sentiment;
+use App\Models\Assistants\Sentiment;
 
 /**
  * How the assistant feels about the user, for their own prompt while they

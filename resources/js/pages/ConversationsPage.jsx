@@ -1,6 +1,6 @@
 import { useNavigate, useOutletContext } from 'react-router-dom';
 import { route } from 'ziggy-js';
-import ConversationList from '../components/ConversationList.jsx';
+import ConversationList from '../components/chat/ConversationList.jsx';
 import Header from '../components/Header.jsx';
 import { api } from '../utils/api.js';
 import { getAssistantMenuItems } from '../utils/assistantMenu.jsx';

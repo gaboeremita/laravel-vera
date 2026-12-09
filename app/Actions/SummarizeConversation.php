@@ -4,7 +4,7 @@ namespace App\Actions;
 
 use App\Builders\PromptBuilder;
 use App\Directors\PromptDirector;
-use App\Models\Conversation;
+use App\Models\Conversations\Conversation;
 use App\Services\LlmProviders\LlmManager;
 
 class SummarizeConversation

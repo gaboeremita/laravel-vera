@@ -3,7 +3,7 @@
 namespace App\Contracts;
 
 use App\DTOs\VoiceModeResult;
-use App\Models\VoiceModel;
+use App\Models\Ai\VoiceModel;
 
 interface TtsProvider
 {

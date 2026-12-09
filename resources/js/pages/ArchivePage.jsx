@@ -5,7 +5,7 @@ import { Search, X } from 'lucide-react';
 import { api } from '../utils/api.js';
 import Header from '../components/Header.jsx';
 import { AnimatePresence } from 'framer-motion';
-import EntryAccordion from "../components/EntryAccordion.jsx";
+import EntryAccordion from "../components/archives/EntryAccordion.jsx";
 import ConfirmationModal from "../components/common/ConfirmationModal.jsx";
 import { getAssistantMenuItems } from '../utils/assistantMenu.jsx';
 

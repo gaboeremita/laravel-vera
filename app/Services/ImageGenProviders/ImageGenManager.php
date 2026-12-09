@@ -4,9 +4,9 @@ namespace App\Services\ImageGenProviders;
 
 use App\Contracts\ImageGenProvider as ImageGenProviderContract;
 use App\Enums\ImageGenProviderFormat;
-use App\Models\AssistantUser;
-use App\Models\ImageGenModel;
-use App\Models\ImageGenProvider;
+use App\Models\Ai\ImageGenModel;
+use App\Models\Ai\ImageGenProvider;
+use App\Models\Assistants\AssistantUser;
 use App\Models\Settings;
 
 class ImageGenManager

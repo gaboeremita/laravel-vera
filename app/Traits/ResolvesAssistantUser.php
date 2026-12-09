@@ -2,7 +2,7 @@
 
 namespace App\Traits;
 
-use App\Models\AssistantUser;
+use App\Models\Assistants\AssistantUser;
 use Illuminate\Http\Request;
 
 trait ResolvesAssistantUser

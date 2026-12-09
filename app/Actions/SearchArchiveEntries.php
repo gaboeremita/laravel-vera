@@ -3,7 +3,7 @@
 namespace App\Actions;
 
 use App\Contracts\EmbeddingProvider;
-use App\Models\ArchiveEntry;
+use App\Models\Archives\ArchiveEntry;
 
 class SearchArchiveEntries
 {

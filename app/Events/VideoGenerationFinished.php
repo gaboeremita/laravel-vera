@@ -2,7 +2,7 @@
 
 namespace App\Events;
 
-use App\Models\Video;
+use App\Models\Media\Video;
 use Illuminate\Broadcasting\PrivateChannel;
 use Illuminate\Contracts\Broadcasting\ShouldBroadcastNow;
 use Illuminate\Foundation\Events\Dispatchable;

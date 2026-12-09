@@ -6,7 +6,7 @@ use App\Builders\ParameterBuilder;
 use App\Contracts\LlmProvider;
 use App\DTOs\LlmResponse;
 use App\DTOs\ToolCallRequest;
-use App\Models\AiModel;
+use App\Models\Ai\AiModel;
 use Illuminate\Support\Facades\Http;
 
 class AnthropicProvider implements LlmProvider

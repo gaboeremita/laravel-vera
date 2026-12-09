@@ -4,7 +4,7 @@ namespace App\Services\AgentLoop\Tools;
 
 use App\Contracts\AgentTool;
 use App\Enums\TurnMode;
-use App\Models\Sentiment;
+use App\Models\Assistants\Sentiment;
 
 /**
  * Changes how the assistant feels about the user, one amount per defined

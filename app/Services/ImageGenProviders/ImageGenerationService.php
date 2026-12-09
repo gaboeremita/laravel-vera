@@ -2,8 +2,8 @@
 
 namespace App\Services\ImageGenProviders;
 
-use App\Models\AssistantUser;
-use App\Models\Conversation;
+use App\Models\Assistants\AssistantUser;
+use App\Models\Conversations\Conversation;
 
 class ImageGenerationService
 {

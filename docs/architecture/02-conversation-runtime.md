@@ -1,6 +1,6 @@
 # Conversation runtime
 
-This page follows a normal browser turn first, then shows channel-specific and optional branches. The sequence distinguishes persisted messages from client-supplied history: browser chat submits its visible history, while Telegram and Discord rebuild history server-side.
+This page follows a normal browser turn first, then shows channel-specific and optional branches. Every channel sends only the new message; the history is rebuilt server-side from stored messages.
 
 ## End-to-end browser conversation
 
@@ -11,7 +11,7 @@ sequenceDiagram
     participant SPA as React SPA
     participant Auth as Sanctum and ownership
     participant VC as VoiceController
-    participant CC as ConversationController
+    participant CC as ChatTurnRunner
     participant DB as Database
     participant PD as PromptDirector
     participant EP as Embedding provider
@@ -45,7 +45,7 @@ sequenceDiagram
     CC->>PM: Resolve selected model or config fallback
     PM-->>CC: Normalized LLM provider
     alt Assistant mode
-        CC->>AI: Chat with system prompt and submitted history
+        CC->>AI: Chat with system prompt and stored history
         AI-->>CC: Content, thinking, optional expression tag
     else Agent mode, or any resident in a world with layout markers
         CC->>AI: Chat with tool definitions (agent tools and/or world tools)
@@ -112,7 +112,7 @@ flowchart TD
 
 ```mermaid
 flowchart LR
-    web["Web SPA - session and CSRF"] --> webHistory["Client sends visible history"] --> core["Prompt, provider, persistence core"]
+    web["Web SPA - session and CSRF"] --> webHistory["Load the conversation's stored history"] --> core["ChatMessageHandler and ChatTurnRunner - one pipeline per channel profile"]
     telegram["Telegram Bot API"] --> poller["Artisan long poller - configured user and assistant"] --> telegramHistory["Load one active DB conversation"] --> core
     discord["Discord Gateway"] --> bridge["External node-discord-api - trigger decision and bot token"] --> internalApi["Sanctum-protected internal POST"] --> discordHistory["Merge own and sibling-assistant channel history - deduplicate Discord message IDs"] --> core
     core --> webDelivery["JSON to SPA"]
@@ -127,7 +127,7 @@ flowchart LR
     class telegram,discord,bridge,telegramDelivery,discordDelivery external
 ```
 
-Discord server/channel prompts and sibling assistant names are injected by `PromptDirector::withDiscordEnvironment`. Telegram does RAG but currently does not inject long-term memory and does not use the browser/Discord auto-summary checkpoint.
+Each channel is a profile (`WebChat`, `DiscordChat`, `TelegramChat`) that lists its prompt sections, prompt contributors, tools and commands. Discord server/channel prompts and sibling assistant names are injected by `DiscordEnvironmentPrompt` through `PromptDirector::withDiscordEnvironment`. Telegram gets RAG, long-term memory, sentiments and the auto-summary checkpoint like the other channels.
 
 ---
 

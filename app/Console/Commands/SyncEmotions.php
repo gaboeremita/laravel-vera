@@ -2,8 +2,8 @@
 
 namespace App\Console\Commands;
 
-use App\Models\Assistant;
-use App\Models\Emotion;
+use App\Models\Assistants\Assistant;
+use App\Models\Assistants\Emotion;
 use Illuminate\Console\Command;
 use Illuminate\Support\Facades\File;
 use Illuminate\Support\Facades\Storage;

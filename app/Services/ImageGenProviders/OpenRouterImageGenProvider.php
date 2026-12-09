@@ -4,7 +4,7 @@ namespace App\Services\ImageGenProviders;
 
 use App\Contracts\ImageGenProvider;
 use App\DTOs\ImageGenResult;
-use App\Models\ImageGenModel;
+use App\Models\Ai\ImageGenModel;
 use Illuminate\Http\Client\ConnectionException;
 use Illuminate\Http\Client\Pool;
 use Illuminate\Http\Client\Response;

@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import ItemThumb from '../../ItemThumb.jsx';
+import ItemThumb from '../inventory/ItemThumb.jsx';
 
 const ROW_HEIGHT_REM = 2.75;
 

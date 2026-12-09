@@ -6,9 +6,9 @@ import { api } from '../utils/api.js';
 import { spokenWords, stripForSpeech } from '../utils/parsers.js';
 import { useVoiceMode } from '../hooks/useVoiceMode.js';
 import { useConversationChat } from '../hooks/useConversationChat.js';
-import ChatMessage from '../components/ChatMessage.jsx';
+import ChatMessage from '../components/chat/ChatMessage.jsx';
 import Header from '../components/Header.jsx';
-import AgentProgressIndicator from '../components/AgentProgressIndicator.jsx';
+import AgentProgressIndicator from '../components/chat/AgentProgressIndicator.jsx';
 import { getAssistantMenuItems } from '../utils/assistantMenu.jsx';
 
 export default function ChatPage() {

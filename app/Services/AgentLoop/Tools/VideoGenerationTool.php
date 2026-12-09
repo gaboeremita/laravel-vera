@@ -3,8 +3,8 @@
 namespace App\Services\AgentLoop\Tools;
 
 use App\Contracts\AgentTool;
-use App\Models\AssistantUser;
-use App\Models\Conversation;
+use App\Models\Assistants\AssistantUser;
+use App\Models\Conversations\Conversation;
 use App\Services\VideoGenProviders\VideoGenerationService;
 
 class VideoGenerationTool implements AgentTool

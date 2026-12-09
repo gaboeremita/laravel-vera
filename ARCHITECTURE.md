@@ -61,7 +61,7 @@ Browser (React SPA — React Router)
 Laravel Backend (API)
     |
     |-- Sanctum session auth (cookie + CSRF)
-    |-- ConversationController proxies to LLM via LlmProvider contract
+    |-- ChatMessageHandler runs every chat turn (web, Discord, Telegram) through one pipeline to the LlmProvider contract
     |-- PromptDirector assembles system prompt from Assistant->prompt (DB) + active voice provider/model prompt (voice mode only)
     |-- LlmManager resolves provider: user Settings → AiModel → AiProvider → GenericProvider or AnthropicProvider
     |-- TtsManager resolves provider: user Settings → VoiceModel → VoiceProvider → format's provider class
@@ -115,7 +115,7 @@ All routes behind `auth:sanctum` middleware:
 | GET | `/api/assistants/{assistant}/discord/discovery` | `DiscordController@discovery` — proxies node-discord-api, syncs `discord_servers`/`discord_channels`, merges in trigger mode + prompt |
 | PUT | `/api/assistants/{assistant}/discord/servers/{guildId}/prompt` | `DiscordController@updateServerPrompt` |
 | PUT | `/api/assistants/{assistant}/discord/channels/{channelId}/prompt` | `DiscordController@updateChannelPrompt` |
-| POST | `/api/assistants/{assistant}/discord-messages` | `ConversationController@sendDiscordMessage` — called by node-discord-api, not the browser |
+| POST | `/api/assistants/{assistant}/discord-messages` | `Chat\DiscordMessageController@store` — called by node-discord-api, not the browser |
 | GET | `/api/assistants/{assistant}/emotions` | `EmotionController@index` |
 | POST | `/api/assistants/{assistant}/emotions` | `AssistantEmotionController@store` |
 | POST | `/api/assistants/{assistant}/emotions/{emotion}` | `AssistantEmotionController@update` |
@@ -123,7 +123,7 @@ All routes behind `auth:sanctum` middleware:
 | GET | `/api/assistants/{assistant}/conversations` | `ConversationController@index` |
 | POST | `/api/assistants/{assistant}/conversations` | `ConversationController@store` |
 | GET | `/api/assistants/{assistant}/conversations/{id}/messages` | `ConversationController@show` |
-| POST | `/api/assistants/{assistant}/conversations/{id}/messages` | `ConversationController@sendMessage` |
+| POST | `/api/assistants/{assistant}/conversations/{id}/messages` | `Chat\ChatMessageController@store` |
 | DELETE | `/api/assistants/{assistant}/conversations/{id}` | `ConversationController@destroy` |
 | PATCH | `/api/assistants/{assistant}/conversations/{id}` | `ConversationController@update` |
 | GET | `/api/assistants/{assistant}/conversations/{id}/agent-progress` | `AgentProgressController@show` — polled during an in-flight agent-mode turn |
@@ -226,18 +226,38 @@ Full conversation lifecycle, scoped to `assistants/{assistant}`:
 - `destroy` — deletes a conversation (cascades to messages)
 - `update` — renames a conversation
 - `show` — returns paginated messages with image URLs resolved from storage and each generated video's status payload (`video`)
-- `sendMessage`:
-  1. Validates `messages[]` array (role/content/images)
-  2. Saves the last user message; stores any attached image via `Image::storeFromBase64()`
-  3. If the message starts with `/create-image `, branches into the shared image-generation pipeline instead of the steps below — see [Agent Mode & Image Generation](#agent-mode--image-generation). A leading `/create-video ` likewise branches into `startVideoMessage()`, which replies in character and queues the video — see [Video Generation](#video-generation)
-  4. Loads the `Assistant` model and its emotion set
-  5. Builds system prompt via `PromptDirector($assistant->prompt)` — prompt comes from the DB
-  6. Injects available emotions and runs RAG retrieval against the linked archive if available
-  7. Resolves the LLM provider via `LlmManager::forAssistantUser()`
-  8. If `$assistant->mode === AssistantMode::Agent`, requires the resolved model to support tool-calling (422 otherwise) and runs the turn through `AgentLoopRunner` instead of a single `chat()` call; otherwise calls `chat()` directly
-  9. Saves the assistant reply (content + thinking)
-  10. Returns `conversation_id`, `content`, `thinking`, and — for agent-mode turns — `tool_calls` (the loop's tool-call summary, e.g. any images generated or videos started mid-turn)
-- `sendDiscordMessage` — the Discord equivalent, called by node-discord-api rather than the browser. Takes `channel_id`/`message_id`/`content`/`images` instead of a client-supplied history array. See [Discord Integration](#discord-integration) for the full flow; the auto-summarize checkpoint logic (`checkpointAutoSummarize`) is a private method shared between this and `sendMessage` rather than duplicated
+
+**`Chat\ChatMessageController`** and **`Chat\DiscordMessageController`**
+Each `store` validates its request (`SendChatMessageRequest`, `SendDiscordMessageRequest`), builds an `IncomingChatMessage` and hands it to `ChatMessageHandler` (see [Chat Turn Pipeline](#chat-turn-pipeline)). The web controller applies creator mode and adds the world context when a world is given, and returns `ChatReplyResource`. The Discord controller creates the conversation for the channel on its first message, transcribes voice notes and shapes the payload node-discord-api expects.
+
+### Chat Turn Pipeline
+
+Web chat, Discord and the Telegram bot share one pipeline in `app/Services/Chat/`. What differs per place is described by a channel profile (`App\Contracts\ChatChannel`): `Channels\WebChat`, `Channels\DiscordChat` and `Channels\TelegramChat`. A profile lists the prompt sections it leaves out, its prompt contributors, its tool providers, its commands, whether it rejects unknown commands, whether its replies keep their expression tags, whether it names new conversations, and how it builds the history.
+
+| | Web | Discord | Telegram |
+|---|---|---|---|
+| Sections left out | `opening_message` | `opening_message`, `secret trigger`, `creator mode` | `opening_message` |
+| Extra prompt | world scene, inventory, activities, facts, quests | Discord environment, world scene | world scene |
+| Tools | agent mode, world navigation, inventory, facts, quests, sentiments | sentiments | sentiments |
+| Commands | `/create-image`, `/create-video`, `/change-background`, `/send-voice-message` | `/create-image`, `/create-video`, `/send-voice-message` | none |
+| Unknown command | 422 listing the commands | sent as chat | sent as chat |
+| Expression tags | kept in the stored reply | stripped and parsed | stripped and parsed |
+
+**`ChatMessageHandler`** matches a leading `/command` against the profile's commands (`App\Contracts\ChatCommand`, one class each in `Commands/`) and runs it with the rest of the message as its argument; any other message goes to `ChatTurnRunner`. Commands check their input first and store the user message only once it passes.
+
+**`ChatTurnRunner`** runs a plain chat turn:
+1. `StoreUserMessage` saves the user message and its first image.
+2. It resolves a `ChatTurnContext`: the model, the turn mode, the sentiment, and for spoken replies the voice model and TTS provider.
+3. `Prompt\ChatPromptBuilder` removes the profile's sections and runs each prompt contributor (`App\Contracts\PromptContributor`) in the profile's order.
+4. `Tools\ChatToolset` gathers the tools of each tool provider (`App\Contracts\ToolProvider`), made fresh for the turn.
+5. `ChatModelRunner` calls the model: a single `chat()` without tools, `AgentLoopRunner` with them. A provider failure becomes `ChatProviderFailed` (502).
+6. The reply is parsed for tags, the TTS provider reads its speaking instructions from it, and `StoreAssistantReply` saves it and queues a summary when enough messages have built up (see [Conversation Memory](#conversation-memory)).
+7. Tool providers that implement `ReportsTurnOutcome` or `ChoosesReplyAction` add what the turn changed (inventory, learned facts, quest offers, the resident's chosen action).
+8. For a voice message, `SynthesizeSpeech` turns the reply into audio.
+
+**Spoken replies.** `App\Enums\ReplyDelivery` says how a reply reaches the user: `Text`, `LiveVoice` (web voice mode, where the browser asks for the audio) or `VoiceMessage` (`/send-voice-message` and Discord voice replies, where the server sends the audio with the reply). Both spoken deliveries get the same prompt from `Prompt\SpokenReplyPrompt`, described in [Prompt Architecture for Voice Mode](#prompt-architecture-for-voice-mode).
+
+**Event reactions.** `ReactToChatEvent` writes the assistant's in-character reply to something a command did (an image sent, a video started, a background changed), with no tools.
 
 **`AiProviderController`**
 CRUD for `AiProvider` records. API key is encrypted at rest and never returned in responses (`has_key` boolean appended instead). Validates `format` against the `AiProviderFormat` enum.
@@ -372,7 +392,7 @@ interface TtsProvider {
 Grew from just `synthesize()`/`fromModel()` to accommodate hosted TTS APIs with their own wire shapes and response formats, not just self-hosted OpenAI-compatible backends:
 - `contentType()` — the actual `Content-Type` `VoiceController::synthesize` sets on its response; no longer a hardcoded `audio/wav`, since Deepgram and ElevenLabs return `audio/mpeg`
 - `parseLlmResponse(content): VoiceModeResult` — a hook to transform the LLM's raw reply before it's spoken and to derive `App\DTOs\VoiceModeResult { content, ttsInstructions }`. Every provider except `OpenAiTtsProvider` passes `content` through unchanged with `ttsInstructions: null`
-- `llmOptions()` — options merged into the `chat()` call itself when voice mode is active (`options: $tts?->llmOptions() ?? []` in `ConversationController::sendMessage`); all four providers return `[]` today, but the hook exists for a provider that needs to shape the LLM call itself, not just the TTS call
+- `llmOptions()` — options merged into the `chat()` call itself when voice mode is active (`$tts?->llmOptions()` in `ChatTurnRunner`, for every spoken reply); all four providers return `[]` today, but the hook exists for a provider that needs to shape the LLM call itself, not just the TTS call
 - `synthesize()` gained an `$options` array (currently just `instructions`, see below)
 
 **`App\Enums\VoiceProviderFormat`**
@@ -392,7 +412,7 @@ Resolution order, identical structure to `LlmManager`:
 2. If `tts_model_id` is set → loads `VoiceModel` with its `VoiceProvider` → calls `fromModel()`
 3. If no model selected → `fromConfig()` reads `config/ai.php`'s `tts` block and constructs synthetic model/provider objects
 
-`resolveVoiceModel(AssistantUser): ?VoiceModel` is a separate public method — returns the DB-backed `VoiceModel` (or `null` on the config fallback path) without instantiating a provider. `ConversationController::sendMessage` uses this directly to pull `prompt` data without needing an HTTP client instance; `VoiceController::synthesize` goes through the full `forAssistantUser()`/`fromModel()`/`fromConfig()` path since it actually needs to call `synthesize()`.
+`resolveVoiceModel(AssistantUser): ?VoiceModel` is a separate public method — returns the DB-backed `VoiceModel` (or `null` on the config fallback path) without instantiating a provider. `ChatTurnRunner` uses this for spoken replies to read the voice model's `prompt` and pick its provider; `VoiceController::synthesize` goes through the full `forAssistantUser()`/`fromModel()`/`fromConfig()` path since it actually needs to call `synthesize()`.
 
 **The four provider classes** (`app/Services/TtsProviders/`):
 - **`OpenAiCompatibleTtsProvider`** — posts `{model, input, voice}` JSON to the provider's URL, returns raw audio, `contentType(): audio/wav`. Renamed/generalized from an earlier `OrpheusTtsProvider`; what Orpheus-FastAPI and Kitten-TTS-Server both speak
@@ -410,7 +430,7 @@ The system prompt is assembled entirely on the backend from data stored in the d
 Renders a prompt config array recursively into natural language. Strings pass through as-is, sequential arrays become comma-separated lists, associative arrays become labeled sub-sections.
 
 **`App\Directors\PromptDirector`**
-Accepts the `Assistant->prompt` JSON array (from DB) as its config. Supports `only([...])`, `except([...])`, and `append(key, value)` for injecting dynamic data (e.g. emotion tags, retrieved lore, voice provider/model prompts — see [Prompt Architecture for Voice Mode](#prompt-architecture-for-voice-mode)). Called on every `sendMessage` request. Also supports `withRetrieval()` for RAG — embedding the user's message and retrieving semantically similar archive entries — and `withDiscordEnvironment()`, called only from `sendDiscordMessage`, which injects server/channel prompt context and sibling-assistant awareness (see [Discord Integration](#discord-integration)).
+Accepts the `Assistant->prompt` JSON array (from DB) as its config. Supports `only([...])`, `except([...])`, and `append(key, value)` for injecting dynamic data (e.g. emotion tags, retrieved lore, voice provider/model prompts — see [Prompt Architecture for Voice Mode](#prompt-architecture-for-voice-mode)). Called on every chat turn. Also supports `withRetrieval()` for RAG — embedding the user's message and retrieving semantically similar archive entries — and `withDiscordEnvironment()`, called only from `DiscordEnvironmentPrompt`, which injects server/channel prompt context and sibling-assistant awareness (see [Discord Integration](#discord-integration)).
 
 ### Models & Database
 
@@ -420,7 +440,7 @@ Accepts the `Assistant->prompt` JSON array (from DB) as its config. Supports `on
 - `name`, `slug`, `description`, `prompt` (JSON), `opening_message`, `archive_id` (nullable FK), `mode` (`AssistantMode` enum: `assistant` | `agent`), `agent_config` (nullable JSON — e.g. a per-assistant `step_limit` override)
 - Belongs to many `User`s via `AssistantUser`; has many `Emotion`s
 - `archive_id` links the assistant to a specific `Archive` for RAG injection
-- `mode` decides whether `ConversationController::sendMessage` calls the LLM directly or routes through `AgentLoopRunner` — see [Agent Mode & Image Generation](#agent-mode--image-generation)
+- `mode` decides whether a web chat turn gets the agent-mode tools, and so whether `ChatModelRunner` calls the LLM directly or routes through `AgentLoopRunner` — see [Agent Mode & Image Generation](#agent-mode--image-generation)
 
 **`AssistantUser`** (pivot)
 - Links `User` ↔ `Assistant`; has many `Conversation`s scoped to this pairing
@@ -469,7 +489,7 @@ Accepts the `Assistant->prompt` JSON array (from DB) as its config. Supports `on
 **`Conversation`**
 - `assistant_user_id`, `title`, `discord_channel_id` (nullable), `long_term_memory` (nullable text), `memory_checkpoint_message_id` (nullable, last message id folded into the summary), `memory_summarizing_at` (nullable timestamp, background-job lock), `auto_summarize_enabled` (boolean, default false)
 - Has many `Message`s
-- `discord_channel_id` is unique per `(assistant_user_id, discord_channel_id)` — one conversation per assistant per Discord channel, `firstOrCreate`'d by `sendDiscordMessage` on the first message in a channel. Channel ids are globally unique across Discord (not scoped per-server), so this works unmodified across any number of servers
+- `discord_channel_id` is unique per `(assistant_user_id, discord_channel_id)` — one conversation per assistant per Discord channel, `firstOrCreate`'d by `DiscordMessageController` on the first message in a channel. Channel ids are globally unique across Discord (not scoped per-server), so this works unmodified across any number of servers
 - See [Conversation Memory](#conversation-memory) for how the memory fields are used
 
 **`Message`**
@@ -691,7 +711,7 @@ Wraps `PromptEditor` with the Manual/Paste JSON toggle (same switcher `PromptPag
 Editable provider config form (name, URL, API key, format select, `instructions` text) inside an `Accordion`, plus a `PromptTreeEditor` for the provider's `prompt`. Embeds `VoiceModelAccordion` for each model and a "+ ADD MODEL" action.
 
 **`VoiceModelAccordion`**
-Editable model config form (name, endpoint, voices — one per line, config JSON) plus a free-text voice-selection input (with the model's own `voices` as `<datalist>` suggestions, not a hard dropdown) and a `PromptTreeEditor` for the model's `prompt`. Header shows `● ACTIVE` badge when this model is the selected `tts_model_id`; picking a voice on an inactive model activates it in the same action. Note: `VoiceModelController::store()` is currently broken (validates but never creates/returns) — "+ ADD MODEL" errors instead of creating a row (issue #63).
+Editable model config form (name, endpoint, voices — one per line, config JSON) plus a free-text voice-selection input (with the model's own `voices` as `<datalist>` suggestions, not a hard dropdown) and a `PromptTreeEditor` for the model's `prompt`. Header shows `● ACTIVE` badge when this model is the selected `tts_model_id`; picking a voice on an inactive model activates it in the same action.
 
 **`DiscordServerAccordion`**
 A `PromptTreeEditor` for the server's own prompt, plus a nested `DiscordChannelAccordion` per channel in that server — same shape as `VoiceProviderAccordion` embedding `VoiceModelAccordion`.
@@ -808,17 +828,16 @@ When no assistant is active, renders a neutral waiting state.
 2. ChatPage: append user message to local state, show loading cursor
 3. ChatPage: POST /api/assistants/{assistant}/conversations/{id}/messages
    body: { messages: [...history, user_msg] }  — no system prompt, backend adds it
-4. ConversationController: validate → find Conversation → save user Message + Image
-5. Load Assistant model → fetch its emotion set from DB
-6. PromptDirector($assistant->prompt): prompt JSON comes from DB
-   → inject emotion tags via append()
-   → run RAG via withRetrieval() against linked Archive if assistant has archive_id
+4. ChatMessageController: validate → find Conversation → ChatMessageHandler
+5. ChatTurnRunner: save user Message + Image → resolve model, turn mode, sentiment
+6. ChatPromptBuilder: PromptDirector($assistant->prompt), prompt JSON comes from DB
+   → each prompt contributor adds its part (expression tags, RAG retrieval, memory, …)
    → build system prompt string
-7. LlmManager::forAssistantUser(): checks Settings for ai_model_id
+7. LlmManager::resolveModelForAssistantUser(): checks Settings for ai_model_id
    → if set: load AiModel + AiProvider → instantiate GenericProvider or AnthropicProvider
    → if not set: fromConfig() builds provider from config/ai.php
-8. LlmProvider.chat([system_prompt, ...messages]) → LlmResponse
-9. ConversationController: save assistant Message → return JSON
+8. ChatModelRunner: LlmProvider.chat([system_prompt, ...messages]), or AgentLoopRunner with tools
+9. ChatTurnRunner: save assistant Message → ChatReplyResource returns JSON
 10. ChatPage: parseEmotionFromResponse(content) → extract [tag] + clean text
 11. ChatPage: setCurrentEmotion(emotion) → Portrait swaps expression
 12. ChatPage: render ChatMessage with formatted text + thinking block
@@ -916,52 +935,34 @@ interface SttProvider {
 ```
 **`App\Providers\Stt\WhisperSttProvider`** — posts raw audio bytes as multipart to whisper.cpp's `/inference` endpoint, returns the transcript. Resolved from `config('ai.stt.*')` (`AI_STT_*` env vars), not swappable per assistant. whisper.cpp is the only realistic local STT option today, so building a full DB-backed catalog for a field of one wasn't worth it (see [Known Limitations](#known-limitations)).
 
-**`App\Contracts\TtsProvider`** — TTS was refactored to be provider-agnostic and DB-managed, mirroring the LLM side. No longer container-bound in `AppServiceProvider` — resolved per-request via `TtsManager`, same as `LlmProvider` via `LlmManager`. See [TTS Provider System](#tts-provider-system) for the full interface, the four concrete providers, and the `VoiceProvider`/`VoiceModel`/`VoiceProviderFormat`/`TtsManager` design; this section just covers where it plugs into voice mode's request flow (`VoiceController::synthesize`, `ConversationController::sendMessage` for prompt injection and, for OpenAI TTS specifically, `tts_instructions`).
+**`App\Contracts\TtsProvider`** — provider-agnostic and DB-managed, mirroring the LLM side. Resolved per-request via `TtsManager`, same as `LlmProvider` via `LlmManager`. See [TTS Provider System](#tts-provider-system) for the full interface, the four concrete providers, and the `VoiceProvider`/`VoiceModel`/`VoiceProviderFormat`/`TtsManager` design; this section just covers where it plugs into voice mode's request flow (`VoiceController::synthesize`, `ChatTurnRunner` and `SpokenReplyPrompt` for prompt injection and, for OpenAI TTS specifically, `tts_instructions`).
 
 **`config/ai.php`** still has matching `stt` and `tts` blocks (url/model/format/timeout), backed by `AI_STT_*` / `AI_TTS_*` env vars — `stt`'s block is the only configuration STT has; `tts`'s block is now just the fallback `TtsManager::fromConfig()` uses when nothing's selected in the Voice UI.
 
 ### Prompt Architecture for Voice Mode
 
-The `sendMessage` request accepts an optional `voice_mode: true` flag. When set, `ConversationController` changes which sections of the assistant's `prompt` JSON get excluded before `PromptDirector` builds the system prompt:
+A reply is spoken when the web request sets `voice_mode: true` (live voice), when the message is `/send-voice-message`, or when Discord answers a voice note in the `both` or `voiceOnly` response mode. Every spoken reply gets the same prompt: `SpokenReplyPrompt` changes which sections of the assistant's `prompt` JSON get excluded before `PromptDirector` builds the system prompt:
 
-| Section | Text mode | Voice mode | Why |
+| Section | Text reply | Spoken reply | Why |
 |---|---|---|---|
 | `opening_message` | excluded | excluded | unchanged — never part of the assembled prompt |
 | `style rules` | included | **excluded** | VERA's copy explicitly instructs asterisk-wrapped action narration and 100-200 word responses — directly contradicts voice mode's spoken-only, 1-3 sentence format |
 | `OOC mode` | included | **excluded** | a typed-parenthetical convention; unreachable via a transcribed voice message, no persistent state lost by omitting it |
-| `image handling` | included | **excluded** | voice mode's input path is mic-only; there's no image attachment |
-| `voice mode` | **excluded** | included | see below |
+| `image handling` | included | **excluded** unless an image was sent | a spoken turn usually comes from the mic, with no image attached |
+| `voice mode` | **excluded** | included, unless the voice provider prompt has `instructions` | see below |
 | `creator mode` | included | included | DB-authored; included in every player conversation. Resident-to-resident turns, resident decisions and Discord exclude it |
 | `secret trigger` | included | included | DB-authored; included in every player conversation. Resident-to-resident turns, resident decisions and Discord exclude it |
 | `quests` | included in world sessions | included in world sessions | appended per turn by `BuildQuestsPrompt`, not DB-authored: beat prose, flags to grant, questions to signal, quests to offer and remembered endings (see [Quests](#quests)) |
 
 **`voice mode` is DB-authored content, not hardcoded PHP.** It's just another top-level key in `Assistant->prompt`, edited the same way as `personality` or `style rules` via the Prompt page — no separate settings mechanism. If an assistant hasn't authored one, voice mode simply contributes nothing to the prompt; nothing crashes or falls back to a hardcoded default (this was an explicit design requirement — see the "graceful, not hardcoded" note below).
 
-`PromptDirector` needed no new voice-specific method for this — `except()`/`only()`/`append()` already made it a config decision (`ConversationController::sendMessage` picks which array of section names to exclude based on `voice_mode`), not new director logic. An earlier iteration added a `PromptDirector::voiceMode()` method that hardcoded the instruction text in PHP; it was removed once `voice mode` became a normal DB-authored section, since a hardcoded PHP string identical for every assistant defeated the purpose of DB-driven prompts.
+`PromptDirector` has no voice-specific method: `SpokenReplyPrompt` picks the sections to exclude with `except()`, which adds to any sections the channel already excludes.
 
 #### Voice provider/model prompt injection
 
 Backend-specific instructions — Orpheus's inline vocal tags being the motivating example — don't belong in the assistant's own `voice mode` prompt section, because that section is per-*assistant*, not per-*TTS-backend*. If the tag instructions lived there and someone switched the active voice model to KittenTTS (which has no such tags), the assistant would keep telling itself to use vocal tags a backend that can't render them, for every assistant, until someone remembered to go edit every assistant's prompt.
 
-Instead, `ConversationController::sendMessage`, only when `voice_mode` is true, resolves the active `VoiceModel` via `TtsManager::resolveVoiceModel($assistantUser)` and inserts up to two more sections right after `identity` (not appended at the end, via `PromptDirector::insertAfter()`, so voice-specific instructions sit near the top of the prompt rather than trailing behind everything else):
-
-```php
-if (! empty($validated['voice_mode'])) {
-    $voiceModel = (new TtsManager)->resolveVoiceModel($assistantUser);
-
-    $voiceSections = [];
-    if ($voiceModel?->provider->prompt) {
-        $voiceSections['voice provider prompt'] = $voiceModel->provider->prompt;
-    }
-    if ($voiceModel?->prompt) {
-        $voiceSections['voice model prompt'] = $voiceModel->prompt;
-    }
-
-    if ($voiceSections) {
-        $director->insertAfter('identity', $voiceSections);
-    }
-}
-```
+Instead, `SpokenReplyPrompt`, only for spoken replies, takes the active `VoiceModel` that `ChatTurnRunner` resolved via `TtsManager::resolveVoiceModel($assistantUser)` and inserts up to two more sections right after `identity` with `PromptDirector::insertAfter()`, so voice-specific instructions sit near the top of the prompt:
 
 Two separate section keys, not merged into the assistant's `voice mode` section or into each other — `voice provider prompt` (from `VoiceProvider.prompt`, e.g. "you can use `<laugh>`, `<chuckle>`, `<sigh>` inline") and `voice model prompt` (from `VoiceModel.prompt`, for anything specific to that particular model rather than the whole provider). Both are edited on the Voice page via the same `PromptTreeEditor`/`PromptEditor` component the assistant's own prompt uses, so authoring them doesn't require a different mental model. If the active voice model has no `prompt` set (or nothing's selected — `resolveVoiceModel()` returns `null` on the `.env` fallback path), neither section is appended — same "graceful, not hardcoded" behavior as the assistant's own `voice mode` section.
 
@@ -1032,7 +1033,7 @@ A mic toggle button and a mute button (shown only while listening) sit in the me
 - **Sparse voice-expression-tag usage** (Orpheus-specific) — even with an explicit "use generously" instruction in `VoiceProvider.prompt`, the model reaches for `<laugh>`/`<sigh>`/etc. in practice only a small fraction of responses. Not yet tuned further.
 - **Whisper placeholder transcripts** — whisper.cpp emits literal `[BLANK_AUDIO]` when VAD fires on silence or background noise with no real speech in it. This currently flows through to the LLM as if it were a real user message (the model has handled it gracefully in practice by treating it in-character, but nothing explicitly filters it).
 - **Manual process management** — `whisper-server` and whichever TTS backend(s) you've set up are plain background processes, not services; they need to be started manually and don't survive a reboot.
-- **Test coverage gap** — `VoiceController`, `SettingsController`'s voice-related behavior, and the rest of the TTS provider system (`TtsManager`, prompt injection in `ConversationController`) have no feature tests yet — not because the test suite can't run `RefreshDatabase` tests (it does, against a dedicated Postgres test database, `DB_DATABASE=vera_test` in `phpunit.xml`), just because nobody has written these specific tests. `PromptDirector`'s voice-mode section-exclusion logic and `VadAssetController` (no DB dependency) do have passing tests.
+- **Test coverage gap** — `SettingsController`'s voice-related behavior and the TTS provider classes have no feature tests yet. The spoken-reply prompt for every trigger (`SpokenReplyPromptTest`), Discord voice replies (`DiscordVoiceMessageTest`), `VoiceController`, `PromptDirector`'s section exclusion and `VadAssetController` do.
 
 ---
 
@@ -1073,7 +1074,7 @@ sequenceDiagram
 
 ### Video Requests
 
-`/create-video` from Discord takes the same path as in the web chat: `sendDiscordMessage` branches into `startVideoMessage()` right after the `/create-image` branch, with the same rejections (no description, no video model, an attached image without `PUBLIC_TUNNEL_URL`). The attached image becomes the first frame. The response is `{ content }` only, the in-character reply, which `reactToStartedVideo()` writes without emotion or pose tags for Discord conversations.
+`/create-video` from Discord runs the same `CreateVideoCommand` as the web chat, with the same rejections (no description, no video model, an attached image without `PUBLIC_TUNNEL_URL`). The attached image becomes the first frame. The response is `{ content }` only, the in-character reply, which `ReactToChatEvent` writes without emotion or pose tags for Discord conversations.
 
 The video itself reaches Discord later. `PollVideoGeneration` dispatches `VideoGenerationFinished` once the video is completed or failed, and the queued listener `DeliverVideoToDiscord` (only queued when the conversation has a `discord_channel_id`) calls the bridge:
 
@@ -1093,7 +1094,7 @@ Each `(assistant, channel)` pair has a `trigger_mode` on `assistant_discord_chan
 
 ### Multi-Assistant Shared Channel Awareness
 
-Multiple assistants (Vera, Mona, or any others) can be configured for the same Discord channel — that's the actual point of the integration, not an edge case. Each still gets its own `Conversation` row (`assistant_user_id` + `discord_channel_id`, unique together), so `long_term_memory` and the auto-summarize checkpoint stay correctly scoped per assistant rather than shared. But `sendDiscordMessage`'s history isn't limited to that one conversation — it also pulls in every *other* configured assistant's messages for the same `discord_channel_id`:
+Multiple assistants (Vera, Mona, or any others) can be configured for the same Discord channel — that's the actual point of the integration, not an edge case. Each still gets its own `Conversation` row (`assistant_user_id` + `discord_channel_id`, unique together), so `long_term_memory` and the auto-summarize checkpoint stay correctly scoped per assistant rather than shared. But `DiscordChat`'s history isn't limited to that one conversation — it also pulls in every *other* configured assistant's messages for the same `discord_channel_id`:
 
 ```php
 $siblingMessages = Conversation::query()
@@ -1113,12 +1114,12 @@ Everything from a sibling conversation becomes `role: user` from the current ass
 
 ### `PromptDirector::withDiscordEnvironment()`
 
-Injected only by `sendDiscordMessage`, this adds:
+Injected only for Discord, by `Prompt\DiscordEnvironmentPrompt`, this adds:
 - A `discord location` section — which server and channel, by name
 - `discord server context` / `discord channel context` — the assistant's own `AssistantDiscordServer`/`AssistantDiscordChannel` `prompt`, if one's been written, rendered through the normal `PromptBuilder` recursion (same string/list/object structure as the assistant's own prompt, not a flat string)
 - `other discord participants` — names of any sibling assistants configured for the same channel, so the model knows it isn't alone even before anyone else has said anything yet
 
-Excluded sections for Discord (`except(['opening_message', 'voice mode', 'emotion tags'])`) mirror the reasoning behind voice mode's exclusions above: `opening_message` has nothing to seed since a Discord conversation always starts from a real user message; `voice mode` is irrelevant since Discord is text-only; `emotion tags` is skipped because there's no UI on the Discord side to render the tag against (unlike the web app's `Portrait`) — the reply is still parsed for a leading `[tag]` and stripped before saving, for consistency with how every other message row looks, but the model isn't prompted to produce one.
+Discord leaves out `opening_message`, since a Discord conversation always starts from a real user message, and `secret trigger` and `creator mode`. A text reply also leaves out `voice mode`, and a voice reply gets the spoken-reply prompt. `emotion tags` and `pose tags` are left out because there's no UI on the Discord side to render a tag against (unlike the web app's `Portrait`); the reply is still parsed for tags and stripped before saving, for consistency with how every other message row looks, but the model isn't prompted to produce them.
 
 ### Discovery & Internal IDs
 
@@ -1130,7 +1131,7 @@ Excluded sections for Discord (`except(['opening_message', 'voice mode', 'emotio
 - **No full member-list awareness** — an assistant knows which *other assistants* share a channel (from `assistant_discord_channels`), not which human members can see or are active in it. Real member visibility would need the `GUILD_MEMBERS` privileged intent (a third Developer Portal toggle beyond `MESSAGE_CONTENT`) plus an explicit `guild.members.fetch()` call on node-discord-api's side, and there's no cheap way to scope that down to "who can see this specific channel" beyond fetching everyone and checking permissions per member. Deliberately out of scope for now.
 - **node-discord-api is a separate, unmanaged process** — like the voice-mode backends, it isn't started, monitored, or restarted by Laravel, Herd, or a queue. If it isn't running, `DiscordController@discovery` degrades gracefully (returns `{guilds: [], message: '...'}` with a 502 rather than a hard error, so the settings page still renders), but no assistant will actually respond in Discord until it's started again.
 - **A single unhandled `client.login()` failure crashes every bot in the process, not just the one that failed** — all bots run in one Node process for simplicity (letting them share the discovery HTTP server and see each other's `client.user.id` locally), so a transient network failure on one bot's login is an unhandled promise rejection that takes the whole process down, not just that bot. Restarts have been rare enough in practice that this hasn't been fixed with retry/backoff logic yet.
-- **Partial test coverage** — `sendDiscordMessage` has feature tests for voice messages (`DiscordVoiceMessageTest`) and `/create-video` (`DiscordCreateVideoTest`), and video delivery has `DeliverVideoToDiscordTest`. `DiscordController` and the sibling-message merge/dedup logic have no automated tests yet; not blocked on anything, just not written (see [Voice Mode → Known Limitations](#known-limitations)).
+- **Partial test coverage** — `DiscordMessageController` has feature tests for voice messages (`DiscordVoiceMessageTest`) and `/create-video` (`DiscordCreateVideoTest`), and video delivery has `DeliverVideoToDiscordTest`. `DiscordController` and the sibling-message merge/dedup logic have no automated tests yet; not blocked on anything, just not written (see [Voice Mode → Known Limitations](#known-limitations)).
 
 ---
 
@@ -1140,11 +1141,11 @@ A **World** is a shared, single-room 3D space — a supplied environment GLB, a 
 
 ### Backend
 
-**`App\Models\World`** — `name`, `slug` (unique among the worlds a given user can access — enforced against the `world_user` join, not a `worlds.user_id` column, since worlds are shared), `description`, `environment_disk`/`environment_path`/`environment_original_name`, `assistant_context_prompt`, `npc_context_prompt`, `settings` (JSON, currently just `{theme}` — see [World Theme](#world-theme) below). `belongsToMany(User::class)->using(WorldUser::class)`, `hasMany(WorldResident)`, `hasMany(WorldUser)`. Deleting a world deletes its environment asset from disk (`booted()`'s `deleted` hook) and cascades its `world_user` rows (and, through those, every session and session-scoped conversation), but never touches resident assistants/NPCs or their non-session conversations.
+**`App\Models\World\World`** — `name`, `slug` (unique among the worlds a given user can access — enforced against the `world_user` join, not a `worlds.user_id` column, since worlds are shared), `description`, `environment_disk`/`environment_path`/`environment_original_name`, `assistant_context_prompt`, `npc_context_prompt`, `settings` (JSON, currently just `{theme}` — see [World Theme](#world-theme) below). `belongsToMany(User::class)->using(WorldUser::class)`, `hasMany(WorldResident)`, `hasMany(WorldUser)`. Deleting a world deletes its environment asset from disk (`booted()`'s `deleted` hook) and cascades its `world_user` rows (and, through those, every session and session-scoped conversation), but never touches resident assistants/NPCs or their non-session conversations.
 
-**`App\Models\WorldUser`** — pivot between `World` and `User`, mirroring `AssistantUser`: `world_id`, `user_id`, unique per pair. `hasMany(WorldSession)`. `WorldPolicy::view/update/delete` check membership in `$world->users` rather than an owner column.
+**`App\Models\World\WorldUser`** — pivot between `World` and `User`, mirroring `AssistantUser`: `world_id`, `user_id`, unique per pair. `hasMany(WorldSession)`. `WorldPolicy::view/update/delete` check membership in `$world->users` rather than an owner column.
 
-**`App\Models\WorldResident`** — one row per (world, assistant) pairing: `position`/`rotation` (JSON), `behavior` (`WorldResidentBehavior` enum: `Stationary`/`Roam`/`Autonomous`; autonomous residents choose their own activities, see [Self-chosen activities](#self-chosen-activities)), `behavior_settings` (JSON, e.g. roam `radius`), and two per-placement overrides: `opening_message` (replaces the assistant's own opening message for conversations started in this world) and `custom_prompt` (appended on top of the world's kind-level context prompt, for this placement only). `(world_id, assistant_id)` is unique — the same assistant/NPC can be a resident of many worlds, each with its own placement.
+**`App\Models\World\Residents\WorldResident`** — one row per (world, assistant) pairing: `position`/`rotation` (JSON), `behavior` (`WorldResidentBehavior` enum: `Stationary`/`Roam`/`Autonomous`; autonomous residents choose their own activities, see [Self-chosen activities](#self-chosen-activities)), `behavior_settings` (JSON, e.g. roam `radius`), and two per-placement overrides: `opening_message` (replaces the assistant's own opening message for conversations started in this world) and `custom_prompt` (appended on top of the world's kind-level context prompt, for this placement only). `(world_id, assistant_id)` is unique — the same assistant/NPC can be a resident of many worlds, each with its own placement.
 
 **`App\Enums\AssistantKind`** — `Assistant` (normal) | `WorldNpc`. An NPC is an `Assistant` record with `kind = WorldNpc`, not a parallel model — it keeps the full assistant feature set (prompt, archive, provider, conversations, poses) and is just filtered differently by `AssistantController`/`NpcController`.
 
@@ -1154,7 +1155,7 @@ A **World** is a shared, single-room 3D space — a supplied environment GLB, a 
 
 **`NpcController`** — CRUD scoped to `kind = WorldNpc`, delegating creation to `AssistantController::store(..., AssistantKind::WorldNpc)` so it reuses the exact same multipart upload/VRM/archive/pose pipeline as a normal assistant, just pre-filled with `mode = assistant`, `portrait_type = avatar3d`. `destroy` runs the same `DeleteAssistantAssets` action normal assistant deletion uses.
 
-**`App\Actions\AppendWorldConversationContext`** — the one place world context ever touches a conversation's prompt. Given an `Assistant` and an optional `World`: with no world, returns the assistant's prompt unchanged. With a world, requires the assistant to actually be a resident (throws `AuthorizationException` otherwise) and appends a `world_context` section built from `[$world->contextPromptFor($assistant->kind), $resident->custom_prompt]` (nulls filtered out) — never mutating the assistant's own stored prompt. In a world with a layout (see [Layout markers](#layout-markers)) it also appends the resident's `world_state` (her zone and floor, what is there, where the user is and how far, and every place by id), a `world_awareness` reminder of her world tools, plans, narrated steps and exact postures, and, with a session, her `recent_activity`. `ConversationController::sendMessage` calls this on every request that carries an authorized `worldId`; `ConversationController::store` separately resolves `$resident?->opening_message ?: $assistant->opening_message` for a fresh world conversation's first message, and skips the portrait `GenerateAvatarBackground` dispatch entirely for world-context conversations, since that background is never shown in the 3D world.
+**`App\Actions\World\Residents\AppendWorldConversationContext`** — the one place world context ever touches a conversation's prompt. Given an `Assistant` and an optional `World`: with no world, returns the assistant's prompt unchanged. With a world, requires the assistant to actually be a resident (throws `AuthorizationException` otherwise) and appends a `world_context` section built from `[$world->contextPromptFor($assistant->kind), $resident->custom_prompt]` (nulls filtered out) — never mutating the assistant's own stored prompt. In a world with a layout (see [Layout markers](#layout-markers)) it also appends the resident's `world_state` (her zone and floor, what is there, where the user is and how far, and every place by id), a `world_awareness` reminder of her world tools, plans, narrated steps and exact postures, and, with a session, her `recent_activity`. `Prompt\World\WorldScenePrompt` calls this on every chat turn that carries an authorized `worldId`; `ConversationController::store` separately resolves `$resident?->opening_message ?: $assistant->opening_message` for a fresh world conversation's first message, and skips the portrait `GenerateAvatarBackground` dispatch entirely for world-context conversations, since that background is never shown in the 3D world.
 
 ### Sessions
 
@@ -1174,7 +1175,7 @@ An environment GLB can carry markers: glTF nodes whose `extras.vera` describe fl
 
 ### World tools
 
-In a marked world, `ConversationController::sendMessage` runs the resident's turn through `AgentLoopRunner` with `WorldToolbox`'s tools (plus the agent-mode tools for agent-mode assistants). NPCs run on the model chosen on their create/edit screen (`ModelVoiceFields`, saved through the same per-user settings routes assistants use), else the default model; other residents need a tool-capable model (422 otherwise). The tools (`app/Services/AgentLoop/Tools/World/`) are:
+In a marked world, the web chat turn runs the resident's turn through `AgentLoopRunner` with `WorldToolbox`'s tools gathered by `Tools\World\WorldNavigationTools`, plus the agent-mode tools for agent-mode assistants. NPCs run on the model chosen on their create/edit screen (`ModelVoiceFields`, saved through the same per-user settings routes assistants use), else the default model; other residents need a tool-capable model (422 otherwise). The tools (`app/Services/AgentLoop/Tools/World/`) are:
 
 | Tool | Purpose |
 |------|---------|
@@ -1223,11 +1224,11 @@ Specified in `specs/018-items-inventory-credits/`.
 
 **Residents.** `BuildInventoryPrompt` adds the resident's own inventory (never the player's) to their prompt. `GiveTool` hands their own items and credits to whoever they are talking with. Between residents credits are only played at: in a resident conversation the prompt leaves credits out, and `GiveTool` (`withCredits: false`) hands over items only, for free. `BuildVendorsPrompt` adds a `for sale nearby` section to a resident's idle decision, listing the other residents of the region who sell something, where they serve and are, and what they sell; `AskForTool` creates a pending `HandoverRequest` (credits and items, reason, `HandoverRequestStatus`) that the player accepts, declines, or cannot afford; ending the conversation or resuming the session cancels it. The server writes the line the character hears about every handover, and the client sends it as the player's next message.
 
-**Activity terms.** `ActivityTerms` per region, layout object and activity: `responses`, an ordered list of `{condition, effects}`, and `vendor_resident_id`. `UseActivity` builds an `ActivityUse` and takes as candidate the first response whose condition `ActivityConditions` finds met (held quest leaves read through `QuestSessionState`, `objectState` through the object's `WorldSessionObject`; `narrator` leaves count as met there) and whose effects' `missing()` checks pass. It then makes one `Narrate` call: with the candidate's narrator requirements and what happens on success and on failure (the next response with no narrator leaf that can apply), or just what happens, or why nothing can. Effects run after it, for the response that happened; no player-facing text is fixed in code. Each effect kind implements `App\Contracts\ActivityEffect` (validate, normalize, missing, apply, describe for the narrator, item references) and is tagged `activityEffects` in `AppServiceProvider`; `ActivityEffects` resolves them by `type`. `ValidateActivityResponses` validates and normalizes the list on save, `ResponseItems` finds and removes the items it names. `makePassable` sets `passable` on the object's per-session state, which the sessions index returns as `objectStates`. Objects with a `makePassable` effect in any response (`blockingObjectIds` in `activityResponses.js`) start out blocking: their meshes go into per-object colliders in `WorldCollision`, checked only by the player's movement and skipped once passable; residents and the navigation grid never see them. Responses are the player's: for residents, `ActivityGate` only hides activities whose vendor is in the same room (they get those from the vendor in conversation). `ReconcilePassages` drops terms and inventories of objects a re-uploaded layout no longer has.
+**Activity terms.** `ActivityTerms` per region, layout object and activity: `responses`, an ordered list of `{condition, effects}`, and `vendor_resident_id`. `UseActivity` builds an `ActivityUse` and takes as candidate the first response whose condition `ActivityConditions` finds met (held quest leaves read through `QuestSessionState`, `objectState` through the object's `WorldSessionObject`; `narrator` leaves count as met there) and whose effects' `missing()` checks pass. It then makes one `Narrate` call: with the candidate's narrator requirements and what happens on success and on failure (the next response with no narrator leaf that can apply), or just what happens, or why nothing can. Effects run after it, for the response that happened; no player-facing text is fixed in code. Each effect kind implements `App\Contracts\World\ActivityEffect` (validate, normalize, missing, apply, describe for the narrator, item references) and is tagged `activityEffects` in `AppServiceProvider`; `ActivityEffects` resolves them by `type`. `ValidateActivityResponses` validates and normalizes the list on save, `ResponseItems` finds and removes the items it names. `makePassable` sets `passable` on the object's per-session state, which the sessions index returns as `objectStates`. Objects with a `makePassable` effect in any response (`blockingObjectIds` in `activityResponses.js`) start out blocking: their meshes go into per-object colliders in `WorldCollision`, checked only by the player's movement and skipped once passable; residents and the navigation grid never see them. Responses are the player's: for residents, `ActivityGate` only hides activities whose vendor is in the same room (they get those from the vendor in conversation). `ReconcilePassages` drops terms and inventories of objects a re-uploaded layout no longer has.
 
 **Narrator.** `Narrate` makes one call on the world's `narrator_model_id` (else the default model) with a single `narrate` tool returning `succeeded`, a second-person `narration` and a short third-person `action` line. `NarratorUnavailable` becomes a 422 naming the missing model.
 
-**Sounds.** `Sound` rows are stored once per SHA-256 content hash at `sounds/{hash}.{ext}` (`StoreSound`), so anything that uses the same sound shares one file; a sound is deleted when nothing references it. On the client, `utils/soundCache.js` keeps decoded buffers by hash.
+**Sounds.** `Sound` rows are stored once per SHA-256 content hash at `sounds/{hash}.{ext}` (`StoreSound`), so anything that uses the same sound shares one file; a sound is deleted when nothing references it. On the client, `utils/world/soundCache.js` keeps decoded buffers by hash.
 
 **Frontend.** Configuration: `ItemsEditor`, `StartingInventoryEditor`, `RegionObjectsEditor` with `ActivityTermsEditor`, `NarratorModelSelect`, backed by `useWorldInventoryConfig`. Play: `useInventory` (inventory state; toasts with item images and sounds for every change), `CreditsReadout`, `InventoryPanel` (`Tab`), `GivePanel` and `GoodsStrip` in `WorldChat`, `HandoverRequestConfirm` for requests and purchases, `NarrationCard`, and take rows, costs, vendors and attempts in `usePlayerActivities` and `InspectCard`.
 
@@ -1241,7 +1242,7 @@ Specified in `specs/019-world-facts-reveal/`.
 
 **Tools.** `RevealTool` (`reveal`, with a reason) returns the content only when approved: `ReviewReveal` makes one call on the narrator model (`ResolveNarratorModel`) with the forced `verdict` tool, reading the prose, reason, place, recent expressions, memory, both sides' holdings, credits handed over and the stored conversation with OOC spans removed, and never the content. A failed review rejects the reveal. The review is skipped on OOC turns, when the player already knows the fact, or when the world's `review_reveals` is off; a fact is reviewed at most once per turn. `AcknowledgeTool` (`acknowledge`) is offered for facts the player knows and refused otherwise. After the reply, `SummarizeLearnedFact` writes what the player was told from the in-story reply. Items can name a `reveals_fact_id`, and a response can run a `revealFact` effect, which the player learns on examine or when the response runs, with the narration as its summary.
 
-**Creator mode.** `users.creator_password` is hashed. `CreatorModeTags` reads `[creator mode: "<password>"]` (activation) and `[creator mode: <instruction>]` (command); `sendMessage` removes activations from every user message before storing or sending anything, checks the password, and sets `conversations.creator_mode_at`, which keeps creator mode on for that conversation only. On a command turn the world toolbox is unscoped, `reveal` covers every fact without review, and `set_fact_known`, `grant` and `remove` are added; their credit changes set `credit_transactions.by_creator` and their reveals are logged with source `creator`. Discord conversations never have creator mode.
+**Creator mode.** `users.creator_password` is hashed. `CreatorModeTags` reads `[creator mode: "<password>"]` (activation) and `[creator mode: <instruction>]` (command); `ApplyCreatorMode` removes activations from every user message before storing or sending anything, checks the password, and sets `conversations.creator_mode_at`, which keeps creator mode on for that conversation only. On a command turn the world toolbox is unscoped, `reveal` covers every fact without review, and `set_fact_known`, `grant` and `remove` are added; their credit changes set `credit_transactions.by_creator` and their reveals are logged with source `creator`. Discord conversations never have creator mode.
 
 **Frontend.** `ResidentFactsEditor` in each resident's section of the region editor, `FactSelect` on items and in `revealFact` effects, the review toggle in `WorldForm`, the creator password in `SettingsPage`, `useKnownFacts` with `LearnedFactsPanel` (`J`), and `RevealLog` on the sessions page. `useConversationChat` swaps the sent message for the stored `userContent` and shows creator mode notices.
 
@@ -1302,7 +1303,7 @@ Every assistant has a `mode`: `assistant` (the original behavior — one `chat()
 ```mermaid
 sequenceDiagram
     participant B as Browser (React)
-    participant L as ConversationController
+    participant L as ChatTurnRunner
     participant AL as AgentLoopRunner
     participant LLM as LLM Provider
     participant IG as ImageGenerationService
@@ -1323,7 +1324,7 @@ sequenceDiagram
                 AL->>AL: append tool result to messages, persist a tool_call message
             end
         end
-        AL-->>L: AgentRunResult(content, toolCallsSummary)
+        AL-->>L: ModelRunResult(content, toolCallsSummary)
     else assistant.mode == assistant
         L->>LLM: chat(messages) — no tools
         LLM-->>L: reply
@@ -1356,7 +1357,7 @@ Four tools ship today, all in `app/Services/AgentLoop/Tools/`:
 | `generate_image` | Runs the shared image-generation pipeline (below) and returns `image_url` + the LLM-enhanced prompt actually sent to the provider |
 | `generate_video` | Starts a video in the background (see [Video Generation](#video-generation)) and returns `{status, video_id, enhanced_prompt}`; takes optional `duration`, `aspect_ratio` and `generate_audio` from what the user asked for |
 
-`AgentLoopRunner` is constructed with the tool list per request (`ConversationController::sendMessage` wires `[new GetCurrentDatetimeTool, new BasicCalculatorTool, new VideoGenerationTool(...), new ImageGenerationTool(...)]`, each generation tool only when its service is available, and no `GetCurrentDatetimeTool` inside a world) — there's no service-container-wide tool registry to edit; adding a tool means implementing `AgentTool` and adding it to that array.
+`AgentLoopRunner` is constructed with the tool list per turn. For agent-mode assistants, `Tools\AgentModeTools` adds `GetCurrentDatetimeTool` (outside worlds), `BasicCalculatorTool`, and the video, image and background tools when their services are available. Adding a tool means implementing `AgentTool` and returning it from a tool provider (`App\Contracts\ToolProvider`) that a channel profile lists.
 
 ### Loop Mechanics
 
@@ -1364,7 +1365,7 @@ Four tools ship today, all in `app/Services/AgentLoop/Tools/`:
 - **Tool timeout** — each `handle()` call is bounded by `tool->timeoutSeconds()` (`config('agent.tool_timeout')`, `AGENT_TOOL_TIMEOUT`, default 60s; the image-gen tool adds 30s on top of the resolved image-gen provider's own timeout; the video tool allows the default LLM timeout plus 30s, since it only writes the description and queues the video) via `pcntl_alarm` — **this requires the `pcntl` PHP extension**; without it, every tool call throws immediately. `pcntl` is unavailable on Windows and disabled by default on some hosts.
 - **Retries** — `executeWithRetries()` retries the identical call up to `tool->retryAttempts()` times (`config('agent.tool_retry_attempts')`, `AGENT_TOOL_RETRY_ATTEMPTS`, default 3) before surfacing the error to the LLM as a `tool` message. If `maxConsecutiveFailures` (same config value) is hit across *different* tool calls in a row, the loop ends early with an apologetic final message instead of continuing to burn steps.
 - **Tool-usage steering** — every request in the loop carries the same `tools` definitions, including the turn right after a tool result comes back. Without this, models observed in testing would sometimes describe an already-executed tool call as text instead of answering — `withToolUsageInstructions()` prepends an explicit system instruction to counter it.
-- **Model requirement** — agent mode requires an explicitly selected `AiModel` with `supports_tools: true`; `sendMessage` returns 422 if the assistant is in agent mode but no such model is selected.
+- **Model requirement** — agent mode requires an explicitly selected `AiModel` with `supports_tools: true`; the chat turn returns 422 if the assistant is in agent mode but no such model is selected.
 
 ### Image Generation
 
@@ -1374,7 +1375,7 @@ Both entry points below converge on **`ImageGenerationService::generate()`**:
 2. **`ImageGenPromptEnhancer::enhance()`** — rewrites the user's raw request into a concrete image prompt via an LLM call, using the assistant's own persona/prompt (with image-irrelevant sections like `style rules` and `emotion tags` excluded), archive RAG retrieval, recent conversation history, and any provider/model-specific `prompt` instructions — same layering pattern as [voice provider/model prompt injection](#voice-providermodel-prompt-injection).
 3. **The resolved provider's `generate()`** — `OpenRouterImageGenProvider` or `OpenAiCompatibleImageGenProvider`, selected via `ImageGenProviderFormat::providerClass()`.
 
-**Manual (`/create-image <prompt>`)** — detected by `ConversationController::sendMessage`/`sendDiscordMessage` via a leading-command regex, shared across every channel. After generation, a separate LLM call (`reactToGeneratedImage`) produces the assistant's in-character text reply to having just sent the image (parsing the usual `[emotion]`/`[intimate]` tags), and the image is attached to that reply message.
+**Manual (`/create-image <prompt>`)** — `CreateImageCommand`, which `ChatMessageHandler` runs for web chat and Discord. After generation, a separate LLM call (`ReactToChatEvent`) produces the assistant's in-character text reply to having just sent the image (parsing the usual `[emotion]`/`[intimate]` tags), and the image is attached to that reply message.
 
 **Agent tool (`generate_image`)** — called by the LLM mid-agent-loop like any other tool. `ImageGenerationTool::handle()` creates an empty carrier assistant message, attaches the generated image to it via `Image::storeFromBase64()`, and returns `{status, enhanced_prompt, image_url}` as the tool result — the image is already visible to the user by the time the loop's next step (or final reply) runs, so the model doesn't need to describe it.
 
@@ -1382,7 +1383,7 @@ Both entry points below converge on **`ImageGenerationService::generate()`**:
 
 Video generation copies the image-generation layering (`VideoGenProvider` contract, `VideoGenManager`, `OpenRouterVideoGenProvider`, `VideoGenPromptEnhancer`, `VideoGenerationService`), with one structural difference: the result arrives in the background.
 
-1. **Start** — `/create-video` (`ConversationController::startVideoMessage`) or the `generate_video` tool calls `VideoGenerationService::improveDescription()`, which asks the LLM for a JSON object holding the description plus any requested `duration`, `aspect_ratio` and `generate_audio`. `start()` merges those over the model's `config` defaults, replaces length and aspect ratio with the closest values the provider lists for the model (`GET {url}/models`, cached for a day), creates a `queued` `Video` on the assistant message, and dispatches `PollVideoGeneration`. The chat reply returns without waiting.
+1. **Start** — `/create-video` (`CreateVideoCommand`) or the `generate_video` tool calls `VideoGenerationService::improveDescription()`, which asks the LLM for a JSON object holding the description plus any requested `duration`, `aspect_ratio` and `generate_audio`. `start()` merges those over the model's `config` defaults, replaces length and aspect ratio with the closest values the provider lists for the model (`GET {url}/models`, cached for a day), creates a `queued` `Video` on the assistant message, and dispatches `PollVideoGeneration`. The chat reply returns without waiting.
 2. **`PollVideoGeneration`** — the first run submits the job to OpenRouter (`POST {url}`), with the attached image as `frame_images[first_frame]`, linked through `config('ai.video_gen.public_url')`. Later runs read the status (`GET {url}/{id}`) and re-queue themselves every 30 s until it is final. `retryUntil()` is the video's creation time plus the model's `timeout`. A finished video is downloaded with the API key and stored on the `public` disk. Every failure (rejected submit, failed or expired job, failed download, timeout) ends as `failed` with a reason and is logged. Generated videos are rows in the shared polymorphic `videos` table (with the message as `videoable`), next to emotion videos; since the morph has no database cascade, the job stops silently when the video's message is gone.
 3. **Broadcasts** — every status change sends `VideoGenerationStatusUpdated` (`video-generation.updated` on `conversation.{id}`), which `useConversationVideos` applies to the matching message. Final states also send `VideoGenerationFinished` (`video-generation.finished` on the per-user `user.{id}` channel), which `useVideoGenerationNotices` in `AuthenticatedLayout` turns into a toast with an OPEN action.
 4. **Later turns** — `BuildConversationHistory` includes messages that carry a video and appends `Video::historyNote()` (`[Video: "<description>" — generating|ready|failed: reason]`), so the assistant can talk about earlier videos.
@@ -1415,7 +1416,7 @@ Each `Conversation` can accumulate a `long_term_memory` text blob — a running 
 
 **Manual vs. automatic**:
 - **Manual** — `POST .../memory/summarize` with `mode: since_last` (default, only new messages) or `mode: full` (resets the checkpoint to 0 first, so the entire history gets re-walked; existing memory text isn't cleared, new segments just get prepended on top of it). The Memory page also allows directly editing `long_term_memory` as plain text (`PUT .../memory`), which is rejected with 409 while a background run holds the lock.
-- **Automatic** — `ConversationController::checkpointAutoSummarize()` runs after every assistant reply (text, voice, Discord); if `auto_summarize_enabled` is on for that conversation and `pending_count >= 50`, it attempts the lock and dispatches `since_last` mode. Off by default, toggled per-conversation from the Memory page.
+- **Automatic** — `StoreAssistantReply` runs after every chat reply (web, voice, Discord, Telegram); if `auto_summarize_enabled` is on for that conversation and `pending_count >= 50`, it attempts the lock and dispatches `since_last` mode. Off by default, toggled per-conversation from the Memory page.
 
 ### Memory Prompt & Injection
 
@@ -1460,7 +1461,7 @@ The app uses Sanctum's SPA cookie authentication — no tokens, no localStorage:
 ### Known Gaps
 
 - **Emotion not persisted** — the `emotion` column exists on `messages` but is never written. Emotion state is frontend-only.
-- **Voice mode implemented, with known gaps** — see [Voice Mode → Known Limitations](#known-limitations): notably Orpheus's 5-15s latency (backend-specific, not universal), no per-assistant speed control, no streaming, voice lists that can drift from what's actually loaded on hot-swappable backends, a broken "add model" action (issue #63), and no feature tests yet for the voice endpoints or the TTS provider system.
+- **Voice mode implemented, with known gaps** — see [Voice Mode → Known Limitations](#known-limitations): notably Orpheus's 5-15s latency (backend-specific, not universal), no per-assistant speed control, no streaming, voice lists that can drift from what's actually loaded on hot-swappable backends, and no feature tests yet for the voice endpoints or the TTS provider system.
 - **Discord integration implemented, with known gaps** — see [Discord Integration → Known Limitations](#known-limitations-1): no real `@mention` capability yet (name-only awareness of other assistants), no member-list visibility, and node-discord-api is an unmanaged separate process with no test coverage on either side.
 - **Agent mode implemented, with known gaps** — see [Agent Mode & Image Generation → Known Limitations](#known-limitations-2): tool-call timeout enforcement hard-requires the `pcntl` extension, mode is per-assistant rather than per-message, and progress reporting is a single polled status string rather than granular step output.
 - **Conversation memory implemented, with known gaps** — see [Conversation Memory → Known Limitations](#known-limitations-3): silently produces nothing if the queue worker isn't running, and repeated `full`-mode summarization runs can accumulate redundant segments rather than replacing the summary.
@@ -1481,10 +1482,12 @@ The app uses Sanctum's SPA cookie authentication — no tokens, no localStorage:
 laravel-vera/
 ├── app/
 │   ├── Actions/
-│   │   ├── AppendWorldConversationContext.php    appends the world's context prompt + resident custom_prompt override, in-world conversations only
-│   │   ├── BuildArchiveFile.php                 renders an Archive + entries to Markdown via FileBuilder
-│   │   ├── SearchArchiveEntries.php             hybrid (full-text + vector) archive entry search, RRF-merged
-│   │   └── SummarizeConversation.php             the actual summarization work; wrapped by the queued Jobs\SummarizeConversation
+│   │   ├── BuildArchiveFile.php                renders an Archive + entries to Markdown via FileBuilder
+│   │   ├── SearchArchiveEntries.php            hybrid (full-text + vector) archive entry search, RRF-merged
+│   │   ├── SummarizeConversation.php           the actual summarization work; wrapped by the queued Jobs\SummarizeConversation
+│   │   └── World/                              world actions, one folder per subdomain: Activities, Creator, Facts, Inventory, Narration, Navigation, Quests, Regions, Residents, Sessions
+│   │       └── Residents/
+│   │           └── AppendWorldConversationContext.php  appends the world's context prompt + resident custom_prompt override, in-world conversations only
 │   ├── Builders/
 │   │   ├── FileBuilder.php                       heading()/paragraph()/keyValue() → Markdown string
 │   │   └── PromptBuilder.php                     assembles system prompt from assistant config
@@ -1499,7 +1502,7 @@ laravel-vera/
 │   │   └── VideoGenProvider.php                interface: submit() / status() / download() / supportedSettings() + fromModel()
 │   ├── Directors/PromptDirector.php            reads assistant prompt config, filters, builds
 │   ├── DTOs/
-│   │   ├── AgentRunResult.php                  content + toolCalls summary, returned by AgentLoopRunner::run()
+│   │   ├── ModelRunResult.php                  content + toolCalls summary, returned by ChatModelRunner and AgentLoopRunner
 │   │   ├── ImageGenResult.php                   image data + content type + enhanced prompt, returned by ImageGenerationService::generate()
 │   │   ├── LlmResponse.php                     content + thinking
 │   │   ├── ToolCallRequest.php                 id/name/arguments, parsed from an LLM tool-call response
@@ -1510,77 +1513,95 @@ laravel-vera/
 │   │   ├── AiProviderFormat.php                generic | anthropic → provider class
 │   │   ├── AssistantMode.php                   assistant | agent
 │   │   ├── AssistantKind.php                   assistant | world_npc
-│   │   ├── WorldResidentBehavior.php           stationary | roam
-│   │   ├── ImageGenProviderFormat.php           openrouter | openai_compatible → provider class
+│   │   ├── ImageGenProviderFormat.php          openrouter | openai_compatible → provider class
 │   │   ├── VideoGenProviderFormat.php          openrouter → provider class
 │   │   ├── VideoStatus.php                     queued | generating | completed | failed
-│   │   └── VoiceProviderFormat.php             openai_compatible | openai_tts | deepgram | elevenlabs → provider class
+│   │   ├── VoiceProviderFormat.php             openai_compatible | openai_tts | deepgram | elevenlabs → provider class
+│   │   └── World/
+│   │       └── WorldResidentBehavior.php       stationary | roam
 │   ├── Http/Controllers/
 │   │   ├── Auth/AuthController.php             login/logout
 │   │   ├── VadAssetController.php              serves VAD's .mjs files with correct MIME type
 │   │   └── Api/
-│   │       ├── AgentProgressController.php     show — reads cached agent-loop status, polled during agent-mode turns
-│   │       ├── AiProviderController.php        provider CRUD
-│   │       ├── AiModelController.php           model CRUD (name/endpoint/thinking_key/supports_tools/prompt/config/additional_config)
 │   │       ├── ArchiveController.php           archive read/save (with async embedding), hybrid search, + Markdown export
-│   │       ├── AssistantController.php         assistant CRUD (multipart, emotion images, mode)
-│   │       ├── AssistantEmotionController.php  per-assistant emotion store/update/destroy
-│   │       ├── AssistantMemoryPromptController.php  show/update AssistantUser.memory_prompt
-│   │       ├── AssistantPromptController.php   prompt CRUD (show/store/update/destroy)
-│   │       ├── ConversationController.php      CRUD + sendMessage (voice_mode flag, /create-image, /create-video, agent-mode dispatch, voice provider/model prompt injection) + sendDiscordMessage
-│   │       ├── ConversationMemoryController.php  show/update/summarize/unlock long-term memory
 │   │       ├── DiscordController.php           discovery proxy (syncs discord_servers/channels) + server/channel prompt updates
-│   │       ├── EmotionController.php           serve emotions (locked/unlocked)
-│   │       ├── ImageGenProviderController.php  provider CRUD, same pattern as AiProviderController
-│   │       ├── ImageGenModelController.php     model CRUD, same pattern as AiModelController
-│   │       ├── VideoGenProviderController.php  provider CRUD, same pattern as ImageGenProviderController
-│   │       ├── VideoGenModelController.php     model CRUD, same pattern as ImageGenModelController
 │   │       ├── SettingsController.php          theme + LLM model + voice model + voice selection + image-gen model + video-gen model + Discord trigger mode
-│   │       ├── VoiceController.php             transcribe / synthesize
-│   │       ├── VoiceProviderController.php     full CRUD (same pattern as AiProviderController); prompt-only update endpoint too
-│   │       ├── VoiceModelController.php        full CRUD
-│   │       ├── WorldController.php             world CRUD, incl. environment upload/replace and world-owned asset cleanup
-│   │       ├── WorldResidentController.php     add/update/remove a resident placement
-│   │       ├── WorldSessionController.php      per-user world sessions: index/store/rename/destroy + position updates
-│   │       └── NpcController.php               dedicated NPC CRUD, delegates creation to AssistantController::store()
+│   │       ├── Ai/
+│   │       │   ├── AiProviderController.php    provider CRUD
+│   │       │   ├── AiModelController.php       model CRUD (name/endpoint/thinking_key/supports_tools/prompt/config/additional_config)
+│   │       │   ├── ImageGenProviderController.php  provider CRUD, same pattern as AiProviderController
+│   │       │   ├── ImageGenModelController.php  model CRUD, same pattern as AiModelController
+│   │       │   ├── VideoGenProviderController.php  provider CRUD, same pattern as ImageGenProviderController
+│   │       │   ├── VideoGenModelController.php  model CRUD, same pattern as ImageGenModelController
+│   │       │   ├── VoiceProviderController.php  full CRUD (same pattern as AiProviderController); prompt-only update endpoint too
+│   │       │   └── VoiceModelController.php    full CRUD
+│   │       ├── Assistants/
+│   │       │   ├── AssistantController.php     assistant CRUD (multipart, emotion images, mode)
+│   │       │   ├── AssistantEmotionController.php  per-assistant emotion store/update/destroy
+│   │       │   ├── AssistantMemoryPromptController.php  show/update AssistantUser.memory_prompt
+│   │       │   ├── AssistantPromptController.php  prompt CRUD (show/store/update/destroy)
+│   │       │   └── EmotionController.php       serve emotions (locked/unlocked)
+│   │       ├── Chat/                           ChatMessageController (web chat turns) + DiscordMessageController (Discord turns) + VoiceController (transcribe / synthesize)
+│   │       ├── Conversations/
+│   │       │   ├── AgentProgressController.php  show — reads cached agent-loop status, polled during agent-mode turns
+│   │       │   ├── ConversationController.php  conversation CRUD
+│   │       │   └── ConversationMemoryController.php  show/update/summarize/unlock long-term memory
+│   │       └── World/
+│   │           ├── WorldController.php         world CRUD, incl. environment upload/replace and world-owned asset cleanup
+│   │           ├── Residents/
+│   │           │   ├── WorldResidentController.php  add/update/remove a resident placement
+│   │           │   └── NpcController.php       dedicated NPC CRUD, delegates creation to AssistantController::store()
+│   │           ├── Sessions/
+│   │           │   └── WorldSessionController.php  per-user world sessions: index/store/rename/destroy + position updates
+│   │           └── …                           Activities, Creator, Facts, Inventory, Quests, Regions
 │   ├── Listeners/
-│   │   ├── AdvanceQuests.php                   moves quests forward when something they depend on happens
 │   │   ├── DeliverVideoToDiscord.php           queued on VideoGenerationFinished: sends a Discord conversation's finished/failed video to the bridge, with retries
-│   │   └── UnlockQuests.php                    when a quest ends, lets quests that require it start
+│   │   └── World/
+│   │       ├── AdvanceQuests.php               moves quests forward when something they depend on happens
+│   │       └── UnlockQuests.php                when a quest ends, lets quests that require it start
 │   ├── Jobs/
 │   │   ├── EmbedArchiveEntry.php                async vector embedding for archive entries
 │   │   ├── PollVideoGeneration.php             submits a generated video, re-queues itself every 30s, downloads it, broadcasts status
 │   │   └── SummarizeConversation.php            queues Actions\SummarizeConversation; 3 tries, 10s backoff, releases the memory_summarizing_at lock on success/failure
 │   ├── Models/
 │   │   ├── User.php
-│   │   ├── Assistant.php                       name/slug/prompt/opening_message/archive_id/mode/agent_config
-│   │   ├── AssistantUser.php                   pivot; has many Conversations, AssistantDiscordServers/Channels; memory_prompt (json)
-│   │   ├── WorldUser.php                       pivot; has many WorldSessions — worlds are shared per user, not owned by user_id
 │   │   ├── Settings.php                        data JSON (theme, ai_model_id, tts_model_id, tts_voice, image_gen_model_id, video_gen_model_id) + voiceCacheKey()
-│   │   ├── AiProvider.php                      url/api_key(encrypted)/format/config_schema
-│   │   ├── AiModel.php                         name/endpoint/thinking_key/supports_tools/prompt/config/additional_config
-│   │   ├── ImageGenProvider.php                url/api_key(encrypted)/format/config_schema — user-owned, same pattern as AiProvider
-│   │   ├── ImageGenModel.php                   provider_id/name/endpoint/config/additional_config/prompt
-│   │   ├── VideoGenProvider.php                same shape as ImageGenProvider, format openrouter
-│   │   ├── VideoGenModel.php                   same shape as ImageGenModel; config holds the video defaults
-│   │   ├── VoiceProvider.php                   user_id/name/url/api_key(encrypted)/format/instructions/prompt — user-owned
-│   │   ├── VoiceModel.php                      provider_id/name/endpoint/voices/config/prompt
-│   │   ├── DiscordServer.php                   discord_guild_id/name — global catalog, synced from discovery
-│   │   ├── DiscordChannel.php                  discord_server_id/discord_channel_id/name
-│   │   ├── AssistantDiscordServer.php          assistant_user_id/discord_server_id/prompt (json)
-│   │   ├── AssistantDiscordChannel.php         assistant_user_id/discord_channel_id/trigger_mode/prompt (json)
-│   │   ├── Conversation.php                    assistant_user_id/title/discord_channel_id/world_session_id/long_term_memory/memory_checkpoint_message_id/memory_summarizing_at/auto_summarize_enabled
-│   │   ├── Message.php                         role/content/thinking/emotion/discord_message_id
-│   │   ├── Emotion.php                         name/restricted, morphOne Image/Video
-│   │   ├── Archive.php                         name/description, belongs to User
-│   │   ├── ArchiveEntry.php                    title/content/keywords, many-to-many Tags
-│   │   ├── Tag.php
-│   │   ├── Image.php                           polymorphic, disk-stored, url accessor
-│   │   ├── Video.php                           polymorphic, disk-stored, url accessor; emotion videos + generated videos (status/prompt/job id/failure reason)
-│   │   ├── World.php                           name/slug/description/environment metadata/assistant+npc context prompts/settings (incl. theme); shared via WorldUser
-│   │   ├── WorldResident.php                   world_id/assistant_id/position/rotation/behavior/behavior_settings/opening_message/custom_prompt
-│   │   └── WorldSession.php                    world_user_id/title/position (json) — one user's resumable thread in a world
-│   ├── Policies/WorldPolicy.php                 worlds are scoped to users granted access via WorldUser
+│   │   ├── Ai/
+│   │   │   ├── AiProvider.php                  url/api_key(encrypted)/format/config_schema
+│   │   │   ├── AiModel.php                     name/endpoint/thinking_key/supports_tools/prompt/config/additional_config
+│   │   │   ├── ImageGenProvider.php            url/api_key(encrypted)/format/config_schema — user-owned, same pattern as AiProvider
+│   │   │   ├── ImageGenModel.php               provider_id/name/endpoint/config/additional_config/prompt
+│   │   │   ├── VideoGenProvider.php            same shape as ImageGenProvider, format openrouter
+│   │   │   ├── VideoGenModel.php               same shape as ImageGenModel; config holds the video defaults
+│   │   │   ├── VoiceProvider.php               user_id/name/url/api_key(encrypted)/format/instructions/prompt — user-owned
+│   │   │   └── VoiceModel.php                  provider_id/name/endpoint/voices/config/prompt
+│   │   ├── Archives/
+│   │   │   ├── Archive.php                     name/description, belongs to User
+│   │   │   ├── ArchiveEntry.php                title/content/keywords, many-to-many Tags
+│   │   │   └── Tag.php
+│   │   ├── Assistants/
+│   │   │   ├── Assistant.php                   name/slug/prompt/opening_message/archive_id/mode/agent_config
+│   │   │   ├── AssistantUser.php               pivot; has many Conversations, AssistantDiscordServers/Channels; memory_prompt (json)
+│   │   │   └── Emotion.php                     name/restricted, morphOne Image/Video
+│   │   ├── Conversations/
+│   │   │   ├── Conversation.php                assistant_user_id/title/discord_channel_id/world_session_id/long_term_memory/memory_checkpoint_message_id/memory_summarizing_at/auto_summarize_enabled
+│   │   │   └── Message.php                     role/content/thinking/emotion/discord_message_id
+│   │   ├── Discord/
+│   │   │   ├── DiscordServer.php               discord_guild_id/name — global catalog, synced from discovery
+│   │   │   ├── DiscordChannel.php              discord_server_id/discord_channel_id/name
+│   │   │   ├── AssistantDiscordServer.php      assistant_user_id/discord_server_id/prompt (json)
+│   │   │   └── AssistantDiscordChannel.php     assistant_user_id/discord_channel_id/trigger_mode/prompt (json)
+│   │   ├── Media/
+│   │   │   ├── Image.php                       polymorphic, disk-stored, url accessor
+│   │   │   └── Video.php                       polymorphic, disk-stored, url accessor; emotion videos + generated videos (status/prompt/job id/failure reason)
+│   │   └── World/                              world models, grouped by subdomain: Activities, Facts, Inventory, Quests, Regions, Residents, Sessions
+│   │       ├── World.php                       name/slug/description/environment metadata/assistant+npc context prompts/settings (incl. theme); shared via WorldUser
+│   │       ├── WorldUser.php                   pivot; has many WorldSessions — worlds are shared per user, not owned by user_id
+│   │       ├── Residents/
+│   │       │   └── WorldResident.php           world_id/assistant_id/position/rotation/behavior/behavior_settings/opening_message/custom_prompt
+│   │       └── Sessions/
+│   │           └── WorldSession.php            world_user_id/title/position (json) — one user's resumable thread in a world
+│   ├── Policies/World/WorldPolicy.php           worlds are scoped to users granted access via WorldUser
 │   ├── Providers/
 │   │   ├── AppServiceProvider.php              binds EmbeddingProvider, SttProvider (TtsProvider is TtsManager-resolved, not bound)
 │   │   └── Stt/WhisperSttProvider.php           posts audio to whisper-server /inference
@@ -1648,58 +1669,69 @@ laravel-vera/
 │   │   ├── VideoGenProvidersPage.jsx           video-gen provider/model CRUD, same pattern as ImageGenProvidersPage
 │   │   ├── VoicePage.jsx                       voice provider/model CRUD; select model/voice, edit prompts
 │   │   ├── DiscordPage.jsx                     servers/channels; trigger mode + prompt editor per channel
-│   │   ├── WorldsPage.jsx                      list/edit worlds; enter goes to sessions page
-│   │   ├── CreateWorldPage.jsx                 world creation form + staged resident placement
-│   │   ├── EditWorldPage.jsx                   edit world + delete-with-confirmation
-│   │   ├── WorldSessionsPage.jsx               list/resume/start/delete a world's sessions
-│   │   ├── WorldPage.jsx                       first-person 3D exploration + in-world chat panel, scoped to the active session
-│   │   ├── NpcsPage.jsx                        NPC list, inline cards
-│   │   └── CreateNpcPage.jsx                   renders CreateAssistantPage with kind="world_npc"
+│   │   └── world/
+│   │       ├── WorldsPage.jsx                  list/edit worlds; enter goes to sessions page
+│   │       ├── CreateWorldPage.jsx             world creation form + staged resident placement
+│   │       ├── EditWorldPage.jsx               edit world + delete-with-confirmation
+│   │       ├── WorldSessionsPage.jsx           list/resume/start/delete a world's sessions
+│   │       ├── WorldPage.jsx                   first-person 3D exploration + in-world chat panel, scoped to the active session
+│   │       ├── NpcsPage.jsx                    NPC list, inline cards
+│   │       └── CreateNpcPage.jsx               renders CreateAssistantPage with kind="world_npc"
 │   ├── components/
 │   │   ├── common/
 │   │   │   ├── Accordion.jsx                   label/title/badge/actions/collapsed
 │   │   │   ├── ConfirmationModal.jsx           modal with configurable options
 │   │   │   └── Toggle.jsx                      on/off switch
-│   │   ├── ModelAccordion.jsx                  model form + select/deselect in header
-│   │   ├── ProviderAccordion.jsx               provider form + nested models
-│   │   ├── ImageGenProviderAccordion.jsx       image-gen provider form + nested models
-│   │   ├── ImageGenModelAccordion.jsx          image-gen model form + select/deselect
-│   │   ├── VideoGenProviderAccordion.jsx       video-gen provider form + nested models
-│   │   ├── VideoGenModelAccordion.jsx          video-gen model form + select/deselect
-│   │   ├── AgentProgressIndicator.jsx          polls and shows agent-loop status during an in-progress turn
-│   │   ├── VoiceProviderAccordion.jsx          editable provider form (instructions auto-linked) + prompt editor
-│   │   ├── VoiceModelAccordion.jsx             editable model form + free-text voice picker (datalist hints) + prompt editor
-│   │   ├── DiscordServerAccordion.jsx          server prompt editor + nested channel accordions
-│   │   ├── DiscordChannelAccordion.jsx         trigger mode select (4 modes) + channel prompt editor
-│   │   ├── AssistantMemoryPromptEditor.jsx     PromptTreeEditor over AssistantUser.memory_prompt
-│   │   ├── PromptTreeEditor.jsx                Manual/Paste-JSON toggle around a usePromptTree instance
-│   │   ├── EmotionGrid.jsx                     emotion image manager (add/rename/replace/delete)
-│   │   ├── PromptEditor.jsx                    reusable prompt tree editor (assistant prompt + voice prompts)
-│   │   ├── PromptNode.jsx                      recursive prompt tree node editor
-│   │   ├── EntryAccordion.jsx                  archive entry form; shows a semantic-match indicator when found only via search's vector leg
 │   │   ├── Header.jsx                          navigation header — no hardcoded assistant-name branding
-│   │   ├── Portrait.jsx                        expression display (3 render modes)
-│   │   ├── ChatMessage.jsx                     message rendering
-│   │   ├── MessageVideo.jsx                    generated video: status placeholder, player, or failure
-│   │   ├── ThinkingBlock.jsx                   collapsible LLM reasoning
 │   │   ├── BootSequence.jsx                    startup animation
-│   │   ├── ConversationList.jsx                sidebar list
 │   │   ├── ToastContainer.jsx                  toast display, optional action button
 │   │   ├── Scanlines.jsx                       CRT overlay
-│   │   ├── WorldCard.jsx                       world card (edit/enter → sessions page)
-│   │   ├── WorldForm.jsx                       shared create/edit world form: metadata, environment, theme, context prompts
-│   │   ├── WorldResidentsEditor.jsx            eligible assistant/NPC picker + per-resident placement, behavior, overrides
-│   │   ├── WorldSessionList.jsx                select/new/delete sessions for a world
-│   │   └── world/
+│   │   ├── archives/
+│   │   │   └── EntryAccordion.jsx              archive entry form; shows a semantic-match indicator when found only via search's vector leg
+│   │   ├── assistants/
+│   │   │   ├── AssistantMemoryPromptEditor.jsx  PromptTreeEditor over AssistantUser.memory_prompt
+│   │   │   ├── EmotionGrid.jsx                 emotion image manager (add/rename/replace/delete)
+│   │   │   └── Portrait.jsx                    expression display (3 render modes)
+│   │   ├── chat/
+│   │   │   ├── AgentProgressIndicator.jsx      polls and shows agent-loop status during an in-progress turn
+│   │   │   ├── ChatMessage.jsx                 message rendering
+│   │   │   ├── ConversationList.jsx            sidebar list
+│   │   │   ├── MessageVideo.jsx                generated video: status placeholder, player, or failure
+│   │   │   └── ThinkingBlock.jsx               collapsible LLM reasoning
+│   │   ├── discord/
+│   │   │   ├── DiscordServerAccordion.jsx      server prompt editor + nested channel accordions
+│   │   │   └── DiscordChannelAccordion.jsx     trigger mode select (4 modes) + channel prompt editor
+│   │   ├── prompts/
+│   │   │   ├── PromptEditor.jsx                reusable prompt tree editor (assistant prompt + voice prompts)
+│   │   │   ├── PromptNode.jsx                  recursive prompt tree node editor
+│   │   │   └── PromptTreeEditor.jsx            Manual/Paste-JSON toggle around a usePromptTree instance
+│   │   ├── ai/
+│   │   │   ├── ProviderAccordion.jsx           provider form + nested models
+│   │   │   ├── ModelAccordion.jsx              model form + select/deselect in header
+│   │   │   ├── ImageGenProviderAccordion.jsx   image-gen provider form + nested models
+│   │   │   ├── ImageGenModelAccordion.jsx      image-gen model form + select/deselect
+│   │   │   ├── VideoGenProviderAccordion.jsx   video-gen provider form + nested models
+│   │   │   ├── VideoGenModelAccordion.jsx      video-gen model form + select/deselect
+│   │   │   ├── VoiceProviderAccordion.jsx      editable provider form (instructions auto-linked) + prompt editor
+│   │   │   └── VoiceModelAccordion.jsx         editable model form + free-text voice picker (datalist hints) + prompt editor
+│   │   └── world/                              world editors and the 3D world, one folder per subdomain: activities, audio, creator, environment, facts, hud, inventory, map, narration, navigation, quests, regions, residents, sessions
+│   │       ├── WorldCard.jsx                   world card (edit/enter → sessions page)
+│   │       ├── WorldForm.jsx                   shared create/edit world form: metadata, environment, theme, context prompts
 │   │       ├── WorldScene.jsx                  canvas: environment, first-person controller, residents, interaction system; restores/reports session position
-│   │       ├── WorldEnvironment.jsx            loads the GLB, builds the collision octree, resolves spawn position
-│   │       ├── FirstPersonController.jsx       keyboard/mouse movement, pointer lock, collision-resolved stepping
-│   │       ├── ResidentController.jsx          resident VRM load, pose/expression playback, stationary/roam movement
-│   │       ├── InteractionSystem.jsx           proximity detection (resident-position ref map) + C-to-chat
 │   │       ├── WorldChat.jsx                   in-world chat panel; resolves the resident's conversation scoped to the active session
-│   │       ├── collisionCheck.js               WorldCollision: octree build, blocked-body check, stepped movement, spawn-finding
-│   │       ├── groundHeight.js                 raycast-based ground height lookup against the collision octree
-│   │       └── clampToBounds.js                clamps a position to the environment's overall bounding box
+│   │       ├── environment/
+│   │       │   └── WorldEnvironment.jsx        loads the GLB, builds the collision octree, resolves spawn position
+│   │       ├── navigation/
+│   │       │   ├── FirstPersonController.jsx   keyboard/mouse movement, pointer lock, collision-resolved stepping
+│   │       │   ├── InteractionSystem.jsx       proximity detection (resident-position ref map) + C-to-chat
+│   │       │   ├── collisionCheck.js           WorldCollision: octree build, blocked-body check, stepped movement, spawn-finding
+│   │       │   ├── groundHeight.js             raycast-based ground height lookup against the collision octree
+│   │       │   └── clampToBounds.js            clamps a position to the environment's overall bounding box
+│   │       ├── residents/
+│   │       │   ├── WorldResidentsEditor.jsx    eligible assistant/NPC picker + per-resident placement, behavior, overrides
+│   │       │   └── ResidentController.jsx      resident VRM load, pose/expression playback, stationary/roam movement
+│   │       └── sessions/
+│   │           └── WorldSessionList.jsx        select/new/delete sessions for a world
 │   ├── hooks/
 │   │   ├── useAssistants.js                    assistant list + delete
 │   │   ├── useEmotions.js                      emotion map (locked/unlocked)
@@ -1711,14 +1743,15 @@ laravel-vera/
 │   │   ├── useVideoGenProviders.js             video-gen provider/model CRUD + active model state
 │   │   ├── useConversationVideos.js            live video status updates from the conversation channel
 │   │   ├── useVideoGenerationNotices.js        app-wide video-ready/failed toasts from the user channel
-│   │   ├── useConversationMemory.js             memory show/save/summarize/unlock, polls while summarizing
+│   │   ├── useConversationMemory.js            memory show/save/summarize/unlock, polls while summarizing
 │   │   ├── useConversationChat.js              shared message send/receive + pose-tag parsing, used by ChatPage and WorldChat
 │   │   ├── useVoiceProviders.js                provider/model CRUD + model/voice selection
 │   │   ├── useDiscordSettings.js               discovery data + immediate-save trigger mode changes
-│   │   ├── useWorlds.js                        world list fetching
-│   │   ├── useWorldSessions.js                 per-world session list fetching
 │   │   ├── useToast.js                         toast state
-│   │   └── useVoiceMode.js                     mic capture + VAD, wraps window.vad.MicVAD
+│   │   ├── useVoiceMode.js                     mic capture + VAD, wraps window.vad.MicVAD
+│   │   └── world/
+│   │       ├── useWorlds.js                    world list fetching
+│   │       └── useWorldSessions.js             per-world session list fetching
 │   └── utils/
 │       ├── api.js                              fetch wrapper (Sanctum-aware)
 │       ├── parsers.js                          emotion tag extraction, stripForSpeech()
@@ -1726,7 +1759,7 @@ laravel-vera/
 ├── resources/views/welcome.blade.php           SPA shell; loads window.vad via <script> before app bundle
 ├── tests/
 │   ├── Unit/PromptDirectorVoiceModeTest.php     voice/text mode section exclusion, missing-key fallback
-│   └── Feature/VadAssetControllerTest.php       MIME type, 404s, path traversal
+│   └── Feature/Chat/VadAssetControllerTest.php  MIME type, 404s, path traversal
 ├── public/vendor/vad/                          gitignored — VAD bundle, ONNX models, worklet, .wasm (copied from node_modules)
 ├── storage/app/vad/                            .mjs files only, served via VadAssetController (see Voice Mode)
 └── storage/app/public/                         emotion images/videos + user uploads

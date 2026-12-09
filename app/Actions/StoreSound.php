@@ -2,7 +2,7 @@
 
 namespace App\Actions;
 
-use App\Models\Sound;
+use App\Models\Media\Sound;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\Storage;
 

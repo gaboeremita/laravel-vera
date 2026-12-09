@@ -4,8 +4,8 @@ namespace App\Listeners;
 
 use App\Enums\VideoStatus;
 use App\Events\VideoGenerationFinished;
-use App\Models\Conversation;
-use App\Models\Video;
+use App\Models\Conversations\Conversation;
+use App\Models\Media\Video;
 use Illuminate\Contracts\Queue\ShouldQueue;
 use Illuminate\Queue\InteractsWithQueue;
 use Illuminate\Support\Facades\Http;

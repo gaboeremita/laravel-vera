@@ -2,9 +2,9 @@
 
 namespace App\Actions;
 
-use App\Models\Assistant;
-use App\Models\Conversation;
-use App\Models\PoseAnimationFile;
+use App\Models\Assistants\Assistant;
+use App\Models\Assistants\PoseAnimationFile;
+use App\Models\Conversations\Conversation;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Storage;

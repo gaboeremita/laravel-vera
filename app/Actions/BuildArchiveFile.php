@@ -3,7 +3,7 @@
 namespace App\Actions;
 
 use App\Builders\FileBuilder;
-use App\Models\Archive;
+use App\Models\Archives\Archive;
 
 class BuildArchiveFile
 {

@@ -3,6 +3,17 @@
 namespace App\Models;
 
 // use Illuminate\Contracts\Auth\MustVerifyEmail;
+use App\Models\Ai\AiProvider;
+use App\Models\Ai\ImageGenProvider;
+use App\Models\Ai\VideoGenProvider;
+use App\Models\Ai\VoiceProvider;
+use App\Models\Archives\Archive;
+use App\Models\Archives\Tag;
+use App\Models\Assistants\Assistant;
+use App\Models\Assistants\AssistantUser;
+use App\Models\Conversations\Conversation;
+use App\Models\World\World;
+use App\Models\World\WorldUser;
 use Database\Factories\UserFactory;
 use Illuminate\Database\Eloquent\Attributes\Fillable;
 use Illuminate\Database\Eloquent\Attributes\Hidden;

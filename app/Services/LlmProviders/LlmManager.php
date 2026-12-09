@@ -4,17 +4,23 @@ namespace App\Services\LlmProviders;
 
 use App\Contracts\LlmProvider;
 use App\Enums\AiProviderFormat;
-use App\Models\AiModel;
-use App\Models\AiProvider;
-use App\Models\AssistantUser;
+use App\Models\Ai\AiModel;
+use App\Models\Ai\AiProvider;
+use App\Models\Assistants\AssistantUser;
 use App\Models\Settings;
 
 class LlmManager
 {
     public function forAssistantUser(AssistantUser $assistantUser): LlmProvider
     {
-        $aiModel = $this->resolveModelForAssistantUser($assistantUser);
+        return $this->forModel($this->resolveModelForAssistantUser($assistantUser));
+    }
 
+    /**
+     * The provider for the given model, or for the config-defined default when there is none.
+     */
+    public function forModel(?AiModel $aiModel): LlmProvider
+    {
         return $aiModel ? $this->fromModel($aiModel) : $this->fromConfig();
     }
 

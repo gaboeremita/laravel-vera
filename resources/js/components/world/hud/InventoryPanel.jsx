@@ -1,10 +1,10 @@
 import { useEffect, useRef, useState } from 'react';
 import { route } from 'ziggy-js';
 import { api } from '../../../utils/api.js';
-import ItemThumb from '../../ItemThumb.jsx';
+import ItemThumb from '../inventory/ItemThumb.jsx';
 import MadeItemCard from './MadeItemCard.jsx';
-import { formatAmount } from '../inventoryChanges.js';
-import { isTypingTarget } from '../keyboardFocus.js';
+import { formatAmount } from '../inventory/inventoryChanges.js';
+import { isTypingTarget } from '../navigation/keyboardFocus.js';
 
 const COLUMNS = 4;
 const TABS = [{ id: 'items', label: 'ITEMS' }, { id: 'history', label: 'CREDIT HISTORY' }];

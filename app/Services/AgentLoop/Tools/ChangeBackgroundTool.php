@@ -4,8 +4,8 @@ namespace App\Services\AgentLoop\Tools;
 
 use App\Contracts\AgentTool;
 use App\Jobs\GenerateAvatarBackground;
-use App\Models\AssistantUser;
-use App\Models\Conversation;
+use App\Models\Assistants\AssistantUser;
+use App\Models\Conversations\Conversation;
 
 class ChangeBackgroundTool implements AgentTool
 {

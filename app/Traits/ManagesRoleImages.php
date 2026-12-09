@@ -2,9 +2,9 @@
 
 namespace App\Traits;
 
-use App\Models\Item;
-use App\Models\Region;
-use App\Models\World;
+use App\Models\World\Inventory\Item;
+use App\Models\World\Regions\Region;
+use App\Models\World\World;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Storage;

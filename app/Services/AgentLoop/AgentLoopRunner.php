@@ -4,11 +4,11 @@ namespace App\Services\AgentLoop;
 
 use App\Contracts\AgentTool;
 use App\Contracts\LlmProvider;
-use App\DTOs\AgentRunResult;
 use App\DTOs\LlmResponse;
+use App\DTOs\ModelRunResult;
 use App\DTOs\ToolCallRequest;
-use App\Models\Assistant;
-use App\Models\Conversation;
+use App\Models\Assistants\Assistant;
+use App\Models\Conversations\Conversation;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Log;
 
@@ -26,7 +26,7 @@ class AgentLoopRunner
      * @param  array<int, array<string, mixed>>  $messages
      * @param  array<string, mixed>  $options  passed to every request, such as what the voice provider needs
      */
-    public function run(Assistant $assistant, array $messages, Conversation $conversation, ?string $conversationKey = null, array $options = []): AgentRunResult
+    public function run(Assistant $assistant, array $messages, Conversation $conversation, ?string $conversationKey = null, array $options = []): ModelRunResult
     {
         $messages = $this->withToolUsageInstructions($messages);
         $stepLimit = data_get($assistant->agent_config, 'step_limit', config('agent.step_limit'));
@@ -53,7 +53,7 @@ class AgentLoopRunner
                 }
 
                 if ($response->isFinal()) {
-                    return new AgentRunResult($this->joinReply($earlierReplies, $response->content), $toolCallsSummary, $this->joinThinking($thinkingSteps), $usage);
+                    return new ModelRunResult($this->joinReply($earlierReplies, $response->content), $toolCallsSummary, $this->joinThinking($thinkingSteps), $usage);
                 }
 
                 if (filled($response->content)) {
@@ -103,7 +103,7 @@ class AgentLoopRunner
                         $toolCallsSummary[] = $this->recordToolCall($conversation, $toolCall, error: $e->getMessage());
 
                         if ($consecutiveFailures >= $maxConsecutiveFailures) {
-                            return new AgentRunResult(
+                            return new ModelRunResult(
                                 "I wasn't able to complete this task after a few different attempts — {$e->getMessage()}",
                                 $toolCallsSummary,
                                 $this->joinThinking($thinkingSteps),
@@ -124,7 +124,7 @@ class AgentLoopRunner
                 $usage[] = $summary->usage;
             }
 
-            return new AgentRunResult($this->joinReply($earlierReplies, $summary->content), $toolCallsSummary, $this->joinThinking($thinkingSteps), $usage);
+            return new ModelRunResult($this->joinReply($earlierReplies, $summary->content), $toolCallsSummary, $this->joinThinking($thinkingSteps), $usage);
         } finally {
             $this->clearProgress($conversation->id);
         }

@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import { playSplash } from '../worldSounds.js';
+import { playSplash } from '../audio/worldSounds.js';
 
 export default function SwimOverlay({ active }) {
 	const [shown, setShown] = useState(active);

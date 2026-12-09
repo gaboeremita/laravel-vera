@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { isTypingTarget } from '../keyboardFocus.js';
+import { isTypingTarget } from '../navigation/keyboardFocus.js';
 
 /** What the player has learned in the session: each fact's topic, source and what they were told. */
 export default function LearnedFactsPanel({ knownFacts, onClose }) {

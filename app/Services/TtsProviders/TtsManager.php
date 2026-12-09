@@ -4,10 +4,10 @@ namespace App\Services\TtsProviders;
 
 use App\Contracts\TtsProvider;
 use App\Enums\VoiceProviderFormat;
-use App\Models\AssistantUser;
+use App\Models\Ai\VoiceModel;
+use App\Models\Ai\VoiceProvider;
+use App\Models\Assistants\AssistantUser;
 use App\Models\Settings;
-use App\Models\VoiceModel;
-use App\Models\VoiceProvider;
 
 class TtsManager
 {

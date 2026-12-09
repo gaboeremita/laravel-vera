@@ -1,7 +1,7 @@
 import { useParams, useNavigate, useOutletContext } from 'react-router-dom';
 import Header from '../components/Header.jsx';
 import Toggle from '../components/common/Toggle.jsx';
-import AssistantMemoryPromptEditor from '../components/AssistantMemoryPromptEditor.jsx';
+import AssistantMemoryPromptEditor from '../components/assistants/AssistantMemoryPromptEditor.jsx';
 import useConversationMemory from '../hooks/useConversationMemory.js';
 
 export default function MemoryPage() {

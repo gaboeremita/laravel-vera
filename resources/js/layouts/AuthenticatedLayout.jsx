@@ -5,7 +5,7 @@ import { api } from '../utils/api.js';
 import { useEmotions } from '../hooks/useEmotions.js';
 import { useToast } from '../hooks/useToast.js';
 import useVideoGenerationNotices from '../hooks/useVideoGenerationNotices.js';
-import Portrait from '../components/Portrait.jsx';
+import Portrait from '../components/assistants/Portrait.jsx';
 import Scanlines from '../components/Scanlines.jsx';
 import BootSequence from '../components/BootSequence.jsx';
 import ToastContainer from '../components/ToastContainer.jsx';
