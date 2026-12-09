@@ -26,6 +26,7 @@ class Message extends Model
         'tool_calls',
         'speaker_type',
         'speaker_id',
+        'source',
     ];
 
     /**

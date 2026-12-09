@@ -2,6 +2,7 @@
 
 namespace App\Models;
 
+use App\Enums\AssistantBody;
 use App\Enums\AssistantKind;
 use App\Enums\AssistantMode;
 use App\Enums\AssistantPortraitType;
@@ -17,11 +18,18 @@ use Illuminate\Database\Eloquent\Relations\MorphMany;
 use Illuminate\Database\Eloquent\Relations\MorphOne;
 use Illuminate\Support\Collection;
 
-#[Fillable(['name', 'slug', 'description', 'prompt', 'opening_message', 'archive_id', 'mode', 'agent_config', 'portrait_type', 'kind', 'sentiment_definitions', 'hovers', 'shimmers'])]
+#[Fillable(['name', 'slug', 'description', 'prompt', 'opening_message', 'archive_id', 'mode', 'agent_config', 'portrait_type', 'kind', 'sentiment_definitions', 'hovers', 'shimmers', 'body'])]
 class Assistant extends Model
 {
     /** @use HasFactory<AssistantFactory> */
     use HasFactory;
+
+    /**
+     * @var array<string, mixed>
+     */
+    protected $attributes = [
+        'body' => 'humanoid',
+    ];
 
     protected function casts(): array
     {
@@ -34,6 +42,7 @@ class Assistant extends Model
             'sentiment_definitions' => 'array',
             'hovers' => 'boolean',
             'shimmers' => 'boolean',
+            'body' => AssistantBody::class,
         ];
     }
 
@@ -130,7 +139,7 @@ class Assistant extends Model
     public function promptPoseNames(Posture $posture = Posture::Standing): array
     {
         return self::splitRestrictedPoses(
-            $this->poses()->where('posture', $posture)->orderBy('id')->get(['name', 'posture', 'restricted'])->filter(fn (Pose $pose) => $pose->isChosen())
+            $this->poses()->where('posture', $posture)->orderBy('id')->get(['name', 'posture', 'restricted'])->filter(fn (Pose $pose) => $pose->isChosen($this->body))
         );
     }
 

@@ -124,13 +124,13 @@ class ResidentDecisionController extends Controller
         $director = new PromptDirector($assistant->prompt);
         app(AppendWorldConversationContext::class)->handle($director, $assistant, $residentRegion, $positions, $worldSession, $userActivity, $validated['stackedSpots'] ?? [], $busyWith, $residentActivity, $busyWithOthers, $conversation);
         $director->addToTurn(TurnSection::CurrentState, 'available activities', $buildResidentWorldPrompt->availableActivities($residentRegion, $assistant, $location, $occupiedSpots, $posture, $positions['user'] ?? null, $validated['userState']['spotId'] ?? null));
-        $vendors = app(BuildVendorsPrompt::class)->handle($worldSession, $region, $worldResident, $positions);
+        $vendors = $assistant->body->trades() ? app(BuildVendorsPrompt::class)->handle($worldSession, $region, $worldResident, $positions) : null;
         if ($vendors !== null) {
             $director->addToTurn(TurnSection::CurrentState, 'for sale nearby', $vendors);
         }
         $companions = $this->companions($residentRegion, $worldResident, $worldSession, $positions, array_keys($busyWithOthers));
         $userInSight = $residentPoint !== null && isset($positions['user']) && $resolveWorldState->sharesRoom($residentRegion->layout ?? [], $residentPoint, $positions['user']);
-        $questsPrompt = app(BuildQuestsPrompt::class)->handle($worldSession, $worldResident, TurnMode::BetweenResidents);
+        $questsPrompt = $assistant->body->trades() ? app(BuildQuestsPrompt::class)->handle($worldSession, $worldResident, TurnMode::BetweenResidents) : null;
         if ($questsPrompt !== null) {
             $director->addToTurn(TurnSection::RecentActivity, 'quests', $questsPrompt);
         }
@@ -138,11 +138,11 @@ class ResidentDecisionController extends Controller
         if ($recentConversation !== null) {
             $director->addToTurn(TurnSection::RecentActivity, 'recent conversation', $recentConversation);
         }
-        $director->append('next step', $buildResidentWorldPrompt->idleInstruction());
+        $director->append('next step', $buildResidentWorldPrompt->idleInstruction($assistant->body));
         $director->except(['opening_message', 'voice mode', 'image handling', 'OOC mode', 'emotion tags', 'pose tags', 'secret trigger', 'creator mode']);
         $director->withLongTermMemory($conversation);
 
-        $toolbox = new WorldToolbox($residentRegion, $location['zoneChain'], $occupiedSpots, $assistant->posturesByPoseName(), $companions, userAvailable: $busyWith === null, userInSight: $userInSight, residentPoint: $residentPoint, recall: fn () => app(RecallResidentMemory::class)->handle($assistant, $request->user()));
+        $toolbox = new WorldToolbox($residentRegion, $location['zoneChain'], $occupiedSpots, $assistant->posturesByPoseName(), $companions, userAvailable: $busyWith === null, userInSight: $userInSight, residentPoint: $residentPoint, recall: fn () => app(RecallResidentMemory::class)->handle($assistant, $request->user()), body: $assistant->body);
         $residentIdsInRoom = $residentPoint !== null ? $resolveWorldState->residentIdsInRoom($region->layout ?? [], $residentPoint, $positions['residents'] ?? []) : [];
         $residentInventory = app(ResolveInventory::class)->forResident($worldSession, $worldResident);
         $toolbox->withActivityGate(new ActivityGate($region, $residentInventory, $residentIdsInRoom));
@@ -249,7 +249,7 @@ class ResidentDecisionController extends Controller
             'zone_id' => $location['zone']['id'] ?? null,
         ]);
 
-        $message = $line !== '' ? $conversation->messages()->create(['role' => 'assistant', 'content' => $line, 'expression' => Message::expressionFrom($parsed, $action === null ? null : Arr::except($action, ['expression']))]) : null;
+        $message = $line !== '' ? $conversation->messages()->create(['role' => 'assistant', 'source' => 'idle', 'content' => $line, 'expression' => Message::expressionFrom($parsed, $action === null ? null : Arr::except($action, ['expression']))]) : null;
 
         return response()->json([
             'line' => $line,

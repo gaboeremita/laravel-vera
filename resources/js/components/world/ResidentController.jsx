@@ -2,16 +2,19 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useFrame, useThree } from '@react-three/fiber';
 import { AnimationMixer, Frustum, Group, LoopOnce, LoopRepeat, Matrix4, PositionalAudio, Sphere, Vector3 } from 'three';
 import { VRMUtils } from '@pixiv/three-vrm';
-import { applyBoneQuaternions, captureBoneQuaternions } from '../../utils/boneQuaternions.js';
+import { applyBoneQuaternions, boneNode, captureBoneQuaternions } from '../../utils/boneQuaternions.js';
 import { loadPoseClip } from '../../utils/poseClipCache.js';
 import { CHARACTER_RADIUS, LEAVE_WATER_DEPTH, MAX_MOVEMENT_DELTA, SWIM_DEPTH } from './collisionCheck.js';
 import { facingAngleForMovement, fadesIdleForPose, headingToward, makeClipInPlace, modelYaw, relaxedArmAngle, shouldFaceUser, turnTowardsAngle } from './residentMotion.js';
 import { defaultPoseFor, findWorldMotionPose, resolvePose } from './worldMotionPoses.js';
 import { inTalkingReach } from './talkingReach.js';
 import { STACK_HEIGHT, claimSpot, releaseSpot, stackTier } from './spotOccupancy.js';
-import { residentPoint, shouldLoad, shouldUnload, updateVrm, visualDetail, wantsLod } from './residentDetail.js';
+import { IDLE_DISTANCE, residentPoint, shouldLoad, shouldUnload, updateVrm, visualDetail, wantsLod } from './residentDetail.js';
 import { isWithinDrawDistance } from './drawDistance.js';
-import { createVrmLoader } from '../../utils/vrmLoader.js';
+import { onSameFloor } from './worldLocation.js';
+import { createGltfLoader, createVrmLoader } from '../../utils/vrmLoader.js';
+import { carriesClips } from '../../utils/assistantBody.js';
+import { bodyPoses, clipBodyFrom, clipNameOf } from '../../utils/clipBody.js';
 import { hoverOffset } from '../../utils/hover.js';
 import { FAKE_SPARKLE_COLOR, SPARKLE_COLOR, createFaintShimmer, createHologram, findOrnaments, moveOrnaments } from '../../utils/hologram.js';
 
@@ -157,16 +160,19 @@ export default function ResidentController({ resident, layout = null, onVoice, s
 	const shimmering = resident.assistant.shimmers === true;
 	const loadedUrlRef = useRef(null);
 	const poseResolveRef = useRef(null);
-	const walkAnimationUrl = findWorldMotionPose(resident.assistant.poses, 'walk')?.animationUrl ?? null;
-	const walkStartAnimationUrl = findWorldMotionPose(resident.assistant.poses, 'walkStart')?.animationUrl ?? null;
-	const walkStopAnimationUrl = findWorldMotionPose(resident.assistant.poses, 'walkStop')?.animationUrl ?? null;
-	const poses = resident.assistant.poses;
+	const clipBody = carriesClips(resident.assistant.body);
+	const poses = useMemo(() => bodyPoses(resident.assistant.poses, resident.assistant.body), [resident.assistant.poses, resident.assistant.body]);
+	const walkAnimationUrl = findWorldMotionPose(poses, 'walk')?.animationUrl ?? null;
+	const walkStartAnimationUrl = findWorldMotionPose(poses, 'walkStart')?.animationUrl ?? null;
+	const walkStopAnimationUrl = findWorldMotionPose(poses, 'walkStop')?.animationUrl ?? null;
 	const defaultAnimationUrl = defaultPoseFor(poses, 'standing')?.animationUrl ?? null;
 	const greetingPose = findWorldMotionPose(poses, 'greeting');
 	const swimAnimationUrl = findWorldMotionPose(poses, 'swim')?.animationUrl ?? null;
 	const swimToEdgeAnimationUrl = findWorldMotionPose(poses, 'swimToEdge')?.animationUrl ?? null;
 	const talkAnimationUrl = findWorldMotionPose(poses, 'talk')?.animationUrl ?? null;
 	const talkSittingAnimationUrl = findWorldMotionPose(poses, 'talkSitting')?.animationUrl ?? null;
+	// A body's own clips already play in place, and their root translation is what keeps the feet on the ground.
+	const inPlace = useCallback((clip) => (clipBody ? clip : makeClipInPlace(clip)), [clipBody]);
 	const postureDefaultUrls = RESTING_POSTURES.map((posture) => {
 		const pose = defaultPoseFor(poses, posture);
 		return pose?.posture === posture ? pose.animationUrl ?? null : null;
@@ -196,10 +202,10 @@ export default function ResidentController({ resident, layout = null, onVoice, s
 		// Coming back into range she picks up where she was when she was unloaded.
 		const startState = resumeStateRef.current ?? savedState;
 		let cancelled = false;
-		const loader = createVrmLoader(gl);
+		const loader = clipBody ? createGltfLoader(gl) : createVrmLoader(gl);
 		loader.load(bodyUrl, (gltf) => {
 			if (cancelled) { VRMUtils.deepDispose(gltf.scene); return; }
-			vrm.current = gltf.userData.vrm;
+			vrm.current = clipBody ? clipBodyFrom(gltf, clipNameOf(defaultAnimationUrl)) : gltf.userData.vrm;
 			vrm.current.scene.rotation.y = modelYaw(vrm.current.meta?.metaVersion);
 			ornamentsRef.current = findOrnaments(vrm.current.scene);
 			hologramRef.current = shimmering ? createHologram(vrm.current) : null;
@@ -241,8 +247,8 @@ export default function ResidentController({ resident, layout = null, onVoice, s
 			// before capturing it as the rest pose a triggered animation
 			// blends back to — same adjustment VrmAvatar.jsx applies to the
 			// portrait, otherwise an idle resident stands with arms out.
-			const leftUpperArm = vrm.current.humanoid.getNormalizedBoneNode('leftUpperArm');
-			const rightUpperArm = vrm.current.humanoid.getNormalizedBoneNode('rightUpperArm');
+			const leftUpperArm = vrm.current.humanoid?.getNormalizedBoneNode('leftUpperArm');
+			const rightUpperArm = vrm.current.humanoid?.getNormalizedBoneNode('rightUpperArm');
 			const armAngle = relaxedArmAngle(vrm.current.meta?.metaVersion);
 			if (leftUpperArm) leftUpperArm.rotation.z = armAngle;
 			if (rightUpperArm) rightUpperArm.rotation.z = -armAngle;
@@ -252,7 +258,7 @@ export default function ResidentController({ resident, layout = null, onVoice, s
 			setLoaded(true);
 		});
 		return () => { cancelled = true; };
-	}, [inLoadRange, loaded, position, resident.id, bodyUrl, gl, resident.rotation?.y, residentPositions, scene, savedState, occupiedSpots, layout, collisionWorld, shimmering]);
+	}, [inLoadRange, loaded, position, resident.id, bodyUrl, gl, resident.rotation?.y, residentPositions, scene, savedState, occupiedSpots, layout, collisionWorld, shimmering, clipBody, defaultAnimationUrl]);
 
 	// Lets go of her body, remembering where and how she was so the next
 	// body she is loaded into picks up from there. Anything waiting on this
@@ -648,7 +654,7 @@ export default function ResidentController({ resident, layout = null, onVoice, s
 		void (async () => {
 			try {
 				const loadedClip = await loadPoseClip(walkAnimationUrl, vrm.current, { hovering });
-				const clip = loadedClip ? makeClipInPlace(loadedClip) : null;
+				const clip = loadedClip ? inPlace(loadedClip) : null;
 				if (cancelled || !clip || !vrm.current) return;
 
 				const activeMixer = mixer.current ?? new AnimationMixer(vrm.current.scene);
@@ -670,7 +676,7 @@ export default function ResidentController({ resident, layout = null, onVoice, s
 			walkActionRef.current?.stop();
 			walkActionRef.current = null;
 		};
-	}, [loaded, walkAnimationUrl, hovering]);
+	}, [loaded, walkAnimationUrl, hovering, inPlace]);
 
 	useEffect(() => {
 		if (!loaded || !vrm.current) return undefined;
@@ -679,10 +685,10 @@ export default function ResidentController({ resident, layout = null, onVoice, s
 			if (!url) return;
 			try {
 				const loadedClip = await loadPoseClip(url, vrm.current, { hovering: hovering && standing });
-				const hipsName = vrm.current?.humanoid.getNormalizedBoneNode('hips')?.name;
+				const hipsName = vrm.current?.humanoid?.getNormalizedBoneNode('hips')?.name;
 				const hipsTrack = loadedClip?.tracks.find((track) => track.name === `${hipsName}.position`);
 				if (hipsTrack) motionHipsHeightRef.current.set(actionRef, hipsTrack.values[1]);
-				const clip = loadedClip ? makeClipInPlace(loadedClip) : null;
+				const clip = loadedClip ? inPlace(loadedClip) : null;
 				if (cancelled || !clip || !vrm.current) return;
 				const activeMixer = mixer.current ?? new AnimationMixer(vrm.current.scene);
 				mixer.current = activeMixer;
@@ -706,7 +712,7 @@ export default function ResidentController({ resident, layout = null, onVoice, s
 			loadTransition(swimToEdgeAnimationUrl, swimToEdgeActionRef, false, true, false),
 		]);
 		return () => { cancelled = true; };
-	}, [defaultAnimationUrl, loaded, walkStartAnimationUrl, walkStopAnimationUrl, swimAnimationUrl, swimToEdgeAnimationUrl, hovering]);
+	}, [defaultAnimationUrl, loaded, walkStartAnimationUrl, walkStopAnimationUrl, swimAnimationUrl, swimToEdgeAnimationUrl, hovering, inPlace]);
 
 	// Standing she talks in place like she walks; seated, the clip keeps its
 	// hip translation like the other seated clips.
@@ -719,11 +725,11 @@ export default function ResidentController({ resident, layout = null, onVoice, s
 			try {
 				const loadedClip = await loadPoseClip(url, vrm.current, { hovering: hovering && posture === 'standing' });
 				if (cancelled || !loadedClip || !vrm.current) return;
-				const hipsName = vrm.current.humanoid.getNormalizedBoneNode('hips')?.name;
+				const hipsName = vrm.current.humanoid?.getNormalizedBoneNode('hips')?.name;
 				const hipsTrack = loadedClip.tracks.find((track) => track.name === `${hipsName}.position`);
 				const activeMixer = mixer.current ?? new AnimationMixer(vrm.current.scene);
 				mixer.current = activeMixer;
-				const action = activeMixer.clipAction(posture === 'standing' ? makeClipInPlace(loadedClip) : loadedClip);
+				const action = activeMixer.clipAction(posture === 'standing' ? inPlace(loadedClip) : loadedClip);
 				action.setLoop(LoopRepeat, Infinity);
 				actions.set(posture, { action, hipsHeight: hipsTrack?.values[1] });
 			} catch (error) {
@@ -735,7 +741,7 @@ export default function ResidentController({ resident, layout = null, onVoice, s
 			for (const { action } of actions.values()) action.stop();
 			actions.clear();
 		};
-	}, [loaded, talkAnimationUrl, talkSittingAnimationUrl, hovering]);
+	}, [loaded, talkAnimationUrl, talkSittingAnimationUrl, hovering, inPlace]);
 
 	// Resting postures keep their clips' hip translation, which is what
 	// lowers her onto a seat or a bed; only standing locomotion is in place.
@@ -756,7 +762,7 @@ export default function ResidentController({ resident, layout = null, onVoice, s
 				const action = activeMixer.clipAction(clip);
 				action.setLoop(LoopRepeat, Infinity);
 				actions.set(posture, action);
-				const hipsName = vrm.current.humanoid.getNormalizedBoneNode('hips')?.name;
+				const hipsName = vrm.current.humanoid?.getNormalizedBoneNode('hips')?.name;
 				const hipsTrack = clip.tracks.find((track) => track.name === `${hipsName}.position`);
 				if (hipsTrack) hipsHeights.set(posture, hipsTrack.values[1]);
 			} catch (error) {
@@ -814,7 +820,7 @@ export default function ResidentController({ resident, layout = null, onVoice, s
 				const action = mixer.current.clipAction(clip);
 				action.setLoop(LoopRepeat, Infinity);
 				heldPoseRef.current = { name: pose.name, action, posture: postureRef.current, blendshapes: activeBlendshapesRef.current };
-				const hipsName = vrm.current.humanoid.getNormalizedBoneNode('hips')?.name;
+				const hipsName = vrm.current.humanoid?.getNormalizedBoneNode('hips')?.name;
 				const hipsTrack = clip.tracks.find((track) => track.name === `${hipsName}.position`);
 				const defaultHips = postureHipsHeightRef.current.get(postureRef.current);
 				const spot = spotRef.current;
@@ -1070,7 +1076,7 @@ export default function ResidentController({ resident, layout = null, onVoice, s
 			}
 		}
 		const routeMoving = Boolean(routeRef.current?.moving);
-		const wantsToRoam = !routeRef.current && !spotRef.current && !placementRef.current && !carriedRef.current && resident.behavior === 'roam' && !paused && !inConversation && currentDistance < 30;
+		const wantsToRoam = !routeRef.current && !spotRef.current && !placementRef.current && !carriedRef.current && resident.behavior === 'roam' && !paused && !inConversation && currentDistance <= IDLE_DISTANCE && onSameFloor(layout, { y: playerPosition[1] }, currentPosition);
 		const idleAction = () => talking?.action
 			?? (heldPoseRef.current?.posture === postureRef.current ? heldPoseRef.current.action : null)
 			?? (postureRef.current === 'standing' ? null : postureActionsRef.current.get(postureRef.current))
@@ -1258,7 +1264,7 @@ export default function ResidentController({ resident, layout = null, onVoice, s
 				blend.elapsed += visualDelta;
 				const t = Math.min(blend.elapsed / POSE_RETURN_SECONDS, 1);
 				for (const [name, fromQuat] of blend.from) {
-					const node = vrm.current.humanoid.getNormalizedBoneNode(name);
+					const node = boneNode(vrm.current, name);
 					const targetQuat = restingAction ? node?.quaternion.clone() : restPoseRef.current.get(name);
 					if (!node || !targetQuat) continue;
 					node.quaternion.slerpQuaternions(fromQuat, targetQuat, t);

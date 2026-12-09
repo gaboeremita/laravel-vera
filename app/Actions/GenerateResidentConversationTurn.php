@@ -102,12 +102,14 @@ class GenerateResidentConversationTurn
         $director->except($excluded);
         $otherResident = $session->worldUser->world->residents()->where('assistant_id', $other->id)->first();
         $speakerInventory = app(ResolveInventory::class)->forResident($session, $speakerResident);
-        $director->addToTurn(TurnSection::CurrentState, 'inventory', app(BuildInventoryPrompt::class)->handle($speakerInventory, talkingWithUser: false));
+        if ($speaker->body->trades()) {
+            $director->addToTurn(TurnSection::CurrentState, 'inventory', app(BuildInventoryPrompt::class)->handle($speakerInventory, talkingWithUser: false));
+        }
         $factsPrompt = app(BuildFactsPrompt::class)->handle($session, $speakerResident, TurnMode::BetweenResidents);
         if ($factsPrompt !== null) {
             $director->addToTurn(TurnSection::RecentActivity, 'facts', $factsPrompt);
         }
-        $questsPrompt = app(BuildQuestsPrompt::class)->handle($session, $speakerResident, TurnMode::BetweenResidents);
+        $questsPrompt = $speaker->body->trades() ? app(BuildQuestsPrompt::class)->handle($session, $speakerResident, TurnMode::BetweenResidents) : null;
         if ($questsPrompt !== null) {
             $director->addToTurn(TurnSection::RecentActivity, 'quests', $questsPrompt);
         }
@@ -127,7 +129,7 @@ class GenerateResidentConversationTurn
         $stop = new StopConversationTool;
         $tools = [$stop];
         $offer = null;
-        if ($otherResident !== null) {
+        if ($otherResident !== null && $speaker->body->trades() && $other->body->trades()) {
             $otherInventory = app(ResolveInventory::class)->forResident($session, $otherResident);
             $tools[] = new GiveTool($speakerInventory, $otherInventory, $other->name, withCredits: false);
             $offerable = Item::availableIn($session)->where('offered_by_assistant_id', $speaker->id)->whereNotNull('state_entry_id')->whereNotIn('id', $otherInventory->items()->select('item_id'))->get();
@@ -139,7 +141,7 @@ class GenerateResidentConversationTurn
             }
         }
         $answer = null;
-        $offered = $this->pendingOffer($last, $other, $session, $speakerInventory);
+        $offered = $speaker->body->trades() ? $this->pendingOffer($last, $other, $session, $speakerInventory) : null;
         if ($offered !== null) {
             $answer = new AnswerOfferTool($offered, $speakerInventory, $other->name);
             $tools[] = $answer;

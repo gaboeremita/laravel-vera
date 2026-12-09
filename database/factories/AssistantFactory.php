@@ -2,6 +2,7 @@
 
 namespace Database\Factories;
 
+use App\Enums\AssistantBody;
 use App\Enums\AssistantKind;
 use App\Models\Assistant;
 use Illuminate\Database\Eloquent\Factories\Factory;
@@ -49,6 +50,17 @@ class AssistantFactory extends Factory
                     ...$settings,
                 ],
             ],
+        ]);
+    }
+
+    /**
+     * A world NPC with a four-legged body that carries its own clips.
+     */
+    public function quadruped(): static
+    {
+        return $this->state(fn () => [
+            'kind' => AssistantKind::WorldNpc,
+            'body' => AssistantBody::Quadruped,
         ]);
     }
 

@@ -21,6 +21,7 @@ class WorldResidentResource extends JsonResource
                 'id' => $this->assistant->id,
                 'name' => $this->assistant->name,
                 'kind' => $this->assistant->kind->value,
+                'body' => $this->assistant->body->value,
                 'vrmUrl' => $this->assistant->vrm?->url,
                 'vrmLodUrl' => $this->assistant->vrm?->lod_url,
                 'hovers' => $this->assistant->hovers,

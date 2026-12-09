@@ -74,6 +74,14 @@ export function isFar(point, user) {
 	return Math.hypot(point.x - user.x, point.y - user.y, point.z - user.z) > FAR_DISTANCE;
 }
 
+/** Beyond this distance from the user a resident stays idle: no decisions, no route legs, no roaming and no conversation turns. */
+export const IDLE_DISTANCE = 60;
+
+export function isIdle(point, user) {
+	if (!point || !user) return false;
+	return Math.hypot(point.x - user.x, point.y - user.y, point.z - user.z) > IDLE_DISTANCE;
+}
+
 /** Her decision pace in seconds: her own (or the usual one) up close, one to two minutes far away. */
 export function decisionPace(ownPace, far) {
 	return far ? FAR_PACE : ownPace;

@@ -834,6 +834,7 @@ export default function WorldPage() {
 		chatResidentId: chatResident?.id ?? null,
 		residentCommands,
 		occupiedSpots,
+		getPositions,
 		isBusy: isResidentBusy,
 		isPaused: () => pausedRef.current || creatorOpenRef.current,
 	});

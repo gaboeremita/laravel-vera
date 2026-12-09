@@ -28,8 +28,9 @@ class AppendWorldConversationContext
      * @param  ?array{posture: string, object: ?array, activity: ?array}  $residentActivity
      * @param  array<int, ?int>  $busyResidents  for each resident who is busy, the resident they are talking with or on their way to
      * @param  ?Conversation  $current  the conversation this turn belongs to, left out of the resident's other conversations
+     * @param  bool  $withUser  whether this turn answers the user in their conversation with the resident
      */
-    public function handle(PromptDirector $director, Assistant $assistant, ?Region $region, ?array $positions = null, ?WorldSession $session = null, ?array $userActivity = null, array $stackedSpots = [], ?string $userTalkingWith = null, ?array $residentActivity = null, array $busyResidents = [], ?Conversation $current = null): void
+    public function handle(PromptDirector $director, Assistant $assistant, ?Region $region, ?array $positions = null, ?WorldSession $session = null, ?array $userActivity = null, array $stackedSpots = [], ?string $userTalkingWith = null, ?array $residentActivity = null, array $busyResidents = [], ?Conversation $current = null, bool $withUser = false): void
     {
         if ($region === null) {
             return;
@@ -52,12 +53,22 @@ class AppendWorldConversationContext
 
         $atPost = $resident->staysAtPost();
         if (! empty($region->layout['zones'])) {
-            $director->append('world_awareness', $atPost
-                ? $this->buildResidentWorldPrompt->postAwareness()
-                : $this->buildResidentWorldPrompt->worldAwareness());
+            $director->append('world_awareness', match (true) {
+                $atPost => $this->buildResidentWorldPrompt->postAwareness(),
+                ! $assistant->body->usesObjects() => $this->buildResidentWorldPrompt->animalAwareness(),
+                default => $this->buildResidentWorldPrompt->worldAwareness(),
+            });
             if (! $atPost) {
                 $director->append('world_places', ['title' => 'Places in this world', ...$this->buildResidentWorldPrompt->availablePlaces($region)]);
             }
+        }
+
+        if (! $assistant->body->speaks()) {
+            $director->append('how you speak', $this->buildResidentWorldPrompt->animalVoice());
+        }
+
+        if ($withUser) {
+            $director->append('talking with', $this->buildResidentWorldPrompt->userConversationInstruction());
         }
 
         $neighbours = $this->buildResidentWorldPrompt->neighbours($resident);
@@ -66,7 +77,7 @@ class AppendWorldConversationContext
         }
 
         if (! empty($region->layout['zones'])) {
-            $director->append('poses and movement', $this->buildResidentWorldPrompt->posesAndMovement($atPost));
+            $director->append('poses and movement', $this->buildResidentWorldPrompt->posesAndMovement($atPost, $assistant->body));
         }
 
         $residentPosition = $positions['residents'][$resident->id] ?? null;
@@ -77,7 +88,7 @@ class AppendWorldConversationContext
             $stacking = $this->resolveSpotStacking->handle($region, $resident, $stackedSpots);
             $userInSight = isset($positions['user']) && $this->resolveWorldState->sharesRoom($region->layout, $residentPosition, $positions['user']);
             $withYou = $this->buildResidentWorldPrompt->companions($region, $resident, $positions, $busyResidents);
-            $director->addToTurn(TurnSection::CurrentState, 'world_state', $this->buildResidentWorldPrompt->worldState($region, $state['residents'][$resident->id], $state['user'], $userActivity, $stacking, $userTalkingWith, $residentActivity, $userInSight, $withYou, lean: $atPost));
+            $director->addToTurn(TurnSection::CurrentState, 'world_state', $this->buildResidentWorldPrompt->worldState($region, $state['residents'][$resident->id], $state['user'], $userActivity, $stacking, $userTalkingWith, $residentActivity, $userInSight, $withYou, lean: $atPost, talkingWithYou: $withUser));
         }
 
         if ($session !== null) {

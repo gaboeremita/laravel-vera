@@ -10,6 +10,7 @@ import ModelVoiceFields from '../components/ModelVoiceFields.jsx';
 import TermRuleSettings from '../components/TermRuleSettings.jsx';
 import SentimentsEditor from '../components/SentimentsEditor.jsx';
 import { toSentimentRows, toSentimentPayload } from '../utils/sentiments.js';
+import { carriesClips, modelExtension } from '../utils/assistantBody.js';
 import ConfirmationModal from '../components/common/ConfirmationModal.jsx';
 import usePrompt from '../hooks/usePrompt.js';
 
@@ -38,6 +39,9 @@ export default function EditAssistantPage({ kind = 'assistant' }) {
 	const [hovers, setHovers] = useState(false);
 	const [shimmers, setShimmers] = useState(false);
 	const [vrmFilename, setVrmFilename] = useState(null);
+	const [body, setBody] = useState('humanoid');
+	const bodyCarriesClips = carriesClips(body);
+	const modelFileType = modelExtension(body).toUpperCase();
 	const [isUploadingVrm, setIsUploadingVrm] = useState(false);
 	const [isDeletingVrm, setIsDeletingVrm] = useState(false);
 	const [hasLod, setHasLod] = useState(false);
@@ -125,7 +129,8 @@ export default function EditAssistantPage({ kind = 'assistant' }) {
 				setPortraitType(data.portrait_type || 'image');
 				setHovers(Boolean(data.hovers));
 				setShimmers(Boolean(data.shimmers));
-				setVrmFilename(data.vrm_url ? (data.vrm_original_name || 'avatar.vrm') : null);
+				setBody(data.body ?? 'humanoid');
+				setVrmFilename(data.vrm_url ? (data.vrm_original_name || `avatar.${modelExtension(data.body)}`) : null);
 				setHasLod(Boolean(data.vrm_lod_url));
 				setCardImagePreview(data.image_url || null);
 				const loadedEmotions = data.emotions || [];
@@ -193,7 +198,11 @@ export default function EditAssistantPage({ kind = 'assistant' }) {
 			}
 			setVrmFilename(file.name);
 			setHasLod(false);
-			addToast('VRM file uploaded', 'success');
+			if (bodyCarriesClips) {
+				const refreshed = await api.get(route('assistants.show', { id }));
+				if (refreshed.ok) setPoses((await refreshed.json()).poses || []);
+			}
+			addToast(`${modelFileType} file uploaded`, 'success');
 		} catch (e) {
 			addToast(e.message || 'Failed to upload VRM file', 'error');
 		} finally {
@@ -671,7 +680,7 @@ export default function EditAssistantPage({ kind = 'assistant' }) {
 
 							<div className="space-y-2">
 								<label className="text-fg-3 text-[0.65rem] tracking-[0.1em] uppercase block">
-									VRM File
+									{modelFileType} File
 								</label>
 								{vrmFilename ? (
 									<div className="flex items-center gap-2">
@@ -690,13 +699,13 @@ export default function EditAssistantPage({ kind = 'assistant' }) {
 										disabled={isUploadingVrm}
 										className="text-[0.65rem] tracking-[0.1em] px-3 py-1 border border-line-1 text-fg-3 hover:border-fg-3 transition-colors cursor-pointer disabled:opacity-50 disabled:cursor-default"
 									>
-										{isUploadingVrm ? 'UPLOADING...' : 'UPLOAD .VRM'}
+										{isUploadingVrm ? 'UPLOADING...' : `UPLOAD .${modelFileType}`}
 									</button>
 								)}
 								<input
 									ref={vrmInputRef}
 									type="file"
-									accept=".vrm"
+									accept={`.${modelExtension(body)}`}
 									onChange={handleVrmUpload}
 									className="hidden"
 								/>
@@ -714,7 +723,7 @@ export default function EditAssistantPage({ kind = 'assistant' }) {
 											disabled={isUploadingLod}
 											className="text-[0.65rem] tracking-[0.1em] px-3 py-1 border border-line-1 text-fg-3 hover:border-fg-3 transition-colors cursor-pointer disabled:opacity-50 disabled:cursor-default"
 										>
-											{isUploadingLod ? 'UPLOADING...' : hasLod ? 'REPLACE' : 'UPLOAD .VRM'}
+											{isUploadingLod ? 'UPLOADING...' : hasLod ? 'REPLACE' : `UPLOAD .${modelFileType}`}
 										</button>
 										{hasLod && (
 											<button
@@ -726,7 +735,7 @@ export default function EditAssistantPage({ kind = 'assistant' }) {
 											</button>
 										)}
 									</div>
-									<input ref={lodInputRef} type="file" accept=".vrm" onChange={handleLodUpload} className="hidden" />
+									<input ref={lodInputRef} type="file" accept={`.${modelExtension(body)}`} onChange={handleLodUpload} className="hidden" />
 								</div>
 							)}
 
@@ -826,7 +835,13 @@ export default function EditAssistantPage({ kind = 'assistant' }) {
 					<>
 						<div className="border-t border-line-1" />
 
-						<PosturePoseSections
+						{bodyCarriesClips ? (
+							<div className="space-y-2">
+								<label className="text-fg-3 text-[0.65rem] tracking-[0.1em] uppercase block">Poses</label>
+								<p className="text-fg-3 text-xs">Its poses are the animation clips in its model file, one per clip, named after the clip. Upload a new model to change them.</p>
+								<p className="text-accent text-sm">{poses.map((pose) => pose.name).join(', ') || 'None'}</p>
+							</div>
+						) : <PosturePoseSections
 							poses={poses}
 							onAdd={handleAddPose}
 							onDelete={handleDeletePose}
@@ -836,7 +851,7 @@ export default function EditAssistantPage({ kind = 'assistant' }) {
 							onUpdateDefaultBlendshapes={handleUpdateDefaultPoseBlendshapes}
 							onUploadDefaultAnimation={handleUploadDefaultPoseAnimation}
 							onDeleteDefaultAnimation={handleDeleteDefaultPoseAnimation}
-						/>
+						/>}
 					</>
 				)}
 

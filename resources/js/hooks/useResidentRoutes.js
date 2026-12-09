@@ -2,6 +2,8 @@ import { useEffect, useRef } from 'react';
 import { executeAction } from '../components/world/residentActions.js';
 import { areaIn } from '../components/world/zoneAccess.js';
 import { nextStopIndex, routeAction, routePause } from '../components/world/residentRoutes.js';
+import { isIdle } from '../components/world/residentDetail.js';
+import { onSameFloor } from '../components/world/worldLocation.js';
 
 const STAGGER_MS = 1500;
 const RECHECK_MS = 3000;
@@ -11,15 +13,17 @@ const FAILED_STOP_WAIT_MS = 8000;
  * Walks the world's route residents through their stops in a loop, pausing
  * at each one. A resident stops where she is while the user talks to her or
  * while she is in a conversation, and picks her route up again afterwards;
- * nobody walks while the world is paused or the page is hidden.
+ * nobody walks while the world is paused or the page is hidden, and a resident
+ * on another floor from the user or more than 60 m from them waits at her stop
+ * until the user comes back.
  */
-export function useResidentRoutes({ enabled, residents, regionId, layout, chatResidentId, residentCommands, occupiedSpots, isBusy, isPaused }) {
+export function useResidentRoutes({ enabled, residents, regionId, layout, chatResidentId, residentCommands, occupiedSpots, getPositions, isBusy, isPaused }) {
 	const chatResidentRef = useRef(chatResidentId);
 	const walkingRef = useRef(new Set());
 	const latestRef = useRef(null);
 
 	useEffect(() => {
-		latestRef.current = { residents, regionId, layout, isBusy, isPaused };
+		latestRef.current = { residents, regionId, layout, getPositions, isBusy, isPaused };
 	});
 
 	useEffect(() => {
@@ -45,7 +49,12 @@ export function useResidentRoutes({ enabled, residents, regionId, layout, chatRe
 			}, ms);
 			timers.add(timer);
 		});
-		const held = (residentId) => document.visibilityState === 'hidden' || chatResidentRef.current === residentId || latest().isBusy?.(residentId) || latest().isPaused?.();
+		const idle = (residentId) => {
+			const positions = latest().getPositions?.();
+			const position = positions?.residents?.[residentId];
+			return isIdle(position, positions?.user) || !onSameFloor(latest().layout, positions?.user, position);
+		};
+		const held = (residentId) => document.visibilityState === 'hidden' || chatResidentRef.current === residentId || latest().isBusy?.(residentId) || latest().isPaused?.() || idle(residentId);
 
 		const walk = async (resident, index) => {
 			const route = resident.behaviorSettings?.route ?? [];

@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers\Api;
 
+use App\Actions\SyncBodyClipPoses;
 use App\Http\Controllers\Controller;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -9,15 +10,16 @@ use Illuminate\Support\Facades\Storage;
 
 class AssistantVrmController extends Controller
 {
-    public function store(Request $request, int $id): JsonResponse
+    public function store(Request $request, int $id, SyncBodyClipPoses $syncBodyClipPoses): JsonResponse
     {
         $assistant = $request->user()->assistants()->findOrFail($id);
 
         $request->validate([
-            'vrm' => ['required', 'file', 'extensions:vrm', 'max:51200'],
+            'vrm' => ['required', 'file', 'extensions:'.$assistant->body->modelExtension(), 'max:51200'],
         ]);
 
         $file = $request->file('vrm');
+        $clipNames = $assistant->body->carriesClips() ? SyncBodyClipPoses::uploadedClipNames($file) : null;
         $assistant->vrm?->forgetLod();
         $previousPath = $assistant->vrm?->path;
         $previousDisk = $assistant->vrm?->disk;
@@ -39,6 +41,10 @@ class AssistantVrmController extends Controller
 
         if ($previousPath) {
             Storage::disk($previousDisk)->delete($previousPath);
+        }
+
+        if ($clipNames !== null) {
+            $syncBodyClipPoses->handle($assistant, $clipNames);
         }
 
         return response()->json(['vrm_url' => $vrmFile->url], 201);

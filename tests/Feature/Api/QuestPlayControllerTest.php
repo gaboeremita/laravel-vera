@@ -59,6 +59,7 @@ it('shows the offer from the conversation, and accepting starts the quest and te
 
     $offer = sendWorldMessage($this, $scenario, offerPositions($resident))->assertOk()
         ->assertJsonPath('questOffer.questTitle', 'The Flooded Mill')
+        ->assertJsonMissingPath('questOffer.beats')
         ->json('questOffer');
 
     $this->actingAs($user)->postJson(route('worlds.sessions.quest-offers.answer', [$region->world_id, $session->id, $offer['id']]), ['accept' => true])

@@ -180,13 +180,17 @@ it('drops beats removed from the definition from sessions playing it', function 
         ->and(QuestEvent::where('type', QuestEventType::DefinitionEdited)->first()->payload['removedBeats'])->toBe(['gone']);
 });
 
-it('keeps a hidden beat from the player until it is finished', function () {
+it('keeps a hidden beat from the player until it is finished, and later beats until they are current', function () {
     [$user, , , $region, , $session] = worldStateScenario();
-    worldQuest($region->world, ['beats' => [QuestFactory::beat('secret', ['hidden' => true, 'when' => ['enterRegion' => $region->id]]), QuestFactory::beat('open', ['requires' => ['secret']])]]);
+    worldQuest($region->world, ['beats' => [
+        QuestFactory::beat('secret', ['hidden' => true, 'when' => ['enterRegion' => $region->id]]),
+        QuestFactory::beat('open', ['requires' => ['secret']]),
+        QuestFactory::beat('last', ['requires' => ['open']]),
+    ]]);
     syncQuests($session);
 
     $beats = fn () => collect($this->actingAs($user)->getJson(route('worlds.sessions.quests.index', [$region->world_id, $session->id]))->json('runs.0.beats'))->pluck('id')->all();
-    expect($beats())->toBe(['open']);
+    expect($beats())->toBe([]);
 
     PlayerEnteredRegion::dispatch($session->id, $region->id);
 

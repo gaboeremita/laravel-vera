@@ -1,6 +1,7 @@
 import { FBXLoader } from 'three/addons/loaders/FBXLoader.js';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { VRMAnimationLoaderPlugin, createVRMAnimationClip } from '@pixiv/three-vrm-animation';
+import { clipNameOf } from './clipBody.js';
 import { withHeldLegs } from './hover.js';
 import { mixamoBaseClip, retargetBaseClip } from './mixamoRetargeting.js';
 import { STORES, readCached, writeCached } from './worldCache.js';
@@ -35,8 +36,13 @@ export function clearPoseClipCache() {
 	vrmAnimations.clear();
 }
 
-/** A pose's animation clip fitted to one VRM, from a Mixamo FBX or a VRM animation file; `hovering` holds its legs in their modelled pose. */
+/**
+ * A pose's animation clip fitted to one body: the body's own clip for a clip URL, otherwise from a Mixamo FBX or a VRM
+ * animation file; `hovering` holds a VRM's legs in their modelled pose.
+ */
 export async function loadPoseClip(url, vrm, { hovering = false } = {}) {
+	const clipName = clipNameOf(url);
+	if (clipName !== null) return vrm.clips?.get(clipName) ?? null;
 	const clip = await fittedClip(url, vrm);
 	return clip && hovering ? withHeldLegs(clip, vrm) : clip;
 }

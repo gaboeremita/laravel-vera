@@ -112,12 +112,16 @@ class BuildConversationHistory
     }
 
     /**
+     * The messages the model reads back. Idle decisions shown in the chat stay out, since the resident's activity log
+     * already carries them.
+     *
      * @return Collection<int, Message>
      */
     private function stored(Conversation $conversation, ?int $excludeMessageId = null): Collection
     {
         return $conversation->messages()
             ->whereIn('role', ['user', 'assistant'])
+            ->whereNull('source')
             ->where(fn ($query) => $query
                 ->where(fn ($withText) => $withText->whereNotNull('content')->where('content', '!=', ''))
                 ->orWhereHas('video'))

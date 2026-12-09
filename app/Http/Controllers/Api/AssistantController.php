@@ -5,6 +5,8 @@ namespace App\Http\Controllers\Api;
 use App\Actions\DeleteAssistantAssets;
 use App\Actions\RenameSentiment;
 use App\Actions\StorePoseAnimation;
+use App\Actions\SyncBodyClipPoses;
+use App\Enums\AssistantBody;
 use App\Enums\AssistantKind;
 use App\Enums\AssistantMode;
 use App\Enums\AssistantPortraitType;
@@ -128,6 +130,7 @@ class AssistantController extends Controller
             'portrait_type' => $assistant->portrait_type->value,
             'hovers' => $assistant->hovers,
             'shimmers' => $assistant->shimmers,
+            'body' => $assistant->body->value,
             'vrm_url' => $assistant->vrm?->url,
             'vrm_original_name' => $assistant->vrm?->original_name,
             'vrm_lod_url' => $assistant->vrm?->lod_url,
@@ -152,6 +155,7 @@ class AssistantController extends Controller
         }
 
         $isAvatarMode = $request->input('portrait_type') === AssistantPortraitType::Avatar3D->value;
+        $body = AssistantBody::tryFrom((string) $request->input('body')) ?? AssistantBody::Humanoid;
 
         $validated = $request->validate([
             'name' => ['required', 'string', 'max:255'],
@@ -164,16 +168,17 @@ class AssistantController extends Controller
             'portrait_type' => ['sometimes', new Enum(AssistantPortraitType::class)],
             'hovers' => ['sometimes', 'boolean'],
             'shimmers' => ['sometimes', 'boolean'],
+            'body' => ['sometimes', new Enum(AssistantBody::class)],
             'vrm' => $kind === AssistantKind::WorldNpc
-                ? ['required', 'file', 'extensions:vrm', 'max:51200']
-                : ['sometimes', 'file', 'extensions:vrm', 'max:51200'],
+                ? ['required', 'file', 'extensions:'.$body->modelExtension(), 'max:51200']
+                : ['sometimes', 'file', 'extensions:'.$body->modelExtension(), 'max:51200'],
             'emotions' => $isAvatarMode ? ['prohibited'] : ['required', 'array', 'min:1'],
             'emotions.*.name' => ['required', 'string', 'max:255', 'distinct'],
             'emotions.*.image' => ['required', 'file', 'image', 'max:10480'],
             'restricted_emotions' => $isAvatarMode ? ['prohibited'] : ['sometimes', 'array'],
             'restricted_emotions.*.name' => ['required', 'string', 'max:255', 'distinct'],
             'restricted_emotions.*.image' => ['required', 'file', 'image', 'max:10480'],
-            'poses' => $isAvatarMode ? ['sometimes', 'array'] : ['prohibited'],
+            'poses' => $isAvatarMode && ! $body->carriesClips() ? ['sometimes', 'array'] : ['prohibited'],
             'poses.*.name' => ['required', 'string', 'max:255'],
             'poses.*.posture' => ['sometimes', new Enum(Posture::class)],
             'poses.*.restricted' => ['sometimes', 'boolean'],
@@ -222,7 +227,9 @@ class AssistantController extends Controller
             }
         }
 
-        $assistant = DB::transaction(function () use ($request, $validated, $kind) {
+        $clipNames = $body->carriesClips() && isset($validated['vrm']) ? SyncBodyClipPoses::uploadedClipNames($validated['vrm']) : [];
+
+        $assistant = DB::transaction(function () use ($request, $validated, $kind, $body, $clipNames) {
             $assistant = Assistant::create([
                 'name' => $validated['name'],
                 'slug' => $validated['slug'],
@@ -235,6 +242,7 @@ class AssistantController extends Controller
                 'portrait_type' => $validated['portrait_type'] ?? AssistantPortraitType::Image->value,
                 'hovers' => $validated['hovers'] ?? false,
                 'shimmers' => $validated['shimmers'] ?? false,
+                'body' => $body,
                 'kind' => $kind,
                 'sentiment_definitions' => $this->sentimentDefinitions($validated['sentimentDefinitions'] ?? []),
             ]);
@@ -252,6 +260,10 @@ class AssistantController extends Controller
                     'size' => $vrm->getSize(),
                     'original_name' => $vrm->getClientOriginalName(),
                 ]);
+            }
+
+            if ($body->carriesClips()) {
+                app(SyncBodyClipPoses::class)->handle($assistant, $clipNames);
             }
 
             $storeEmotion = function (array $emotionData, bool $restricted) use ($assistant): void {

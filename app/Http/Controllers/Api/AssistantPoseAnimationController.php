@@ -20,6 +20,10 @@ class AssistantPoseAnimationController extends Controller
             ->assistants()
             ->findOrFail($assistantId);
 
+        if ($assistant->body->carriesClips()) {
+            return response()->json(['message' => "This body's poses come from its model's animation clips; upload a new model to change them."], 422);
+        }
+
         if ($assistant->portrait_type !== AssistantPortraitType::Avatar3D) {
             return response()->json([
                 'message' => 'Poses are only available for 3D avatar assistants.',
@@ -41,6 +45,10 @@ class AssistantPoseAnimationController extends Controller
             ->assistants()
             ->findOrFail($assistantId);
 
+        if ($assistant->body->carriesClips()) {
+            return response()->json(['message' => "This body's poses come from its model's animation clips; upload a new model to change them."], 422);
+        }
+
         if ($assistant->portrait_type !== AssistantPortraitType::Avatar3D) {
             return response()->json([
                 'message' => 'Poses are only available for 3D avatar assistants.',
@@ -58,6 +66,10 @@ class AssistantPoseAnimationController extends Controller
             ->assistants()
             ->findOrFail($assistantId);
 
+        if ($assistant->body->carriesClips()) {
+            return response()->json(['message' => "This body's poses come from its model's animation clips; upload a new model to change them."], 422);
+        }
+
         $pose = $assistant->poses()->findOrFail($poseId);
 
         return $this->destroyAnimation($pose);
@@ -68,6 +80,10 @@ class AssistantPoseAnimationController extends Controller
         $assistant = $request->user()
             ->assistants()
             ->findOrFail($assistantId);
+
+        if ($assistant->body->carriesClips()) {
+            return response()->json(['message' => "This body's poses come from its model's animation clips; upload a new model to change them."], 422);
+        }
 
         $pose = $assistant->poses()->where('name', 'default')->where('posture', $this->requestedPosture($request))->first();
 

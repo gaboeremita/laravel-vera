@@ -45,7 +45,7 @@ class QuestOffer extends Model
     /**
      * The offer as the player sees it.
      *
-     * @return array{id: int, questTitle: string, description: string, giver: string, beats: array<int, array{text: string}>}
+     * @return array{id: int, questTitle: string, description: string, giver: string}
      */
     public function toPayload(): array
     {
@@ -56,11 +56,6 @@ class QuestOffer extends Model
             'questTitle' => $quest->title,
             'description' => $quest->description(),
             'giver' => $this->giver->assistant->name,
-            'beats' => collect($quest->beats())
-                ->reject(fn (array $beat) => ($beat['hidden'] ?? false) || ($beat['requires'] ?? []) !== [])
-                ->map(fn (array $beat) => ['text' => $beat['text']])
-                ->values()
-                ->all(),
         ];
     }
 }
