@@ -22,11 +22,10 @@ class ChatModelRunner
      *
      * @param  array<int, array<string, mixed>>  $messages
      * @param  AgentTool[]  $tools
-     * @param  array<string, mixed>  $options  passed to every request, such as what the voice provider needs
      *
      * @throws ChatProviderFailed
      */
-    public function run(Assistant $assistant, ?AiModel $aiModel, array $messages, Conversation $conversation, array $tools = [], array $options = []): ModelRunResult
+    public function run(Assistant $assistant, ?AiModel $aiModel, array $messages, Conversation $conversation, array $tools = []): ModelRunResult
     {
         try {
             $llm = $this->llmManager->forModel($aiModel);
@@ -37,11 +36,10 @@ class ChatModelRunner
                     messages: $messages,
                     conversation: $conversation,
                     conversationKey: $conversation->providerSessionKey(),
-                    options: $options,
                 );
             }
 
-            $response = $llm->chat(messages: $messages, options: $options, conversationKey: $conversation->providerSessionKey());
+            $response = $llm->chat(messages: $messages, conversationKey: $conversation->providerSessionKey());
         } catch (RuntimeException $e) {
             throw ChatProviderFailed::from($e);
         }

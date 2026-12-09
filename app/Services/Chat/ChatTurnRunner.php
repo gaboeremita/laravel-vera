@@ -5,6 +5,7 @@ namespace App\Services\Chat;
 use App\Actions\ComposeChatRequest;
 use App\Actions\TermRules\MarkTermRules;
 use App\Actions\Voice\SynthesizeSpeech;
+use App\Contracts\SteerableTtsProvider;
 use App\DTOs\ChatTurnContext;
 use App\DTOs\ChatTurnReply;
 use App\DTOs\IncomingChatMessage;
@@ -58,16 +59,10 @@ class ChatTurnRunner
             ]),
             $message->conversation,
             $toolset->tools,
-            $turn->tts?->llmOptions() ?? [],
         );
 
         $content = $marked?->restore($result->content) ?? $result->content;
-        $ttsInstructions = null;
-        if ($turn->tts !== null) {
-            $spoken = $turn->tts->parseLlmResponse($content);
-            $content = $spoken->content;
-            $ttsInstructions = $spoken->ttsInstructions;
-        }
+        $ttsInstructions = $turn->tts instanceof SteerableTtsProvider ? $turn->tts->speakingInstructions($content) : null;
 
         $parsed = $this->tagParser->parse($content, $turn->assistant);
         $showsExpressions = $message->channel->showsExpressions();

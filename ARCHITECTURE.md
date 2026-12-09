@@ -370,13 +370,14 @@ Uses the `ai_model_id` setting and the `default` block. The fallback model sends
 **`App\Actions\CheckToolCallingSupport`**
 Whether the model a user selected for an assistant can call tools. Used where residents hold items or facts, or take part in quests.
 
+**`App\Services\LlmProviders\LlmRequestSettings`**
+Turns a model's saved settings into what both clients below add to every request: the model name, the streaming flag, the fields built from the provider's `config_schema` and `AiModel.config` via `ParameterBuilder`, `AiModel.additional_config` merged on top, and the conversation key. The `$options` passed to `chat()` win over the model's own settings. It also holds the request timeout. Both clients throw a `RuntimeException` when the connection or the request fails, which chat answers with a 502.
+
 **`GenericProvider`**
 Handles any OpenAI-compatible chat completions API. Supports:
 - Bearer token auth (optional)
 - Multipart image messages (`image_url` content type)
 - Reasoning/thinking extraction via `AiModel.thinking_key` — the response JSON field name (e.g. `reasoning`, `reasoning_content`) holding the model's chain-of-thought, read straight off the raw API response rather than a separate reasoning-budget request parameter
-- Request params built from the provider's `config_schema` + `AiModel.config` via `ParameterBuilder`, with `AiModel.additional_config` merged on top as a schema-free escape hatch
-- Per-model `max_tokens` and `timeout` from config
 
 **`AnthropicProvider`**
 Handles the Anthropic Messages API with extended thinking support.
@@ -394,15 +395,16 @@ interface TtsProvider {
     public static function fromModel(VoiceModel $voiceModel): static;
     public function synthesize(string $text, ?string $voice = null, array $options = []): string;
     public function contentType(): string;
-    public function parseLlmResponse(string $content): VoiceModeResult;
-    public function llmOptions(): array;
+}
+interface SteerableTtsProvider extends TtsProvider {
+    public function speakingInstructions(string $reply): ?string;
 }
 ```
-Grew from just `synthesize()`/`fromModel()` to accommodate hosted TTS APIs with their own wire shapes and response formats, not just self-hosted OpenAI-compatible backends:
+The contract covers what every voice service does:
 - `contentType()` — the actual `Content-Type` `VoiceController::synthesize` sets on its response; no longer a hardcoded `audio/wav`, since Deepgram and ElevenLabs return `audio/mpeg`
-- `parseLlmResponse(content): VoiceModeResult` — a hook to transform the LLM's raw reply before it's spoken and to derive `App\DTOs\VoiceModeResult { content, ttsInstructions }`. Every provider except `OpenAiTtsProvider` passes `content` through unchanged with `ttsInstructions: null`
-- `llmOptions()` — options merged into the `chat()` call itself when voice mode is active (`$tts?->llmOptions()` in `ChatTurnRunner`, for every spoken reply); all four providers return `[]` today, but the hook exists for a provider that needs to shape the LLM call itself, not just the TTS call
-- `synthesize()` gained an `$options` array (currently just `instructions`, see below)
+- `synthesize()` — returns the audio. `$options` takes `instructions`, how to say the text, which a service uses only when it can be told
+
+**`App\Contracts\SteerableTtsProvider`** — for a service that can be told how to say a text. `speakingInstructions(reply)` works out those instructions from the LLM's reply. `ChatTurnRunner` calls it when the selected voice client implements this contract.
 
 **`App\Enums\VoiceProviderFormat`**
 ```php
@@ -413,14 +415,14 @@ enum VoiceProviderFormat: string {
     case ElevenLabs       = 'elevenlabs';         // xi-api-key header, voice id is part of the URL path
 }
 ```
-Four wire protocols today, each with a real provider class — this is no longer "any backend speaking one shared shape plugs in for free"; a genuinely new protocol still means writing a new `TtsProvider` implementation and adding a case, same cost as `AiProviderFormat` gaining `Anthropic`.
+A new protocol takes a class extending `HttpTtsProvider` and a case in this enum.
 
 **`App\Services\TtsProviders\TtsManager`**
 Extends `ProviderManager` (see [LLM Provider System](#llm-provider-system)) with the `tts_model_id` setting and the `tts` block. `selectedVoice(AssistantUser, ?VoiceModel)` returns the `tts_voice` setting, or `null` when the voice model it was chosen with no longer exists, so the fallback model speaks with its own voice.
 
-**The four provider classes** (`app/Services/TtsProviders/`):
-- **`OpenAiCompatibleTtsProvider`** — posts `{model, input, voice}` JSON to the provider's URL, returns raw audio, `contentType(): audio/wav`. Renamed/generalized from an earlier `OrpheusTtsProvider`; what Orpheus-FastAPI and Kitten-TTS-Server both speak
-- **`OpenAiTtsProvider`** — same request shape as above, plus an optional `instructions` field in the request body (OpenAI TTS's steerable-delivery parameter). `parseLlmResponse()` extracts the `[emotion]` mood tag from the reply and combines it with a `tts instructions` prompt section (see below) into `VoiceModeResult->ttsInstructions`, which the frontend round-trips back through `/voice/synthesize` as `options.instructions`
+**`App\Services\TtsProviders\HttpTtsProvider`** is the abstract base of the four clients. It sends the request, applies the timeout and the model's first voice as the default, and throws a `RuntimeException` when the connection or the request fails. Each client gives its request body and content type, and its URL, key header or default timeout when they differ:
+- **`OpenAiCompatibleTtsProvider`** — posts `{model, input, voice}` JSON to the provider's URL, `contentType(): audio/wav`, 120-second default timeout. Orpheus-FastAPI and Kitten-TTS-Server both speak this format
+- **`OpenAiTtsProvider`** — same request shape as above, plus an optional `instructions` field in the request body (OpenAI TTS's steerable-delivery parameter). It implements `SteerableTtsProvider`: `speakingInstructions()` combines the `[emotion]` mood tag of the reply with the `tts instructions` prompt section (see below), and the frontend sends the result back through `/voice/synthesize` as `options.instructions`
 - **`DeepgramTtsProvider`** — `Authorization: Token {key}`, model selected via `?model=` query param appended to the URL, `contentType(): audio/mpeg`
 - **`ElevenLabsTtsProvider`** — `xi-api-key` header, voice id appended to the URL path rather than sent in the body, `contentType(): audio/mpeg`
 
@@ -970,7 +972,7 @@ Instead, `SpokenReplyPrompt`, only for spoken replies, takes the active `VoiceMo
 
 Two separate section keys, not merged into the assistant's `voice mode` section or into each other — `voice provider prompt` (from `VoiceProvider.prompt`, e.g. "you can use `<laugh>`, `<chuckle>`, `<sigh>` inline") and `voice model prompt` (from `VoiceModel.prompt`, for anything specific to that particular model rather than the whole provider). Both are edited on the Voice page via the same `PromptTreeEditor`/`PromptEditor` component the assistant's own prompt uses, so authoring them doesn't require a different mental model. If the active voice model has no `prompt` set (or nothing's selected — `selectedModel()` returns `null` on the `.env` fallback path), neither section is appended — same "graceful, not hardcoded" behavior as the assistant's own `voice mode` section.
 
-**`tts instructions`** is a special key that can live inside that same `VoiceModel.prompt` tree — it's visible to the LLM as part of `voice model prompt` like any other key, but `OpenAiTtsProvider::fromModel()` also reads it directly (`$voiceModel->prompt['tts instructions']`) as base text for the steerable `instructions` field it sends to OpenAI's TTS API, combined at reply time with the reply's own `[emotion]` tag. No other provider reads this key — for the other three formats it's just ordinary prompt content the LLM sees, with no special behavior.
+**`tts instructions`** is a special key that can live inside that same `VoiceModel.prompt` tree — it's visible to the LLM as part of `voice model prompt` like any other key, but `OpenAiTtsProvider` also reads it directly as base text for the steerable `instructions` field it sends to OpenAI's TTS API, combined at reply time with the reply's own `[emotion]` tag. No other provider reads this key — for the other three formats it's just ordinary prompt content the LLM sees, with no special behavior.
 
 #### Two separate "emotion" systems
 
@@ -1370,7 +1372,7 @@ Both entry points below converge on **`ImageGenerationService::generate()`**:
 
 1. **`ImageGenManager::resolveImageGenModel()`** — looks up the `ImageGenModel` selected in `Settings.data['image_gen_model_id']` for this (user, assistant) pair; falls back to `config('ai.image_gen')` (`IMAGE_GEN_*` env vars) if nothing's selected, mirroring `LlmManager`.
 2. **`ImageGenPromptEnhancer::enhance()`** — rewrites the user's raw request into a concrete image prompt via an LLM call, using the assistant's own persona/prompt (with image-irrelevant sections like `style rules` and `emotion tags` excluded), archive RAG retrieval, recent conversation history, and any provider/model-specific `prompt` instructions — same layering pattern as [voice provider/model prompt injection](#voice-providermodel-prompt-injection).
-3. **The resolved provider's `generate()`** — `OpenRouterImageGenProvider` or `OpenAiCompatibleImageGenProvider`, selected via `ImageGenProviderFormat::providerClass()`.
+3. **The resolved client's `generate()`** — `OpenAiCompatibleImageGenProvider` for both formats, selected via `ImageGenProviderFormat::providerClass()`.
 
 **Manual (`/create-image <prompt>`)** — `CreateImageCommand`, which `ChatMessageHandler` runs for web chat and Discord. After generation, a separate LLM call (`ReactToChatEvent`) produces the assistant's in-character text reply to having just sent the image (parsing the usual `[emotion]`/`[intimate]` tags), and the image is attached to that reply message.
 
@@ -1495,7 +1497,8 @@ laravel-vera/
 │   │   ├── AgentTool.php                       interface: name/description/parameters + handle() + timeoutSeconds/retryAttempts
 │   │   ├── LlmProvider.php                     interface: chat() + fromModel()
 │   │   ├── SttProvider.php                     interface: transcribe(audio): string
-│   │   ├── TtsProvider.php                     interface: fromModel + synthesize(text, voice?, options?) + contentType() + parseLlmResponse() + llmOptions()
+│   │   ├── TtsProvider.php                     interface: fromModel + synthesize(text, voice?, options?) + contentType()
+│   │   ├── SteerableTtsProvider.php            TtsProvider + speakingInstructions(reply)
 │   │   └── VideoGenProvider.php                interface: submit() / status() / download() / supportedSettings() + fromModel()
 │   ├── Directors/PromptDirector.php            reads assistant prompt config, filters, builds
 │   ├── DTOs/
@@ -1504,8 +1507,7 @@ laravel-vera/
 │   │   ├── LlmResponse.php                     content + thinking
 │   │   ├── ToolCallRequest.php                 id/name/arguments, parsed from an LLM tool-call response
 │   │   ├── VideoGenJobStatus.php               VideoStatus + download URL or error, returned by VideoGenProvider::status()
-│   │   ├── VideoGenSupportedSettings.php       durations + aspect ratios, returned by VideoGenProvider::supportedSettings()
-│   │   └── VoiceModeResult.php                  content + ttsInstructions, returned by TtsProvider::parseLlmResponse()
+│   │   └── VideoGenSupportedSettings.php       durations + aspect ratios, returned by VideoGenProvider::supportedSettings()
 │   ├── Enums/
 │   │   ├── AiProviderFormat.php                generic | anthropic → provider class
 │   │   ├── AssistantMode.php                   assistant | agent
@@ -1616,8 +1618,7 @@ laravel-vera/
 │       │   ├── ImageGenManager.php             ProviderManager for image models
 │       │   ├── ImageGenerationService.php      shared generate() used by both /create-image and the agent tool
 │       │   ├── ImageGenPromptEnhancer.php      LLM rewrites the raw request into a concrete image prompt (persona + RAG + history)
-│       │   ├── OpenRouterImageGenProvider.php  OpenRouter images API, fromModel()
-│       │   └── OpenAiCompatibleImageGenProvider.php  any OpenAI-compatible image-gen backend, fromModel()
+│       │   └── OpenAiCompatibleImageGenProvider.php  OpenRouter and any OpenAI-compatible image API, fromModel()
 │       ├── VideoGenProviders/
 │       │   ├── VideoGenManager.php             ProviderManager for video models
 │       │   ├── VideoGenerationService.php      shared start() used by /create-video and the agent tool; closest supported length/shape; first-frame URL
@@ -1625,10 +1626,12 @@ laravel-vera/
 │       │   └── OpenRouterVideoGenProvider.php  OpenRouter videos API (submit, status, download, models listing), fromModel()
 │       ├── LlmProviders/
 │       │   ├── LlmManager.php                  ProviderManager for LLM models
+│       │   ├── LlmRequestSettings.php          request fields and timeout from a model's saved settings
 │       │   ├── GenericProvider.php             OpenAI-compatible, fromModel()
 │       │   └── AnthropicProvider.php           Anthropic API, fromModel()
 │       ├── TtsProviders/
 │       │   ├── TtsManager.php                  ProviderManager for voice models, plus selectedVoice()
+│       │   ├── HttpTtsProvider.php             base of the four voice clients: request, timeout, errors
 │       │   ├── OpenAiCompatibleTtsProvider.php {model,input,voice} JSON → audio/wav
 │       │   ├── OpenAiTtsProvider.php            adds steerable `instructions`; parses [emotion] tag + `tts instructions` prompt key
 │       │   ├── DeepgramTtsProvider.php          Token auth, model in query string, audio/mpeg

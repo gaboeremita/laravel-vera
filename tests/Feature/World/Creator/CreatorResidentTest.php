@@ -222,7 +222,7 @@ it('answers a timed-out opening line with the reason', function () {
 
     $this->actingAs($user)->postJson(route('worlds.sessions.creator.residents.opening', [$region->world_id, $session->id, $resident->id]), ['with' => $mara->id])
         ->assertStatus(502)
-        ->assertJsonPath('message', 'Operation timed out');
+        ->assertJsonPath('message', 'Failed to connect to LLM provider: Operation timed out');
 });
 
 it('refuses to open a conversation with the resident themselves or a resident of another world', function () {

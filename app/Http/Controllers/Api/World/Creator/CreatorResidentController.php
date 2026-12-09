@@ -16,7 +16,6 @@ use App\Models\World\Residents\WorldResident;
 use App\Models\World\Sessions\WorldSession;
 use App\Models\World\Sessions\WorldSessionResident;
 use App\Traits\ResolvesCreatorSession;
-use Illuminate\Http\Client\ConnectionException;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Http\Response;
@@ -155,7 +154,7 @@ class CreatorResidentController extends Controller
 
         try {
             $opening = $openConversation->handle($worldSession, $worldResident, $other);
-        } catch (\RuntimeException|ConnectionException $exception) {
+        } catch (\RuntimeException $exception) {
             return response()->json(['message' => $exception->getMessage()], 502);
         }
 

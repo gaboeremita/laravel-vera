@@ -459,7 +459,8 @@ laravel-vera/
 │   │   ├── AgentTool.php                     # Interface for agent-mode tools (name/description/parameters/handle)
 │   │   ├── LlmProvider.php                   # LLM interface (chat method)
 │   │   ├── SttProvider.php                   # STT interface (transcribe)
-│   │   ├── TtsProvider.php                   # TTS interface (synthesize + fromModel)
+│   │   ├── TtsProvider.php                   # TTS interface (synthesize + contentType + fromModel)
+│   │   ├── SteerableTtsProvider.php          # TTS that can be told how to say a text
 │   │   └── VideoGenProvider.php              # Video-gen interface (submit/status/download/supportedSettings + fromModel)
 │   ├── Directors/
 │   │   └── PromptDirector.php                # Reads assistant prompt config, builds system prompt
@@ -469,8 +470,7 @@ laravel-vera/
 │   │   ├── LlmResponse.php                   # Unified response: content + thinking
 │   │   ├── ToolCallRequest.php               # Parsed LLM tool-call request: id/name/arguments
 │   │   ├── VideoGenJobStatus.php             # Provider job status: VideoStatus + download URL or error
-│   │   ├── VideoGenSupportedSettings.php     # Durations and aspect ratios a video model supports
-│   │   └── VoiceModeResult.php               # content + ttsInstructions, from TtsProvider::parseLlmResponse()
+│   │   └── VideoGenSupportedSettings.php     # Durations and aspect ratios a video model supports
 │   ├── Enums/
 │   │   ├── AiProviderFormat.php              # generic | anthropic
 │   │   ├── AssistantMode.php                 # assistant | agent
@@ -586,8 +586,7 @@ laravel-vera/
 │       │   ├── ImageGenManager.php           # ProviderManager for image models
 │       │   ├── ImageGenerationService.php    # Shared generate() used by /create-image and the agent tool
 │       │   ├── ImageGenPromptEnhancer.php    # LLM rewrites the raw prompt using persona/RAG/history
-│       │   ├── OpenRouterImageGenProvider.php
-│       │   └── OpenAiCompatibleImageGenProvider.php
+│       │   └── OpenAiCompatibleImageGenProvider.php # OpenRouter and OpenAI-compatible image APIs
 │       ├── VideoGenProviders/
 │       │   ├── VideoGenManager.php           # ProviderManager for video models
 │       │   ├── VideoGenerationService.php    # Shared start() used by /create-video and the agent tool; closest supported length/shape
@@ -595,10 +594,12 @@ laravel-vera/
 │       │   └── OpenRouterVideoGenProvider.php
 │       ├── LlmProviders/
 │       │   ├── LlmManager.php                # ProviderManager for LLM models
+│       │   ├── LlmRequestSettings.php        # Request fields and timeout from a model's settings
 │       │   ├── GenericProvider.php           # OpenAI-compatible API
 │       │   └── AnthropicProvider.php
 │       ├── TtsProviders/
 │       │   ├── TtsManager.php                # ProviderManager for voice models, plus the selected voice
+│       │   ├── HttpTtsProvider.php            # Base of the four voice clients
 │       │   ├── OpenAiCompatibleTtsProvider.php # Self-hosted OpenAI-shaped backends (Orpheus, KittenTTS)
 │       │   ├── OpenAiTtsProvider.php          # OpenAI's TTS API; steerable instructions from [emotion] + prompt
 │       │   ├── DeepgramTtsProvider.php        # Token auth, model in query string

@@ -3,7 +3,6 @@
 namespace App\Enums;
 
 use App\Services\ImageGenProviders\OpenAiCompatibleImageGenProvider;
-use App\Services\ImageGenProviders\OpenRouterImageGenProvider;
 
 enum ImageGenProviderFormat: string
 {
@@ -13,8 +12,7 @@ enum ImageGenProviderFormat: string
     public function providerClass(): string
     {
         return match ($this) {
-            self::OpenRouter => OpenRouterImageGenProvider::class,
-            self::OpenAiCompatible => OpenAiCompatibleImageGenProvider::class,
+            self::OpenRouter, self::OpenAiCompatible => OpenAiCompatibleImageGenProvider::class,
         };
     }
 }

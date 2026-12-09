@@ -114,7 +114,7 @@ class OpenAiCompatibleImageGenProvider implements ImageGenProvider
 
         return new ImageGenResult(
             imageData: $image['b64_json'],
-            contentType: 'image/png',
+            contentType: $image['media_type'] ?? 'image/png',
             enhancedPrompt: $prompt,
         );
     }
