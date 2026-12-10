@@ -1,9 +1,8 @@
 import { useEffect, useId, useState } from 'react';
 import { route } from 'ziggy-js';
-import { api } from '../../utils/api.js';
-
-const LABEL = 'text-fg-3 text-[0.65rem] tracking-[0.1em] uppercase block mb-1';
-const FIELD = 'w-full bg-bg-1 border border-line-1 text-accent text-sm px-3 py-2 outline-none focus:border-accent/50 transition-colors';
+import { api, readJson } from '../../utils/api.js';
+import { TextField } from '../common/FormFields.jsx';
+import ModelSelect from './ModelSelect.jsx';
 
 /**
  * LLM model, image model, voice model and voice for a character, chosen from
@@ -29,15 +28,12 @@ export default function ModelVoiceFields({ value, onChange, addToast }) {
 	useEffect(() => {
 		const load = async () => {
 			try {
-				const [aiResponse, imageGenResponse, voiceResponse] = await Promise.all([
-					api.get(route('ai-providers.index')),
-					api.get(route('image-gen-providers.index')),
-					api.get(route('voice-providers.index')),
-				]);
-				if (!aiResponse.ok || !imageGenResponse.ok || !voiceResponse.ok) throw new Error('Failed to load models');
-				setAiProviders(await aiResponse.json());
-				setImageGenProviders(await imageGenResponse.json());
-				setVoiceProviders(await voiceResponse.json());
+				const [ai, imageGen, voice] = await Promise.all(
+					['ai-providers', 'image-gen-providers', 'voice-providers'].map(async (name) => readJson(await api.get(route(`${name}.index`)))),
+				);
+				setAiProviders(ai);
+				setImageGenProviders(imageGen);
+				setVoiceProviders(voice);
 			} catch (error) {
 				addToast(error.message || 'Failed to load models', 'error');
 			}
@@ -45,8 +41,8 @@ export default function ModelVoiceFields({ value, onChange, addToast }) {
 		void load();
 	}, [addToast]);
 
-	const voiceModel = voiceProviders.flatMap((provider) => provider.models ?? []).find((model) => model.id === value.ttsModelId);
-	const voices = Array.isArray(voiceModel?.voices) ? voiceModel.voices : [];
+	const voiceModel = voiceProviders.flatMap((provider) => provider.models).find((model) => model.id === value.ttsModelId);
+	const voices = voiceModel?.voices ?? [];
 	const commitVoice = () => {
 		const voice = voiceDraft.trim() || null;
 		if (voice !== (value.ttsVoice ?? null)) onChange({ ttsVoice: voice });
@@ -54,72 +50,40 @@ export default function ModelVoiceFields({ value, onChange, addToast }) {
 
 	return (
 		<>
-			<div>
-				<label className={LABEL}>LLM Model <span className="text-fg-3 normal-case">(living in a world needs a model that supports tool calling)</span></label>
-				<select
-					value={value.aiModelId ?? ''}
-					onChange={(event) => onChange({ aiModelId: event.target.value ? Number(event.target.value) : null })}
-					className={FIELD}
-				>
-					<option value="">— Default model —</option>
-					{aiProviders.map((provider) => (
-						<optgroup key={provider.id} label={provider.name}>
-							{(provider.models ?? []).map((model) => (
-								<option key={model.id} value={model.id}>{model.name}{model.supports_tools ? ' · tools' : ''}</option>
-							))}
-						</optgroup>
-					))}
-				</select>
-			</div>
-
-			<div>
-				<label className={LABEL}>Image Model</label>
-				<select
-					value={value.imageGenModelId ?? ''}
-					onChange={(event) => onChange({ imageGenModelId: event.target.value ? Number(event.target.value) : null })}
-					className={FIELD}
-				>
-					<option value="">— Default image model —</option>
-					{imageGenProviders.map((provider) => (
-						<optgroup key={provider.id} label={provider.name}>
-							{(provider.models ?? []).map((model) => (
-								<option key={model.id} value={model.id}>{model.name}</option>
-							))}
-						</optgroup>
-					))}
-				</select>
-			</div>
-
-			<div>
-				<label className={LABEL}>Voice Model</label>
-				<select
-					value={value.ttsModelId ?? ''}
-					onChange={(event) => onChange({ ttsModelId: event.target.value ? Number(event.target.value) : null, ttsVoice: null })}
-					className={FIELD}
-				>
-					<option value="">— Default voice —</option>
-					{voiceProviders.map((provider) => (
-						<optgroup key={provider.id} label={provider.name}>
-							{(provider.models ?? []).map((model) => (
-								<option key={model.id} value={model.id}>{model.name}</option>
-							))}
-						</optgroup>
-					))}
-				</select>
-			</div>
+			<ModelSelect
+				label="LLM Model"
+				hint="(living in a world needs a model that supports tool calling)"
+				emptyLabel="— Default model —"
+				providers={aiProviders}
+				value={value.aiModelId}
+				onChange={(aiModelId) => onChange({ aiModelId })}
+				describe={(model) => (model.supports_tools ? ' · tools' : '')}
+			/>
+			<ModelSelect
+				label="Image Model"
+				emptyLabel="— Default image model —"
+				providers={imageGenProviders}
+				value={value.imageGenModelId}
+				onChange={(imageGenModelId) => onChange({ imageGenModelId })}
+			/>
+			<ModelSelect
+				label="Voice Model"
+				emptyLabel="— Default voice —"
+				providers={voiceProviders}
+				value={value.ttsModelId}
+				onChange={(ttsModelId) => onChange({ ttsModelId, ttsVoice: null })}
+			/>
 
 			{value.ttsModelId && (
 				<div>
-					<label className={LABEL}>Voice</label>
-					<input
-						type="text"
+					<TextField
+						label="Voice"
 						list={voiceListId}
 						value={voiceDraft}
-						onChange={(event) => setVoiceDraft(event.target.value)}
+						onChange={setVoiceDraft}
 						onBlur={commitVoice}
 						onKeyDown={(event) => { if (event.key === 'Enter') commitVoice(); }}
 						placeholder={voices[0] ? `e.g. ${voices[0]}` : 'Voice name'}
-						className={FIELD}
 					/>
 					<datalist id={voiceListId}>
 						{voices.map((voice) => <option key={voice} value={voice} />)}

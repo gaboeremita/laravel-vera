@@ -1,39 +1,38 @@
 import { useEffect, useState } from 'react';
+import { useOutletContext } from 'react-router-dom';
 import { route } from 'ziggy-js';
-import { api } from '../../../utils/api.js';
-import { FIELD_INPUT, FIELD_LABEL } from '../../../utils/formFieldStyles.js';
+import { api, readJson } from '../../../utils/api.js';
+import ModelSelect from '../../ai/ModelSelect.jsx';
 
 /** Picks which of the user's models narrates objects and items in this world. */
 export default function NarratorModelSelect({ value, onChange }) {
+	const { addToast } = useOutletContext();
 	const [providers, setProviders] = useState([]);
 
 	useEffect(() => {
 		let active = true;
 		const load = async () => {
-			const response = await api.get(route('ai-providers.index'));
-			if (!response.ok) return;
-			const loaded = await response.json();
-			if (active) setProviders(loaded);
+			try {
+				const loaded = await readJson(await api.get(route('ai-providers.index')));
+				if (active) setProviders(loaded);
+			} catch (error) {
+				if (active) addToast(error.message || 'Failed to load the narrator models', 'error');
+			}
 		};
 		void load();
 		return () => { active = false; };
-	}, []);
+	}, [addToast]);
 
 	return (
-		<div>
-			<label className={FIELD_LABEL}>Narrator model <span className="normal-case text-fg-3">(judges and narrates objects and items; needs tool calling)</span></label>
-			<select value={value ?? ''} onChange={(event) => onChange(event.target.value === '' ? null : Number(event.target.value))} className={FIELD_INPUT}>
-				<option value="">— the app's default model —</option>
-				{providers.map((provider) => (
-					<optgroup key={provider.id} label={provider.name}>
-						{(provider.models ?? []).map((model) => (
-							<option key={model.id} value={model.id} disabled={!model.supports_tools}>
-								{model.name}{model.supports_tools ? '' : ' (no tool calling)'}
-							</option>
-						))}
-					</optgroup>
-				))}
-			</select>
-		</div>
+		<ModelSelect
+			label="Narrator model"
+			hint="(judges and narrates objects and items; needs tool calling)"
+			emptyLabel="— the app's default model —"
+			providers={providers}
+			value={value}
+			onChange={onChange}
+			describe={(model) => (model.supports_tools ? '' : ' (no tool calling)')}
+			isDisabled={(model) => !model.supports_tools}
+		/>
 	);
 }

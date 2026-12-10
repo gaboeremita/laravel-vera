@@ -17,9 +17,7 @@ import ArchivePage from './pages/ArchivePage.jsx';
 import PromptPage from './pages/PromptPage.jsx';
 import SettingsPage from './pages/SettingsPage.jsx';
 import ProvidersPage from './pages/ProvidersPage.jsx';
-import ImageGenProvidersPage from './pages/ImageGenProvidersPage.jsx';
-import VideoGenProvidersPage from './pages/VideoGenProvidersPage.jsx';
-import VoicePage from './pages/VoicePage.jsx';
+import { PROVIDER_TYPES } from './components/ai/providerTypes.js';
 import WorldsPage from './pages/world/WorldsPage.jsx';
 import CreateWorldPage from './pages/world/CreateWorldPage.jsx';
 import EditWorldPage from './pages/world/EditWorldPage.jsx';
@@ -64,10 +62,10 @@ createRoot(document.getElementById('root')).render(
                             <Route path="prompt" element={<PromptPage />} />
                             <Route path="archive" element={<ArchivePage />} />
                             <Route path="settings" element={<SettingsPage />} />
-                            <Route path="providers" element={<ProvidersPage />} />
-                            <Route path="image-gen-providers" element={<ImageGenProvidersPage />} />
-                            <Route path="video-gen-providers" element={<VideoGenProvidersPage />} />
-                            <Route path="voice" element={<VoicePage />} />
+                            <Route path="providers" element={<ProvidersPage key="ai" type={PROVIDER_TYPES.ai} />} />
+                            <Route path="image-gen-providers" element={<ProvidersPage key="imageGen" type={PROVIDER_TYPES.imageGen} />} />
+                            <Route path="video-gen-providers" element={<ProvidersPage key="videoGen" type={PROVIDER_TYPES.videoGen} />} />
+                            <Route path="voice" element={<ProvidersPage key="voice" type={PROVIDER_TYPES.voice} />} />
                             <Route path="discord" element={<DiscordPage />} />
                         </Route>
                     </Route>

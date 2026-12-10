@@ -75,3 +75,10 @@ export function validationMessages(errorBody) {
 
     return messages.length > 0 ? messages.join(' ') : errorBody?.message;
 }
+
+/** The body of a successful response. A failed one throws the server's reason. */
+export async function readJson(response) {
+    if (!response.ok) throw new Error(validationMessages(await response.json().catch(() => null)));
+
+    return response.json();
+}

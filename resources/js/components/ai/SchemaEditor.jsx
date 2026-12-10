@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import { withoutUids } from '../../utils/providerPayloads.js';
 import SchemaFieldEditor from './SchemaFieldEditor.jsx';
 
 const emptyField = () => ({
@@ -18,7 +19,7 @@ export default function SchemaEditor({ schema, onChange, nested = false }) {
 
 	const handleSwitchMode = (next) => {
 		if (next === 'json') {
-			setJsonValue(JSON.stringify(stripUids(fields), null, 2));
+			setJsonValue(JSON.stringify(withoutUids(fields), null, 2));
 			setJsonError(null);
 		}
 		setMode(next);
@@ -97,11 +98,4 @@ export default function SchemaEditor({ schema, onChange, nested = false }) {
 			)}
 		</div>
 	);
-}
-
-function stripUids(fields) {
-	return fields.map(({ uid, ...rest }) => ({
-		...rest,
-		...(rest.children ? { children: stripUids(rest.children) } : {}),
-	}));
 }

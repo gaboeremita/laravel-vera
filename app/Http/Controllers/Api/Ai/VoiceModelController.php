@@ -19,7 +19,7 @@ class VoiceModelController extends ProviderModelController
         return [
             'voices' => ['sometimes', 'array'],
             'voices.*' => ['string'],
-            'config' => ['sometimes', 'array'],
+            'config' => ['nullable', 'array'],
             'prompt' => ['nullable', 'array', new ValidPromptStructure],
         ];
     }

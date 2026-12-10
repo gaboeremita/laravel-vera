@@ -75,6 +75,16 @@ it('creates, updates and deletes a model under a provider', function () {
     expect(VoiceModel::count())->toBe(0);
 });
 
+it('clears a model\'s config', function () {
+    $user = User::factory()->create();
+    $provider = VoiceProvider::factory()->for($user)->create();
+    $model = VoiceModel::factory()->create(['provider_id' => $provider->id, 'config' => ['timeout' => 30]]);
+
+    $this->actingAs($user)->patchJson(route('voice-models.update', ['provider' => $provider->id, 'model' => $model->id]), ['config' => null])->assertSuccessful();
+
+    expect($model->refresh()->config)->toBeNull();
+});
+
 it('hides another user\'s providers and models', function () {
     $owner = User::factory()->create();
     $intruder = User::factory()->create();
