@@ -3,7 +3,6 @@
 namespace App\Actions\Conversations;
 
 use App\Builders\PromptBuilder;
-use App\Directors\PromptDirector;
 use App\Models\Conversations\Conversation;
 use App\Services\LlmProviders\LlmManager;
 
@@ -112,12 +111,7 @@ class SummarizeConversation
                 throw new \RuntimeException('Conversation summarization returned an empty response.');
             }
 
-            $existing = $conversation->long_term_memory;
-
-            $conversation->update([
-                'long_term_memory' => $existing ? $existing.PromptDirector::MEMORY_SEPARATOR.$summary : $summary,
-                'memory_checkpoint_message_id' => $batchEnd,
-            ]);
+            $conversation->rememberUpTo($batchEnd, $summary);
 
             $checkpoint = $batchEnd;
         }

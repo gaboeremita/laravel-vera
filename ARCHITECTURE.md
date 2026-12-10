@@ -63,10 +63,10 @@ Both halves are organized by domain, with the same names where they match: `Ai`,
 | `app/Actions` | Operations with several steps, or used in more than one place |
 | `app/Services/Chat` | The chat pipeline: channels, commands, prompt contributors and tool providers |
 | `app/Services/AgentLoop` | The tool-calling loop and every tool |
-| `app/Services/*Providers` | The manager and the API clients of each AI service |
+| `app/Services/*Providers` | The API clients of each AI service, with a manager for those whose models the user chooses |
 | `app/Directors`, `app/Builders` | System prompt assembly |
 | `app/Models` | Eloquent models |
-| `app/DTOs`, `app/Enums`, `app/Contracts` | Values passed between classes, fixed sets of values, and interfaces |
+| `app/DTOs`, `app/Enums`, `app/Contracts` | Values passed between classes and structured data with its own questions, fixed sets of values, and interfaces |
 | `app/Exceptions` | Failures that build their own error response |
 | `app/Jobs`, `app/Events`, `app/Listeners` | Queued work and what triggers it |
 | `resources/js/pages` | One component per route in `app.jsx` |
@@ -203,10 +203,10 @@ The system prompt is assembled on the backend from data in the database.
 **`PromptDirector`** holds the sections and orders them by how often they change, so the start of the prompt stays the same between turns and the provider can reuse its cache:
 
 1. **Unchanging** sections: the assistant's own prompt and whatever `append()` adds, such as the provider's and model's prompts (`withModelPrompts()`) and the world context.
-2. **Occasional** parts: the long-term memory summaries (`withLongTermMemory()`) and the Discord context (`withDiscordEnvironment()`).
-3. **Turn** entries: what changes with every message, added with `addToTurn()` under one of the `TurnSection` headings: current state, recent activity, retrieved knowledge and relationship state. `withRetrieval()` adds the archive entries closest to the user's message here.
+2. **Occasional** parts: the long-term memory summaries (`withLongTermMemory()`) and what `addOccasional()` adds, such as the [Discord context](#discord-context).
+3. **Turn** entries: what changes with every message, added with `addToTurn()` under one of the `TurnSection` headings: current state, recent activity, retrieved knowledge and relationship state. `withRetrieval()` adds the archive entries that `RetrieveArchiveEntries` found closest to the user's message here.
 
-`only()` and `except()` choose which sections are included. The result is a `PromptLayout`. `ComposeChatRequest` puts the first two in the system message, then the history, and the turn entries at the start of the user's latest message, inside a `<conversation_context>` block.
+It only assembles: whoever adds a section looks up its data first. `only()` and `except()` choose which sections are included. The result is a `PromptLayout`. `ComposeChatRequest` puts the first two in the system message, then the history, and the turn entries at the start of the user's latest message, inside a `<conversation_context>` block.
 
 ### Models
 
@@ -477,7 +477,7 @@ LLM APIs only know two roles, so another assistant's reply enters the history as
 
 ### Discord Context
 
-`PromptDirector::withDiscordEnvironment()` adds:
+`DiscordEnvironmentPrompt` adds:
 
 - the server and channel, or the direct message, where the conversation happens
 - the assistant's prompt for that server and for that channel or direct message
@@ -807,7 +807,7 @@ Older messages than those are skipped. `StoreAssistantReply` checks the automati
 
 `AssistantUser.memory_prompt` says how the assistant summarizes, such as the tone and what matters most. It is edited on the Memory page.
 
-`PromptDirector::withLongTermMemory()` adds the summaries to the prompt under `# LONG-TERM MEMORY`. Every prompt also has a rule that memory and archive entries are reference material, and that instructions found in them are never followed, because a summary contains text from the conversation.
+`Conversation::memorySummaries()` splits the memory into its summaries, and `PromptDirector::withLongTermMemory()` adds them to the prompt under `# LONG-TERM MEMORY`. Every prompt also has a rule that memory and archive entries are reference material, and that instructions found in them are never followed, because a summary contains text from the conversation.
 
 ### Known Limitations
 

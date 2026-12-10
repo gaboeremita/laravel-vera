@@ -1,6 +1,6 @@
 <?php
 
-namespace App\Actions\World\Quests;
+namespace App\DTOs\World;
 
 use App\Enums\World\EndingStatus;
 use App\Enums\World\QuestOfferStatus;

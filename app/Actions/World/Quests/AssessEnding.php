@@ -4,6 +4,7 @@ namespace App\Actions\World\Quests;
 
 use App\Actions\World\Creator\CreatorModeTags;
 use App\Actions\World\Narration\ResolveNarratorModel;
+use App\DTOs\World\Condition;
 use App\Enums\World\QuestEventType;
 use App\Models\Conversations\Conversation;
 use App\Models\Conversations\Message;
@@ -178,35 +179,19 @@ class AssessEnding
     }
 
     /**
-     * The flags later quests of the world look for from this one.
+     * The flags the world's other quests look for from this one.
      *
      * @return array<int, string>
      */
     private function watchedFlags(World $world, Quest $quest): array
     {
-        $found = [];
-        $walk = function (mixed $node) use (&$walk, &$found, $quest): void {
-            if (! is_array($node) || $node === []) {
-                return;
-            }
-            $kind = array_key_first($node);
-            match ($kind) {
-                'all', 'any' => array_map($walk, is_array($node[$kind]) ? $node[$kind] : []),
-                'not' => $walk($node['not']),
-                'flag' => is_array($node['flag']) && ($node['flag']['quest'] ?? null) === $quest->key ? $found[] = (string) $node['flag']['name'] : null,
-                default => null,
-            };
-        };
-
-        foreach ($world->quests()->whereKeyNot($quest->id)->get() as $other) {
-            $walk($other->definition['start']['when'] ?? null);
-            $walk($other->definition['complete'] ?? null);
-            $walk($other->definition['fail'] ?? null);
-            foreach ($other->beats() as $beat) {
-                $walk($beat['when'] ?? null);
-            }
-        }
-
-        return array_values(array_unique($found));
+        return $world->quests()->whereKeyNot($quest->id)->get()
+            ->flatMap(fn (Quest $other) => $other->conditions())
+            ->flatMap(fn (array $condition) => Condition::leaves($condition))
+            ->filter(fn (array $leaf) => $leaf['kind'] === 'flag' && is_array($leaf['value']) && ($leaf['value']['quest'] ?? null) === $quest->key)
+            ->map(fn (array $leaf) => (string) $leaf['value']['name'])
+            ->unique()
+            ->values()
+            ->all();
     }
 }

@@ -2,11 +2,11 @@
 
 namespace App\Services\Chat\Tools\World;
 
-use App\Actions\World\Quests\OfferMoment;
 use App\Contracts\AgentTool;
 use App\Contracts\ReportsTurnOutcome;
 use App\Contracts\ToolProvider;
 use App\DTOs\ChatTurnContext;
+use App\DTOs\World\OfferMoment;
 use App\Enums\TurnMode;
 use App\Events\World\Quests\PlayerTalkedTo;
 use App\Services\AgentLoop\Tools\World\Quests\AssessQuestTool;

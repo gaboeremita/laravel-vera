@@ -79,7 +79,7 @@ For a small function that helps other code:
 
 1. Used by one class: a private method of that class.
 2. About a model's data: a method of that model.
-3. About other structured data: a class for that data, such as `RegionLayout`.
+3. About other structured data: a class for that data in `app/DTOs`, such as `RegionLayout` or `Condition`.
 4. Anything else used in several places: `app/Helpers`.
 
 Five more rules:

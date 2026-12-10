@@ -42,7 +42,7 @@ flowchart TB
     class ollama external
 ```
 
-A conversation uses only the search by meaning (`PromptDirector::withRetrieval()`). The search box of the archive page combines it with the text search (`SearchArchiveEntries`).
+A conversation uses only the search by meaning (`RetrieveArchiveEntries`). The search box of the archive page combines it with the text search (`SearchArchiveEntries`).
 
 ## Long-term memory state and job flow
 

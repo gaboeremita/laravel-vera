@@ -18,6 +18,7 @@ class AppendWorldConversationContext
     public function __construct(
         private readonly ApplyResidentZoneAccess $applyResidentZoneAccess,
         private readonly DescribeSurroundings $describeSurroundings,
+        private readonly DescribeOtherResidents $describeOtherResidents,
         private readonly DescribeResidentHistory $describeResidentHistory,
         private readonly ResidentInstructions $residentInstructions,
         private readonly ResolveSpotStacking $resolveSpotStacking,
@@ -73,7 +74,7 @@ class AppendWorldConversationContext
             $director->append('talking with', $this->residentInstructions->talkingWithUser());
         }
 
-        $neighbours = $this->describeSurroundings->neighbours($resident);
+        $neighbours = $this->describeOtherResidents->neighbours($resident);
         if ($neighbours !== null) {
             $director->append('neighbours', $neighbours);
         }
@@ -91,7 +92,7 @@ class AppendWorldConversationContext
                 $residentActivity,
                 $userActivity,
                 $userTalkingWith,
-                withYou: $this->describeSurroundings->companions($region, $resident, $positions, $busyResidents),
+                withYou: $this->describeOtherResidents->companions($region, $resident, $positions, $busyResidents),
                 stacking: $this->resolveSpotStacking->handle($region, $resident, $stackedSpots),
                 lean: $atPost,
                 talkingWithYou: $withUser,

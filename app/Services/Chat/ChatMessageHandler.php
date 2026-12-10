@@ -7,6 +7,7 @@ use App\DTOs\ChatTurnReply;
 use App\DTOs\IncomingChatMessage;
 use App\Exceptions\ChatTurnRejected;
 use App\Exceptions\ProviderFailed;
+use App\Models\Conversations\Conversation;
 use Illuminate\Contracts\Container\Container;
 
 /**
@@ -15,8 +16,6 @@ use Illuminate\Contracts\Container\Container;
  */
 class ChatMessageHandler
 {
-    private const NEW_CONVERSATION_TITLE = 'New conversation';
-
     public function __construct(
         private readonly Container $container,
         private readonly ChatTurnRunner $chatTurnRunner,
@@ -31,7 +30,7 @@ class ChatMessageHandler
         $reply = $this->answer($message);
 
         $conversation = $message->conversation;
-        if ($message->channel->namesConversations() && $conversation->title === self::NEW_CONVERSATION_TITLE) {
+        if ($message->channel->namesConversations() && $conversation->title === Conversation::NEW_TITLE) {
             $conversation->update(['title' => str($reply->userContent ?? '')->limit(50)->toString()]);
         }
 

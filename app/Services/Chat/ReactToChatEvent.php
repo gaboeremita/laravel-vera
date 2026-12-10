@@ -2,6 +2,7 @@
 
 namespace App\Services\Chat;
 
+use App\Actions\Archives\RetrieveArchiveEntries;
 use App\Actions\Assistants\AppendExpressionTags;
 use App\Actions\Conversations\BuildConversationHistory;
 use App\Actions\Conversations\ComposeChatRequest;
@@ -22,6 +23,7 @@ class ReactToChatEvent
         private readonly ChatModelRunner $modelRunner,
         private readonly LlmManager $llmManager,
         private readonly LlmResponseTagParser $tagParser,
+        private readonly RetrieveArchiveEntries $retrieveArchiveEntries,
         private readonly StoreAssistantReply $storeAssistantReply,
     ) {}
 
@@ -48,10 +50,7 @@ class ReactToChatEvent
             $director->except(['emotion tags', 'pose tags']);
         }
 
-        if ($assistant->archive) {
-            $director->withRetrieval($retrievalQuery, $assistant->archive->id);
-        }
-
+        $director->withRetrieval($this->retrieveArchiveEntries->handle($assistant, $retrievalQuery));
         $director->withLongTermMemory($conversation);
         $director->addToTurn(TurnSection::CurrentState, 'what just happened', $whatHappened);
 

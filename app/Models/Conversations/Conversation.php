@@ -33,6 +33,13 @@ class Conversation extends Model
      */
     public const BUSY_SECONDS = 120;
 
+    /**
+     * The title of a conversation until its first message names it.
+     */
+    public const string NEW_TITLE = 'New conversation';
+
+    private const string MEMORY_SEPARATOR = "\n\n---\n\n";
+
     protected $attributes = [
         'status' => 'active',
     ];
@@ -74,6 +81,25 @@ class Conversation extends Model
         return $this->messages()->where('id', '>', $this->memory_checkpoint_message_id ?? 0);
     }
 
+    /**
+     * @return list<string> the long-term memory, one entry per summary, oldest first
+     */
+    public function memorySummaries(): array
+    {
+        return filled($this->long_term_memory) ? explode(self::MEMORY_SEPARATOR, $this->long_term_memory) : [];
+    }
+
+    /**
+     * Adds a summary of the messages up to the given one to the long-term memory.
+     */
+    public function rememberUpTo(int $messageId, string $summary): void
+    {
+        $this->update([
+            'long_term_memory' => implode(self::MEMORY_SEPARATOR, [...$this->memorySummaries(), $summary]),
+            'memory_checkpoint_message_id' => $messageId,
+        ]);
+    }
+
     public function observers(): HasMany
     {
         return $this->hasMany(ConversationObserver::class);
@@ -103,7 +129,7 @@ class Conversation extends Model
         $assistantUser = $session->assistantUserOf($resident);
 
         return $assistantUser->conversations()->where('world_session_id', $session->id)->first()
-            ?? $assistantUser->conversations()->create(['title' => 'New conversation', 'world_session_id' => $session->id]);
+            ?? $assistantUser->conversations()->create(['title' => self::NEW_TITLE, 'world_session_id' => $session->id]);
     }
 
     public function involves(Model $party): bool

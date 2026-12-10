@@ -2,6 +2,9 @@
 
 namespace App\Actions\World\Quests;
 
+use App\DTOs\World\Condition;
+use App\DTOs\World\OfferMoment;
+use App\DTOs\World\QuestSessionState;
 use App\Models\World\Quests\Quest;
 use App\Models\World\Quests\WorldSessionQuest;
 use App\Models\World\Residents\WorldResident;
@@ -30,8 +33,9 @@ class LookUpOfferCondition
      */
     public function parts(Quest $quest, WorldResident $giver): Collection
     {
-        $parts = collect($this->leaves($quest->offerWhen(), ''))
-            ->map(fn (array $entry) => [...$entry, ...$this->describeCondition->leaf($entry['leaf'], $quest->world, $giver)])
+        $parts = collect(Condition::leaves($quest->offerWhen()))
+            ->map(fn (array $leaf) => ['path' => $leaf['path'], 'leaf' => [$leaf['kind'] => $leaf['value']]])
+            ->map(fn (array $part) => [...$part, ...$this->describeCondition->leaf($part['leaf'], $quest->world, $giver)])
             ->values();
 
         return $parts->map(function (array $part, int $index) use ($parts): array {
@@ -77,25 +81,6 @@ class LookUpOfferCondition
             ->pluck('label')
             ->values()
             ->all();
-    }
-
-    /**
-     * @return array<int, array{path: string, leaf: array<string, mixed>}>
-     */
-    private function leaves(?array $condition, string $path): array
-    {
-        if ($condition === null || $condition === []) {
-            return [];
-        }
-
-        $kind = array_key_first($condition);
-        $value = $condition[$kind];
-
-        return match ($kind) {
-            'all', 'any' => array_merge([], ...array_map(fn ($child, $index) => $this->leaves(is_array($child) ? $child : null, "{$path}.{$kind}.{$index}"), $value, array_keys($value))),
-            'not' => $this->leaves(is_array($value) ? $value : null, "{$path}.not"),
-            default => [['path' => $path, 'leaf' => $condition]],
-        };
     }
 
     /**

@@ -2,8 +2,8 @@
 
 namespace App\Actions\World\Activities\Effects;
 
-use App\Actions\World\Activities\ActivityUse;
 use App\Actions\World\Inventory\TransferInventory;
+use App\DTOs\World\ActivityUse;
 
 /**
  * Hands the player items from the object's stock.

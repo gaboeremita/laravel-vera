@@ -5,6 +5,7 @@ namespace App\Console\Commands;
 use App\DTOs\IncomingChatMessage;
 use App\Exceptions\TelegramApiException;
 use App\Models\Assistants\AssistantUser;
+use App\Models\Conversations\Conversation;
 use App\Models\User;
 use App\Services\Chat\Channels\TelegramChat;
 use App\Services\Chat\ChatMessageHandler;
@@ -152,7 +153,7 @@ class TelegramPollCommand extends Command
     private function commandNew(int $chatId): void
     {
         $conversation = $this->assistantUser->conversations()->create([
-            'title' => 'New conversation',
+            'title' => Conversation::NEW_TITLE,
         ]);
 
         $this->activeConversationId = $conversation->id;

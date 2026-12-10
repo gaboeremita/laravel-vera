@@ -32,7 +32,7 @@ Use only `flowchart`, `sequenceDiagram`, `stateDiagram-v2` and `erDiagram`, with
 | --- | --- |
 | Routes and access | `routes/web.php`, `routes/api.php`, `AppServiceProvider::bindRouteRecords()` |
 | Chat | `ChatMessageHandler`, `ChatTurnRunner`, `app/Services/Chat/Channels`, `PromptDirector`, `AgentLoopRunner` |
-| Archive and memory | `SaveArchive`, `SearchArchiveEntries`, `EmbedArchiveEntry`, `SummarizeConversation` |
+| Archive and memory | `SaveArchive`, `SearchArchiveEntries`, `RetrieveArchiveEntries`, `EmbedArchiveEntry`, `SummarizeConversation` |
 | AI models | `ProviderManager` and its four managers |
 | Discord and Telegram | `DiscordMessageController`, `DiscordController`, `DiscordService`, `TelegramPollCommand` |
 | Worlds in the browser | `WorldPage`, `WorldScene`, `FirstPersonController`, `ResidentController`, `useResidentAgency` |

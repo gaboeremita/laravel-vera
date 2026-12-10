@@ -2,6 +2,7 @@
 
 namespace App\Actions\World\Quests;
 
+use App\DTOs\World\QuestHistory;
 use App\Enums\World\QuestStatus;
 use App\Models\World\Quests\Quest;
 use App\Models\World\Quests\WorldSessionQuest;

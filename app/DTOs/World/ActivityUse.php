@@ -1,6 +1,6 @@
 <?php
 
-namespace App\Actions\World\Activities;
+namespace App\DTOs\World;
 
 use App\Models\World\Facts\KnownFact;
 use App\Models\World\Inventory\Inventory;

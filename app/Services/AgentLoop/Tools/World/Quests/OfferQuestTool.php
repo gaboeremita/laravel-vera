@@ -4,10 +4,10 @@ namespace App\Services\AgentLoop\Tools\World\Quests;
 
 use App\Actions\World\Inventory\ResolveInventory;
 use App\Actions\World\Quests\LookUpOfferCondition;
-use App\Actions\World\Quests\OfferMoment;
-use App\Actions\World\Quests\QuestSessionState;
 use App\Actions\World\Quests\RecordQuestEvent;
 use App\Contracts\AgentTool;
+use App\DTOs\World\OfferMoment;
+use App\DTOs\World\QuestSessionState;
 use App\Enums\World\QuestEventType;
 use App\Enums\World\QuestOfferStatus;
 use App\Enums\World\QuestStatus;

@@ -1,6 +1,6 @@
 <?php
 
-namespace App\Actions\World\Quests;
+namespace App\DTOs\World;
 
 use App\Models\Conversations\Conversation;
 use App\Models\Conversations\Message;

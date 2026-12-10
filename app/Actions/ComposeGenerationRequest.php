@@ -2,6 +2,7 @@
 
 namespace App\Actions;
 
+use App\Actions\Archives\RetrieveArchiveEntries;
 use App\Actions\Conversations\BuildConversationHistory;
 use App\Directors\PromptDirector;
 use App\Models\Ai\ProviderModel;
@@ -14,7 +15,10 @@ class ComposeGenerationRequest
 
     private const SECTIONS_FOR_REPLIES = ['emotion tags', 'secret trigger', 'creator mode', 'voice mode', 'OOC mode', 'image handling', 'style rules'];
 
-    public function __construct(private readonly BuildConversationHistory $buildConversationHistory) {}
+    public function __construct(
+        private readonly BuildConversationHistory $buildConversationHistory,
+        private readonly RetrieveArchiveEntries $retrieveArchiveEntries,
+    ) {}
 
     /**
      * The messages that have the LLM write what an image or video model will
@@ -40,11 +44,8 @@ class ComposeGenerationRequest
         $assistant = $assistantUser->assistant;
         $director = (new PromptDirector($assistant->prompt))
             ->except(self::SECTIONS_FOR_REPLIES)
-            ->withLongTermMemory($conversation);
-
-        if ($assistant->archive) {
-            $director->withRetrieval($request, $assistant->archive->id);
-        }
+            ->withLongTermMemory($conversation)
+            ->withRetrieval($this->retrieveArchiveEntries->handle($assistant, $request));
 
         $instructions = array_filter([$model?->provider?->prompt, $model?->prompt], filled(...));
         if ($instructions !== []) {

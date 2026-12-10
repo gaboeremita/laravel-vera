@@ -2,6 +2,7 @@
 
 namespace App\Actions\World\Quests;
 
+use App\DTOs\World\Condition;
 use App\Exceptions\World\UsedByQuests;
 use App\Models\World\Facts\Fact;
 use App\Models\World\Inventory\Item;
@@ -64,10 +65,10 @@ class FindQuestReferences
     /**
      * @return Collection<int, Quest>
      */
-    public function using(World $world, string $kind, int|string $id): Collection
+    private function using(World $world, string $kind, int|string $id): Collection
     {
         return $world->quests()->orderBy('title')->get()
-            ->filter(fn (Quest $quest) => in_array($id, $this->references($quest->definition)[$kind], true))
+            ->filter(fn (Quest $quest) => in_array($id, $this->references($quest)[$kind], true))
             ->values();
     }
 
@@ -83,11 +84,11 @@ class FindQuestReferences
     }
 
     /**
-     * @param  array<string, mixed>  $definition
      * @return array{regions: array<int, int>, residents: array<int, int>, items: array<int, int>, facts: array<int, int>, quests: array<int, string>}
      */
-    private function references(array $definition): array
+    private function references(Quest $quest): array
     {
+        $definition = $quest->definition;
         $found = ['regions' => [], 'residents' => [], 'items' => [], 'facts' => [], 'quests' => []];
         $add = function (string $kind, mixed $id) use (&$found): void {
             if (is_int($id) || ($kind === 'quests' && is_string($id))) {
@@ -95,15 +96,8 @@ class FindQuestReferences
             }
         };
 
-        $walk = function (mixed $node) use (&$walk, $add): void {
-            if (! is_array($node) || $node === []) {
-                return;
-            }
-            $kind = array_key_first($node);
-            $value = $node[$kind];
+        foreach (collect($quest->conditions())->flatMap(fn (array $condition) => Condition::leaves($condition)) as ['kind' => $kind, 'value' => $value]) {
             match ($kind) {
-                'all', 'any' => array_map($walk, is_array($value) ? $value : []),
-                'not' => $walk($value),
                 'enterRegion' => $add('regions', $value),
                 'enterZone', 'use' => $add('regions', $value['region'] ?? null),
                 'talkTo' => $add('residents', $value),
@@ -117,17 +111,12 @@ class FindQuestReferences
                 'giverIn' => $add('regions', $value['region'] ?? null),
                 default => null,
             };
-        };
+        }
 
         $add('residents', $definition['start']['giver'] ?? null);
         $add('residents', $definition['reward']['from']['resident'] ?? null);
         $add('regions', $definition['reward']['from']['object']['region'] ?? null);
-        $walk($definition['start']['when'] ?? null);
-        $walk($definition['start']['offerWhen'] ?? null);
-        $walk($definition['complete'] ?? null);
-        $walk($definition['fail'] ?? null);
         foreach ($definition['beats'] ?? [] as $beat) {
-            $walk($beat['when'] ?? null);
             foreach ($beat['knowledge'] ?? [] as $knowledge) {
                 $add('residents', $knowledge['resident'] ?? null);
             }

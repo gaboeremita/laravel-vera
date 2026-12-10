@@ -4,7 +4,8 @@ namespace App\Actions\World\Activities;
 
 use App\Actions\World\Inventory\ResolveInventory;
 use App\Actions\World\Narration\Narrate;
-use App\Actions\World\Quests\QuestSessionState;
+use App\DTOs\World\ActivityUse;
+use App\DTOs\World\QuestSessionState;
 use App\Models\World\Activities\ActivityTerms;
 use App\Models\World\Inventory\Inventory;
 use App\Models\World\Regions\Region;

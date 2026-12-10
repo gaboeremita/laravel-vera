@@ -11,8 +11,6 @@ class SearchArchiveEntries
 
     private const int RRF_K = 60;
 
-    private const float MIN_SIMILARITY = 0.50;
-
     public function __construct(private readonly EmbeddingProvider $embeddingProvider) {}
 
     /**
@@ -34,8 +32,7 @@ class SearchArchiveEntries
 
         $vectorIds = ArchiveEntry::query()
             ->where('archive_id', $archiveId)
-            ->whereNotNull('embedding')
-            ->whereVectorSimilarTo('embedding', $embedding, minSimilarity: self::MIN_SIMILARITY)
+            ->similarTo($embedding)
             ->limit(self::RESULT_LIMIT)
             ->pluck('id');
 

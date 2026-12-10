@@ -2,8 +2,8 @@
 
 namespace App\Actions\World\Activities\Effects;
 
-use App\Actions\World\Activities\ActivityUse;
 use App\Contracts\World\ActivityEffect;
+use App\DTOs\World\ActivityUse;
 
 /**
  * What most effects share: nothing stands in their way and they name no items.

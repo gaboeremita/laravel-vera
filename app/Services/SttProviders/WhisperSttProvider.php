@@ -1,6 +1,6 @@
 <?php
 
-namespace App\Providers\Stt;
+namespace App\Services\SttProviders;
 
 use App\Contracts\SttProvider;
 use App\Exceptions\ProviderFailed;

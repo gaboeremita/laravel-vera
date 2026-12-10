@@ -3,6 +3,7 @@
 namespace App\Actions\Assistants;
 
 use App\Enums\Posture;
+use App\Helpers\Glb;
 use App\Models\Assistants\Assistant;
 use App\Models\Assistants\Pose;
 use Illuminate\Http\UploadedFile;
@@ -16,7 +17,7 @@ class SyncBodyClipPoses
      * Gives an assistant whose model carries its own clips one pose per clip, named after the clip: poses for new
      * clips are added and poses whose clip the model no longer has are removed.
      *
-     * @param  array<int, string>  $clipNames  from clipNames()
+     * @param  array<int, string>  $clipNames  from uploadedClipNames()
      */
     public function handle(Assistant $assistant, array $clipNames): void
     {
@@ -32,47 +33,19 @@ class SyncBodyClipPoses
     }
 
     /**
-     * The clip names of an uploaded model, or a validation error on the upload's field when it is no readable GLB.
+     * The clip names of an uploaded model in the file's order, or a validation error on the upload's field when it is no readable GLB.
      *
      * @return array<int, string>
      */
     public static function uploadedClipNames(UploadedFile $model, string $field = 'vrm'): array
     {
         try {
-            return self::clipNames($model->getRealPath());
+            $animations = Glb::read($model->getRealPath())['animations'] ?? [];
         } catch (RuntimeException $e) {
             throw ValidationException::withMessages([$field => $e->getMessage()]);
         }
-    }
 
-    /**
-     * The names of the animation clips stored in a binary glTF file, in the file's order.
-     *
-     * @return array<int, string>
-     */
-    public static function clipNames(string $path): array
-    {
-        $handle = fopen($path, 'rb');
-        if ($handle === false) {
-            throw new RuntimeException('The model file could not be read.');
-        }
-
-        try {
-            $header = fread($handle, 20);
-            if ($header === false || strlen($header) < 20 || substr($header, 0, 4) !== 'glTF' || substr($header, 16, 4) !== 'JSON') {
-                throw new RuntimeException('The model is not a binary glTF (.glb) file.');
-            }
-            $jsonLength = unpack('V', substr($header, 12, 4))[1];
-            $json = json_decode((string) fread($handle, $jsonLength), true);
-        } finally {
-            fclose($handle);
-        }
-
-        if (! is_array($json)) {
-            throw new RuntimeException('The model file\'s glTF data could not be parsed.');
-        }
-
-        return collect($json['animations'] ?? [])
+        return collect($animations)
             ->map(fn (array $animation) => trim((string) ($animation['name'] ?? '')))
             ->filter(fn (string $name) => $name !== '')
             ->unique()

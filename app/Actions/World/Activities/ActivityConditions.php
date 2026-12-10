@@ -2,7 +2,9 @@
 
 namespace App\Actions\World\Activities;
 
-use App\Actions\World\Quests\QuestSessionState;
+use App\DTOs\World\ActivityUse;
+use App\DTOs\World\Condition;
+use App\DTOs\World\QuestSessionState;
 use App\Models\World\Inventory\Item;
 
 /**
@@ -91,19 +93,12 @@ class ActivityConditions
      */
     public function itemIds(?array $condition): array
     {
-        if ($condition === null || $condition === []) {
-            return [];
-        }
-
-        $kind = array_key_first($condition);
-        $value = $condition[$kind];
-
-        return match ($kind) {
-            'all', 'any' => array_values(array_unique(array_merge([], ...array_map(fn ($child) => $this->itemIds(is_array($child) ? $child : null), $value)))),
-            'not' => $this->itemIds(is_array($value) ? $value : null),
-            'has', 'gaveTo' => [(int) ($value['item'] ?? 0)],
-            default => [],
-        };
+        return collect(Condition::leaves($condition))
+            ->whereIn('kind', ['has', 'gaveTo'])
+            ->map(fn (array $leaf) => (int) ($leaf['value']['item'] ?? 0))
+            ->unique()
+            ->values()
+            ->all();
     }
 
     /**

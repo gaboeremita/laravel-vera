@@ -26,7 +26,7 @@ class RegionController extends Controller
     public function store(SaveRegionRequest $request, World $world): JsonResponse
     {
         $environment = $request->file('environment');
-        $parsed = $this->parseEnvironmentLayout->handle($environment->get());
+        $parsed = $this->parseEnvironmentLayout->handle($environment->getRealPath());
         $region = $this->storeUploadedFile->saving($environment, $this->environmentDirectory($request), fn (string $path): Region => $world->regions()->create([
             ...$this->details($request->validated()),
             ...$this->environmentAttributes($environment, $path, $parsed['layout']),
@@ -43,7 +43,7 @@ class RegionController extends Controller
     public function update(SaveRegionRequest $request, World $world, Region $region, ReconcilePassages $reconcilePassages): JsonResponse
     {
         $environment = $request->file('environment');
-        $parsed = $environment === null ? null : $this->parseEnvironmentLayout->handle($environment->get());
+        $parsed = $environment === null ? null : $this->parseEnvironmentLayout->handle($environment->getRealPath());
         $save = fn (array $environmentAttributes = []): array => DB::transaction(function () use ($request, $region, $reconcilePassages, $environmentAttributes): array {
             $region->update([...$this->details($request->validated()), ...$environmentAttributes]);
 

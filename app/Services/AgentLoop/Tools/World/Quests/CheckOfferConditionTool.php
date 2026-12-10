@@ -4,9 +4,9 @@ namespace App\Services\AgentLoop\Tools\World\Quests;
 
 use App\Actions\World\Inventory\ResolveInventory;
 use App\Actions\World\Quests\LookUpOfferCondition;
-use App\Actions\World\Quests\OfferMoment;
-use App\Actions\World\Quests\QuestSessionState;
 use App\Contracts\AgentTool;
+use App\DTOs\World\OfferMoment;
+use App\DTOs\World\QuestSessionState;
 use App\Models\World\Quests\WorldSessionQuest;
 use Illuminate\Support\Collection;
 use InvalidArgumentException;

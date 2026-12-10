@@ -4,10 +4,10 @@ use App\Actions\World\Inventory\ResolveInventory;
 use App\Actions\World\Inventory\TransferInventory;
 use App\Actions\World\Quests\BuildQuestsPrompt;
 use App\Actions\World\Quests\LookUpOfferCondition;
-use App\Actions\World\Quests\OfferMoment;
 use App\Actions\World\Quests\OfferQuestionStatus;
 use App\Actions\World\Quests\RecordQuestEvent;
 use App\Actions\World\Quests\SyncSessionQuests;
+use App\DTOs\World\OfferMoment;
 use App\Enums\TurnMode;
 use App\Enums\World\QuestEventType;
 use App\Enums\World\QuestStatus;
@@ -277,4 +277,17 @@ it('keeps the offer question with the giver until the judge confirms it, then sa
 
     expect(offerPromptFor($session, $resident))->toContain('It has been confirmed.')
         ->and($signal->signallable())->toBeEmpty();
+});
+
+it('finds what already happened at any depth of the condition', function () {
+    [, , , $region, $resident, $session] = offerConditionScenario(fn (WorldResident $resident) => ['all' => [
+        ['credits' => ['atLeast' => 5]],
+        ['any' => [['not' => ['enterRegion' => $resident->region_id]], ['all' => [['enterRegion' => $resident->region_id], ['talkTo' => $resident->id]]]]],
+    ]]);
+    $moment = offerMomentOf($session, $resident, giverPositions($resident));
+
+    PlayerEnteredRegion::dispatch($session->id, $region->id);
+
+    expect(app(LookUpOfferCondition::class)->unmetParts(ledgerRun($session), questStateOf($session->fresh()), $moment))
+        ->toBe(['the user holds at least 5 credits', 'the user has talked to you']);
 });

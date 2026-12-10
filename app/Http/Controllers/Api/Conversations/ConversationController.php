@@ -17,7 +17,7 @@ class ConversationController extends Controller
 
     public function store(AssistantUser $assistantUser): JsonResponse
     {
-        $conversation = $assistantUser->conversations()->create(['title' => 'New conversation']);
+        $conversation = $assistantUser->conversations()->create(['title' => Conversation::NEW_TITLE]);
         $conversation->messages()->create(['role' => 'assistant', 'content' => $assistantUser->assistant->opening_message ?? '']);
 
         return response()->json($conversation, 201);

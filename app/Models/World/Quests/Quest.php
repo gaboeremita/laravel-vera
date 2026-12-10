@@ -79,6 +79,23 @@ class Quest extends Model
         return $question === '' ? null : $question;
     }
 
+    /**
+     * Every condition of the definition: how it starts, what the giver checks
+     * before offering it, how it ends, and what finishes each beat.
+     *
+     * @return array<int, array<string, mixed>>
+     */
+    public function conditions(): array
+    {
+        return array_values(array_filter([
+            $this->definition['start']['when'] ?? null,
+            $this->definition['start']['offerWhen'] ?? null,
+            $this->definition['complete'] ?? null,
+            $this->definition['fail'] ?? null,
+            ...array_column($this->beats(), 'when'),
+        ]));
+    }
+
     public function isRepeatable(): bool
     {
         return (bool) ($this->definition['repeatable'] ?? false);

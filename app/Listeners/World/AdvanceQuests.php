@@ -7,10 +7,11 @@ use App\Actions\World\Quests\BroadcastQuestRuns;
 use App\Actions\World\Quests\EndQuestRun;
 use App\Actions\World\Quests\LookUpOfferCondition;
 use App\Actions\World\Quests\QuestConditions;
-use App\Actions\World\Quests\QuestSessionState;
 use App\Actions\World\Quests\RecordQuestEvent;
 use App\Actions\World\Quests\StartQuestRun;
 use App\Contracts\World\QuestTrigger;
+use App\DTOs\World\Condition;
+use App\DTOs\World\QuestSessionState;
 use App\Enums\World\QuestEventType;
 use App\Enums\World\QuestStatus;
 use App\Events\World\Quests\QuestStarted;
@@ -107,7 +108,7 @@ class AdvanceQuests
     {
         $quest = $run->quest;
         $concerns = fn (?array $condition): bool => $trigger instanceof QuestStarted
-            || array_intersect($this->conditions->leavesOf($condition), $trigger->leaves()) !== [];
+            || array_intersect(array_column(Condition::leaves($condition), 'kind'), $trigger->leaves()) !== [];
 
         if ($run->status === QuestStatus::Available && $quest->startMode() === 'offer') {
             if ($concerns($quest->offerWhen())) {

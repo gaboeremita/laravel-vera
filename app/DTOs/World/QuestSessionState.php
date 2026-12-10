@@ -1,6 +1,6 @@
 <?php
 
-namespace App\Actions\World\Quests;
+namespace App\DTOs\World;
 
 use App\Enums\World\InventoryHolder;
 use App\Models\Assistants\Assistant;

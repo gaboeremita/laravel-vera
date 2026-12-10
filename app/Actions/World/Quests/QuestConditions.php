@@ -3,6 +3,8 @@
 namespace App\Actions\World\Quests;
 
 use App\Contracts\World\QuestTrigger;
+use App\DTOs\World\OfferMoment;
+use App\DTOs\World\QuestSessionState;
 use App\Models\World\Quests\WorldSessionQuest;
 use App\Models\World\Residents\WorldResident;
 
@@ -31,26 +33,6 @@ class QuestConditions
     public static function beatOfSeenKey(string $key): ?string
     {
         return str_starts_with($key, 'beat:') ? substr($key, 5, strpos($key, '|') - 5) : null;
-    }
-
-    /**
-     * The kinds of leaves a condition contains.
-     *
-     * @return array<int, string>
-     */
-    public function leavesOf(?array $condition): array
-    {
-        if ($condition === null || $condition === []) {
-            return [];
-        }
-
-        $kind = array_key_first($condition);
-
-        return match ($kind) {
-            'all', 'any' => array_values(array_unique(array_merge([], ...array_map(fn ($child) => $this->leavesOf(is_array($child) ? $child : null), $condition[$kind] ?? [])))),
-            'not' => $this->leavesOf(is_array($condition['not']) ? $condition['not'] : null),
-            default => [$kind],
-        };
     }
 
     /**

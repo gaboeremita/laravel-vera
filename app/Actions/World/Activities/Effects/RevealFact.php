@@ -2,8 +2,8 @@
 
 namespace App\Actions\World\Activities\Effects;
 
-use App\Actions\World\Activities\ActivityUse;
 use App\Actions\World\Facts\LearnFact;
+use App\DTOs\World\ActivityUse;
 use App\Enums\World\RevealSource;
 use App\Models\World\Facts\Fact;
 use App\Models\World\Residents\WorldResident;

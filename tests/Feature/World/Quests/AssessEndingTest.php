@@ -14,6 +14,7 @@ use App\Models\World\Quests\QuestEvent;
 use App\Models\World\Quests\WorldSessionCampaign;
 use App\Models\World\Quests\WorldSessionQuest;
 use App\Models\World\Sessions\WorldSession;
+use Database\Factories\World\Quests\QuestFactory;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Http;
 
@@ -146,4 +147,23 @@ it('lets a later quest require a campaign\'s outcome', function () {
     app(SyncSessionQuests::class)->handle($session->fresh());
 
     expect($session->questRuns()->count())->toBe(1);
+});
+
+it('asks for the flags other quests look for, wherever they look for them', function () {
+    [, , , $region, $resident, , $run] = endedRunScenario();
+    $flag = fn (string $name): array => ['flag' => ['quest' => $run->quest->key, 'name' => $name]];
+    worldQuest($region->world, ['start' => ['mode' => 'offer', 'giver' => $resident->id, 'offerWhen' => ['all' => [$flag('sawTheOffer'), ['credits' => ['atLeast' => 1]]]]]]);
+    worldQuest($region->world, [
+        'start' => ['mode' => 'condition', 'when' => $flag('sawTheStart')],
+        'beats' => [QuestFactory::beat('first', ['when' => ['not' => $flag('sawTheBeat')]])],
+        'complete' => ['any' => [$flag('sawTheEnd'), $flag('sawTheStart')]],
+        'fail' => $flag('sawTheFailure'),
+    ]);
+    fakeTurn(endingResponse(['resultingFlags' => ['sawTheOffer', 'somethingElse']]));
+
+    AssessQuestEnding::dispatchSync($run->id);
+
+    $flags = Http::recorded()[0][0]['tools'][0]['function']['parameters']['properties']['resultingFlags']['items']['enum'];
+    expect($flags)->toEqualCanonicalizing(['sawTheOffer', 'sawTheStart', 'sawTheBeat', 'sawTheEnd', 'sawTheFailure'])
+        ->and($run->fresh()->ending['resultingFlags'])->toBe(['sawTheOffer']);
 });

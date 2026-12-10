@@ -2,7 +2,7 @@
 
 namespace App\Contracts\World;
 
-use App\Actions\World\Activities\ActivityUse;
+use App\DTOs\World\ActivityUse;
 use App\Models\World\World;
 
 /**

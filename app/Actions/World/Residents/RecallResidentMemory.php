@@ -33,8 +33,11 @@ class RecallResidentMemory
      */
     private function fromTimeWithUser(Assistant $assistant, User $user): ?array
     {
-        $summary = Conversation::between($user, $assistant)->whereNotNull('long_term_memory')->inRandomOrder()->value('long_term_memory');
-        $passages = collect(preg_split('/\n\s*\n/', (string) $summary))->map(fn (string $passage) => trim($passage))->filter();
+        $conversation = Conversation::between($user, $assistant)->whereNotNull('long_term_memory')->inRandomOrder()->first();
+        $passages = collect($conversation?->memorySummaries())
+            ->flatMap(fn (string $summary) => preg_split('/\n\s*\n/', $summary))
+            ->map(fn (string $passage) => trim($passage))
+            ->filter();
 
         return $passages->isEmpty() ? null : ['from' => 'your time with the user', 'memory' => Str::limit($passages->random(), self::MEMORY_LENGTH)];
     }

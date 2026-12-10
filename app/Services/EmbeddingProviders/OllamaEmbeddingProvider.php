@@ -1,6 +1,6 @@
 <?php
 
-namespace App\Providers\Embeddings;
+namespace App\Services\EmbeddingProviders;
 
 use App\Contracts\EmbeddingProvider;
 use App\Exceptions\ProviderFailed;

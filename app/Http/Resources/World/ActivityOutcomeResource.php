@@ -2,7 +2,7 @@
 
 namespace App\Http\Resources\World;
 
-use App\Actions\World\Activities\ActivityUse;
+use App\DTOs\World\ActivityUse;
 use App\Models\World\Facts\KnownFact;
 use Illuminate\Http\Request;
 use Illuminate\Http\Resources\Json\JsonResource;

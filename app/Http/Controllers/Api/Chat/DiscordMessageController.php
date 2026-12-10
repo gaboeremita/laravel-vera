@@ -9,6 +9,7 @@ use App\Enums\ReplyDelivery;
 use App\Http\Controllers\Controller;
 use App\Http\Requests\Chat\SendDiscordMessageRequest;
 use App\Models\Assistants\AssistantUser;
+use App\Models\Conversations\Conversation;
 use App\Models\Discord\DiscordChannel;
 use App\Services\Chat\Channels\DiscordChat;
 use App\Services\Chat\ChatMessageHandler;
@@ -47,7 +48,7 @@ class DiscordMessageController extends Controller
 
         $conversation = $assistantUser->conversations()->firstOrCreate(
             ['discord_channel_id' => $validated['channel_id']],
-            ['title' => 'New conversation'],
+            ['title' => Conversation::NEW_TITLE],
         );
 
         $voiceResponseMode = $this->voiceResponseMode($assistantUser);

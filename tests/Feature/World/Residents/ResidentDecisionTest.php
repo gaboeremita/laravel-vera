@@ -1,5 +1,6 @@
 <?php
 
+use App\Actions\World\Residents\RecallResidentMemory;
 use App\Enums\Posture;
 use App\Models\Ai\AiModel;
 use App\Models\Archives\Archive;
@@ -342,4 +343,13 @@ it('leaves out the recent conversation when there is none', function () {
     requestDecision($this, $scenario)->assertCreated();
 
     expect(sentPrompt())->not->toContain('Recent conversation, oldest first:');
+});
+
+it('remembers only what was written in her memory of the user', function () {
+    [$user, $assistant, $conversation] = autonomousScenario();
+    $conversation->update(['long_term_memory' => "They met at the faire.\n\nThey laughed.\n\n---\n\nThey argued."]);
+
+    $memories = collect(range(1, 40))->map(fn () => app(RecallResidentMemory::class)->handle($assistant, $user)['memory'])->unique();
+
+    expect($memories->diff(['They met at the faire.', 'They laughed.', 'They argued.']))->toBeEmpty();
 });

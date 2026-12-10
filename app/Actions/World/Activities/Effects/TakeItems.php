@@ -2,8 +2,8 @@
 
 namespace App\Actions\World\Activities\Effects;
 
-use App\Actions\World\Activities\ActivityUse;
 use App\Actions\World\Inventory\TransferInventory;
+use App\DTOs\World\ActivityUse;
 
 /**
  * Takes items from the player into the object.

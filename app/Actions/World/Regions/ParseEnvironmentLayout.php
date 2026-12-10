@@ -3,6 +3,8 @@
 namespace App\Actions\World\Regions;
 
 use App\DTOs\World\RegionLayout;
+use App\Helpers\Glb;
+use RuntimeException;
 
 class ParseEnvironmentLayout
 {
@@ -22,14 +24,14 @@ class ParseEnvironmentLayout
     /**
      * @return array{layout: array{floors: array, zones: array, objects: array, passages: array}, warnings: array<int, array{node: string, reason: string}>}
      */
-    public function handle(string $contents): array
+    public function handle(string $path): array
     {
         $this->warnings = [];
-        $empty = ['floors' => [], 'zones' => [], 'objects' => [], 'passages' => []];
-        $gltf = $this->readJsonChunk($contents);
 
-        if ($gltf === null) {
-            return ['layout' => $empty, 'warnings' => [[
+        try {
+            $gltf = Glb::read($path);
+        } catch (RuntimeException) {
+            return ['layout' => ['floors' => [], 'zones' => [], 'objects' => [], 'passages' => []], 'warnings' => [[
                 'node' => 'environment',
                 'reason' => 'The environment file is not a valid GLB, so no markers were read.',
             ]]];
@@ -44,22 +46,6 @@ class ParseEnvironmentLayout
         $layout['passages'] = $this->passages($markers, $zones);
 
         return ['layout' => $layout, 'warnings' => $this->warnings];
-    }
-
-    private function readJsonChunk(string $contents): ?array
-    {
-        if (strlen($contents) < 20 || substr($contents, 0, 4) !== 'glTF') {
-            return null;
-        }
-
-        $chunk = unpack('VchunkLength/VchunkType', substr($contents, 12, 8));
-        if ($chunk['chunkType'] !== 0x4E4F534A || strlen($contents) < 20 + $chunk['chunkLength']) {
-            return null;
-        }
-
-        $json = json_decode(substr($contents, 20, $chunk['chunkLength']), true);
-
-        return is_array($json) ? $json : null;
     }
 
     /**
