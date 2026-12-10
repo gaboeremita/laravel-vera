@@ -7,9 +7,6 @@ use Illuminate\Support\Facades\Queue;
 
 uses(RefreshDatabase::class);
 
-/**
- * @return array<int, string>
- */
 test('the background tool is offered to 3D avatar assistants in agent mode', function () {
     [$user, $assistant, $conversation] = setUpAgentAssistant('agent', ['portrait_type' => 'avatar3d']);
 

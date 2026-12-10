@@ -93,3 +93,19 @@ test('the /change-background command requires a description', function () {
     $response->assertStatus(422);
     Queue::assertNotPushed(GenerateAvatarBackground::class);
 });
+
+test('the /change-background command has no effect for a non-3D-avatar assistant and stores no message', function () {
+    [$user, $assistant, $conversation] = setUpAgentAssistant('assistant');
+    configureImageGenModel($user, $assistant, 'https://fake-image.test/generate');
+
+    Queue::fake();
+
+    $response = $this->actingAs($user)->postJson(
+        route('conversations.sendMessage', ['assistant' => $assistant->id, 'conversation' => $conversation->id]),
+        ['message' => ['content' => '/change-background a futuristic park']],
+    );
+
+    $response->assertStatus(422);
+    Queue::assertNotPushed(GenerateAvatarBackground::class);
+    expect($conversation->messages()->where('role', 'user')->exists())->toBeFalse();
+});

@@ -84,3 +84,11 @@ it('returns 404 for an assistant the user doesn\'t have', function () {
 
     $this->assertModelExists($assistant);
 });
+
+it('shows the mode of an assistant', function (string $mode) {
+    [$user, $assistant] = setUpAgentAssistant($mode);
+
+    $this->actingAs($user)->getJson(route('assistants.show', ['assistant' => $assistant->id]))
+        ->assertSuccessful()
+        ->assertJsonPath('mode', $mode);
+})->with(['agent', 'assistant']);
