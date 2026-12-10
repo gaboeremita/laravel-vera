@@ -1,79 +1,62 @@
 # Provider resolution
 
-LLM, TTS, and image generation share the same two-level pattern: a selected database model wins, otherwise `config/ai.php` creates an in-memory provider/model pair from environment values. Embeddings and STT are container-bound singletons with no per-user selection.
+LLM, voice, image and video models are chosen the same way: the model selected for the assistant, or the one described in `config/ai.php`, which reads `.env`. Embeddings and speech to text have one setting for the whole application.
 
-## Resolution matrix
+## Where each model comes from
 
-| Capability | Selection scope | Database formats | Config fallback | Failure if unavailable |
+| Service | Selected in the assistant's settings | Formats | Without a selected model | When it fails |
 | --- | --- | --- | --- | --- |
-| LLM | `settings.data.ai_model_id` per user and assistant | `generic`, `anthropic` | `AI_DEFAULT_*` | invalid-argument exception; controller commonly returns 502 |
-| Agent LLM | Same as LLM, but explicit model required | Model must have `supports_tools` | None | 422 before loop |
-| World resident LLM | Same as LLM, for conversations and self-chosen decisions in a world with layout markers | Model must have `supports_tools`; an NPC without a selected model uses the config fallback | NPCs without a selected model: `AI_DEFAULT_*` | 422 before loop, and residents without one cannot be placed |
-| Embeddings | Application-wide binding | None | `AI_EMBEDDING_URL`, `AI_EMBEDDING_MODEL` | runtime exception from Ollama provider |
-| STT | Application-wide binding | None | `AI_STT_URL`, `AI_STT_MODEL` | 502 from voice or Discord endpoint |
-| TTS | `settings.data.tts_model_id` and `tts_voice` per user and assistant | `openai_compatible`, `openai_tts`, `deepgram`, `elevenlabs` | `AI_TTS_*` | 502, except forced replies degrade to text |
-| Image generation | `settings.data.image_gen_model_id` per user and assistant | `openrouter`, `openai_compatible` | `IMAGE_GEN_*` | 502 or unavailable agent tool |
+| LLM | `ai_model_id` | `generic`, `anthropic` | `AI_DEFAULT_*` | 502 |
+| LLM in agent mode | `ai_model_id`, with tool support | The same | 422 | 502 |
+| LLM of an assistant in a world | `ai_model_id`, with tool support | The same | 422 | 502 |
+| LLM of an NPC | `ai_model_id` | The same | `AI_DEFAULT_*` | 502 |
+| Voice | `tts_model_id`, `tts_voice` | `openai_compatible`, `openai_tts`, `deepgram`, `elevenlabs` | `AI_TTS_*` | 502; a voice message is sent as text |
+| Images | `image_gen_model_id` | `openrouter`, `openai_compatible` | `IMAGE_GEN_*` | 502; a tool call returns the error to the model |
+| Videos | `video_gen_model_id` | `openrouter` | `VIDEO_GEN_*`; off without a model | The message shows the reason |
+| Embeddings | None | Ollama | `AI_EMBEDDING_*` | 502, also for a message to an assistant with an archive |
+| Speech to text | None | whisper.cpp | `AI_STT_*` | 502 |
 
-## Resolver flow
+## How a manager finds the model
+
+`LlmManager`, `TtsManager`, `ImageGenManager` and `VideoGenManager` share this flow in their base class, `ProviderManager`.
 
 ```mermaid
 flowchart TD
-    request["Capability request for AssistantUser"] --> capability{"Capability"}
-
-    capability -->|"LLM"| llmSetting["Read ai_model_id from Settings JSON"]
-    llmSetting --> llmSelected{"Selected ID?"}
-    llmSelected -->|"Yes"| aiModel["Load AiModel and AiProvider"]
-    aiModel --> aiFormat{"Provider format"}
-    aiFormat -->|"generic"| generic["GenericProvider - OpenAI-compatible messages"]
-    aiFormat -->|"anthropic"| anthropic["AnthropicProvider - Messages API"]
-    llmSelected -->|"No"| llmConfig["Build transient model from ai.default"] --> aiFormat
-
-    capability -->|"TTS"| voiceSetting["Read tts_model_id and tts_voice"]
-    voiceSetting --> voiceSelected{"Selected ID?"}
-    voiceSelected -->|"Yes"| voiceModel["Load VoiceModel and VoiceProvider"]
-    voiceSelected -->|"No"| voiceConfig["Build transient model from ai.tts"]
-    voiceModel --> voiceFormat{"Voice format"}
-    voiceConfig --> voiceFormat
-    voiceFormat --> openCompat["OpenAI-compatible TTS"]
-    voiceFormat --> openAiTts["OpenAI TTS"]
-    voiceFormat --> deepgram["Deepgram TTS"]
-    voiceFormat --> elevenlabs["ElevenLabs TTS"]
-
-    capability -->|"Image"| imageSetting["Read image_gen_model_id"]
-    imageSetting --> imageSelected{"Selected ID owned by user?"}
-    imageSelected -->|"Yes"| imageModel["Load ImageGenModel and provider"]
-    imageSelected -->|"No"| imageConfig["Build transient model from ai.image_gen"]
-    imageModel --> imageFormat{"Image format"}
-    imageConfig --> imageFormat
-    imageFormat --> openrouter["OpenRouter image API"]
-    imageFormat --> imageCompat["OpenAI-compatible image API"]
+    request["A service is needed for an assistant"] --> setting["Read the selected model id from the settings"]
+    setting --> selected{"Is it one of the user's models?"}
+    selected -->|"Yes"| model["Load the model and its provider"]
+    selected -->|"No, none or deleted"| config["Build the model from config/ai.php"]
+    model --> format{"Format of the provider"}
+    config --> format
+    format --> client["Client of that format"]
+    client --> api["AI service"]
 
     classDef core fill:#ede9fe,stroke:#7c3aed,color:#2e1065
     classDef external fill:#ffe4e6,stroke:#e11d48,color:#4c0519
-    class request,capability,llmSetting,llmSelected,aiModel,aiFormat,llmConfig,voiceSetting,voiceSelected,voiceModel,voiceConfig,voiceFormat,imageSetting,imageSelected,imageModel,imageConfig,imageFormat core
-    class generic,anthropic,openCompat,openAiTts,deepgram,elevenlabs,openrouter,imageCompat external
+    class request,setting,selected,model,config,format,client core
+    class api external
 ```
 
-## Prompt and parameter composition
+## What goes in the request
 
 ```mermaid
 flowchart LR
     schema["Provider config_schema"] --> parameterBuilder["ParameterBuilder - defaults, required values, type casts, ranges"]
     modelConfig["Model config"] --> parameterBuilder
-    additional["Model additional_config"] --> merge["Merge raw additional parameters"]
-    parameterBuilder --> merge --> payload["Provider HTTP payload"]
+    additional["Model additional_config"] --> merge["Add as it is"]
+    parameterBuilder --> merge --> payload["Request to the service"]
 
     assistantPrompt["Assistant prompt"] --> promptDirector["PromptDirector"]
-    voiceProviderPrompt["Selected voice provider prompt"] -. "Voice mode only" .-> promptDirector
-    voiceModelPrompt["Selected voice model prompt"] -. "Voice mode only" .-> promptDirector
-    imageProviderPrompt["Selected image provider prompt"] -. "Image enhancement only" .-> imageEnhancer["Image prompt enhancer"]
-    imageModelPrompt["Selected image model prompt"] -. "Image enhancement only" .-> imageEnhancer
+    voiceProviderPrompt["Selected voice provider prompt"] -. "Spoken replies only" .-> promptDirector
+    voiceModelPrompt["Selected voice model prompt"] -. "Spoken replies only" .-> promptDirector
+    llmPrompts["LLM provider and model prompts"] --> promptDirector
+    mediaPrompts["Image or video provider and model prompts"] --> mediaPrompt["LLM call that writes the image or video description"]
 
     classDef core fill:#ede9fe,stroke:#7c3aed,color:#2e1065
-    class schema,parameterBuilder,modelConfig,additional,merge,payload,assistantPrompt,promptDirector,voiceProviderPrompt,voiceModelPrompt,imageProviderPrompt,imageModelPrompt,imageEnhancer core
+    class schema,parameterBuilder,modelConfig,additional,merge,payload,assistantPrompt,promptDirector,voiceProviderPrompt,voiceModelPrompt,llmPrompts,mediaPrompts,mediaPrompt core
 ```
 
-The selected voice model is resolved twice in normal voice mode: once to inject provider/model prompt sections and derive LLM options, then later by the synthesize endpoint. A forever cache stores only `{tts_model_id, tts_voice}` and is explicitly refreshed by voice-setting updates.
+Voice providers have no `config_schema`. The only setting read from a voice model's `config` is `timeout`.
 
 ---
 

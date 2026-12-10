@@ -1,459 +1,201 @@
 # Data model
 
-The ERDs below represent the final schema after all migrations, not the order in which tables were introduced. Framework infrastructure tables are separated from domain tables so the relationships remain readable.
+These diagrams show how the tables are related. Each line is a foreign key, labeled with its column, or a polymorphic relation, labeled `imageable`, `videoable`, `vrmable`, `trackable` or `taggable`. An optional relation has a circle on the side of the table it points to.
 
-## Domain overview
+To see the columns of a table:
 
-```mermaid
-erDiagram
-    users ||--o{ assistant_user : accesses
-    assistants ||--o{ assistant_user : shared_with
-    assistant_user o|--o{ conversations : owns
-    conversations ||--o{ messages : contains
-    archives o|--o{ assistants : linked_by
-    users ||--o{ archives : owns
-    archives ||--o{ archive_entries : contains
-    users ||--o{ settings : configures
-    assistants o|--o{ settings : scoped_to
-    users ||--o{ world_user : accesses
-    worlds ||--o{ world_user : shared_with
-    world_user ||--o{ world_sessions : owns
-    world_sessions o|--o{ conversations : scopes
-    worlds ||--o{ world_residents : contains
-    assistants ||--o{ world_residents : placed_as
-    world_sessions ||--o{ resident_activities : records
-    world_residents ||--o{ resident_activities : performs
-    world_sessions ||--o{ world_session_residents : saves
-    world_residents ||--o{ world_session_residents : restored_as
-    users ||--o{ ai_providers : owns
-    ai_providers ||--o{ ai_models : offers
-    users ||--o{ image_gen_providers : owns
-    image_gen_providers ||--o{ image_gen_models : offers
-    voice_providers ||--o{ voice_models : offers
+```bash
+php artisan db:table messages
 ```
 
-## Identity, assistants, conversations, and media
+## Users, assistants and conversations
 
 ```mermaid
 erDiagram
-    users {
-        bigint id PK
-        string name
-        string email UK
-        string password
-        timestamp email_verified_at
-    }
-    assistants {
-        bigint id PK
-        bigint archive_id FK
-        string slug UK
-        json prompt
-        string mode
-        string portrait_type
-        string kind
-        json agent_config
-    }
-    assistant_user {
-        bigint id PK
-        bigint assistant_id FK
-        bigint user_id
-        json memory_prompt
-    }
-    settings {
-        bigint id PK
-        bigint user_id FK
-        bigint assistant_id FK
-        json data
-    }
-    conversations {
-        bigint id PK
-        bigint assistant_user_id FK
-        bigint world_session_id FK
-        string discord_channel_id UK
-        text long_term_memory
-        bigint memory_checkpoint_message_id
-        timestamp memory_summarizing_at
-        boolean auto_summarize_enabled
-    }
-    messages {
-        bigint id PK
-        bigint conversation_id FK
-        string role
-        string discord_message_id
-        text content
-        text thinking
-        string emotion
-        json tool_calls
-    }
-    emotions {
-        bigint id PK
-        bigint assistant_id FK
-        string name
-        boolean restricted
-        json vrm_blendshapes
-    }
-    poses {
-        bigint id PK
-        bigint assistant_id FK
-        string name
-        string posture
-        boolean restricted
-        json vrm_blendshapes
-    }
-    pose_animation_files {
-        bigint id PK
-        bigint pose_id FK
-        string path
-        string disk
-    }
-    images {
-        bigint id PK
-        string imageable_type
-        bigint imageable_id
-        string role
-        string path
-        string disk
-    }
-    videos {
-        bigint id PK
-        string videoable_type
-        bigint videoable_id
-        string path
-        string disk
-    }
-    vrm_files {
-        bigint id PK
-        string vrmable_type
-        bigint vrmable_id
-        string path
-        string disk
-    }
-
-    users ||--o{ assistant_user : has
-    assistants ||--o{ assistant_user : has
-    users ||--o{ settings : has
-    assistants ||--o{ settings : has
-    assistant_user o|--o{ conversations : has
-    conversations ||--o{ messages : has
-    assistants o|--o{ emotions : has
-    assistants ||--o{ poses : has
-    poses ||--o| pose_animation_files : has
+    conversations ||--o{ messages : conversation_id
+    users ||--o{ settings : user_id
+    assistants ||--o{ assistant_user : assistant_id
+    users ||--o{ assistant_user : user_id
+    assistants |o--o{ emotions : assistant_id
+    assistants |o--o{ settings : assistant_id
+    archives |o--o{ assistants : archive_id
+    assistants ||--o{ poses : assistant_id
+    poses ||--o| pose_animation_files : pose_id
+    world_sessions |o--o{ conversations : world_session_id
+    conversations ||--o{ conversation_observers : conversation_id
+    conversations ||--o| sentiments : conversation_id
     assistants ||--o| vrm_files : vrmable
-    assistants ||--o| images : card_image
+    assistants ||--o| images : imageable
     emotions ||--o| images : imageable
     emotions ||--o| videos : videoable
     messages ||--o| images : imageable
+    messages ||--o| videos : videoable
 ```
 
-`images`, `videos`, and `vrm_files` are polymorphic; the diagram names only model types used by current code. `memory_checkpoint_message_id` is an unsigned ID marker but has no database foreign-key constraint.
+- **`conversations`** has an `owner` and a `counterpart`, each a user or an assistant (`owner_type`, `owner_id` and the same for the counterpart). `world_session_id` is set for the conversations of a world.
+- **`messages`** has a `speaker` in the same form. `role` is `user`, `assistant` or `tool_call`, which is the record of a tool an assistant used.
+- **`conversation_observers`** has one row for each user who listened to a conversation between residents.
+- **`settings`** has one row per user and assistant, with everything they choose in a JSON column: models, voice, theme.
+- **`memory_checkpoint_message_id`** of a conversation is the last message already summarized. It has no foreign key.
 
-## Archives, tags, and providers
+## Archives
 
 ```mermaid
 erDiagram
-    users {
-        bigint id PK
-    }
-    archives {
-        bigint id PK
-        bigint user_id FK
-        string name
-        text description
-    }
-    archive_entries {
-        bigint id PK
-        bigint archive_id FK
-        string title
-        text content
-        vector embedding
-        json keywords
-    }
-    tags {
-        bigint id PK
-        bigint user_id FK
-        string name
-    }
-    taggables {
-        bigint tag_id FK
-        string taggable_type
-        bigint taggable_id
-    }
-    ai_providers {
-        bigint id PK
-        bigint user_id FK
-        string name
-        string url
-        text api_key
-        string format
-        json config_schema
-    }
-    ai_models {
-        bigint id PK
-        bigint provider_id FK
-        string name
-        string endpoint
-        string thinking_key
-        json config
-        json additional_config
-        boolean supports_tools
-    }
-    image_gen_providers {
-        bigint id PK
-        bigint user_id FK
-        string name
-        string url
-        text api_key
-        string format
-        json prompt
-        json config_schema
-    }
-    image_gen_models {
-        bigint id PK
-        bigint provider_id FK
-        string name
-        string endpoint
-        json prompt
-        json config
-        json additional_config
-    }
-    voice_providers {
-        bigint id PK
-        string name UK
-        string url
-        text api_key
-        string format
-        text instructions
-        json prompt
-    }
-    voice_models {
-        bigint id PK
-        bigint provider_id FK
-        string name
-        string endpoint
-        json voices
-        json config
-        json prompt
-    }
-
-    users ||--o{ archives : owns
-    archives ||--o{ archive_entries : contains
-    users ||--o{ tags : owns
-    tags ||--o{ taggables : tags
-    archive_entries ||--o{ taggables : tagged_as
-    users ||--o{ ai_providers : owns
-    ai_providers ||--o{ ai_models : has
-    users ||--o{ image_gen_providers : owns
-    image_gen_providers ||--o{ image_gen_models : has
-    voice_providers ||--o{ voice_models : has
+    users ||--o{ archives : user_id
+    archives ||--o{ archive_entries : archive_id
+    users ||--o{ tags : user_id
+    tags ||--o{ taggables : tag_id
+    archive_entries ||--o{ taggables : taggable
 ```
 
-Voice providers are global in the schema; LLM and image providers belong to users. API keys use Laravel's encrypted cast and are hidden from serialized models.
+An archive belongs to a user, and any of their assistants can use it. `embedding` is a vector of 768 numbers, filled by a job after the entry is saved.
 
-## Worlds and Discord
+## AI providers
 
 ```mermaid
 erDiagram
-    users {
-        bigint id PK
-    }
-    assistants {
-        bigint id PK
-    }
-    assistant_user {
-        bigint id PK
-        bigint assistant_id FK
-        bigint user_id FK
-    }
-    worlds {
-        bigint id PK
-        string slug
-        string environment_disk
-        string environment_path
-        text assistant_context_prompt
-        text npc_context_prompt
-        json settings
-        json layout
-    }
-    world_user {
-        bigint id PK
-        bigint world_id FK
-        bigint user_id FK
-    }
-    world_sessions {
-        bigint id PK
-        bigint world_user_id FK
-        string title
-        json position
-    }
-    world_residents {
-        bigint id PK
-        bigint world_id FK
-        bigint assistant_id FK
-        json position
-        json rotation
-        string behavior
-        json behavior_settings
-        text opening_message
-        text custom_prompt
-    }
-    resident_activities {
-        bigint id PK
-        bigint world_session_id FK
-        bigint world_resident_id FK
-        string source
-        string verb
-        string target
-        string activity
-        text reason
-        string zone_id
-        string outcome
-        text outcome_reason
-        timestamp finished_at
-    }
-    world_session_residents {
-        bigint id PK
-        bigint world_session_id FK
-        bigint world_resident_id FK
-        json position
-        json rotation
-        string spot_id
-        string activity_id
-        string posture
-        json exit_position
-    }
-    conversations {
-        bigint id PK
-        bigint assistant_user_id FK
-        bigint world_session_id FK
-        string discord_channel_id
-    }
-    discord_servers {
-        bigint id PK
-        string discord_guild_id UK
-        string name
-    }
-    discord_channels {
-        bigint id PK
-        bigint discord_server_id FK
-        string discord_channel_id UK
-        string name
-    }
-    assistant_discord_servers {
-        bigint id PK
-        bigint assistant_user_id FK
-        bigint discord_server_id FK
-        json prompt
-    }
-    assistant_discord_channels {
-        bigint id PK
-        bigint assistant_user_id FK
-        bigint discord_channel_id FK
-        string trigger_mode
-        json prompt
-    }
-    tracks {
-        bigint id PK
-        string trackable_type
-        bigint trackable_id
-        string path
-    }
-    images {
-        bigint id PK
-        string imageable_type
-        bigint imageable_id
-        string role
-    }
-
-    users ||--o{ assistant_user : accesses
-    assistants ||--o{ assistant_user : shared_with
-    users ||--o{ world_user : accesses
-    worlds ||--o{ world_user : shared_with
-    world_user ||--o{ world_sessions : owns
-    world_sessions o|--o{ conversations : scopes
-    assistant_user o|--o{ conversations : owns
-    worlds ||--o{ world_residents : contains
-    assistants ||--o{ world_residents : placed_as
-    world_sessions ||--o{ resident_activities : records
-    world_residents ||--o{ resident_activities : performs
-    world_sessions ||--o{ world_session_residents : saves
-    world_residents ||--o{ world_session_residents : restored_as
-    discord_servers ||--o{ discord_channels : contains
-    assistant_user ||--o{ assistant_discord_servers : configures
-    discord_servers ||--o{ assistant_discord_servers : configured_for
-    assistant_user ||--o{ assistant_discord_channels : configures
-    discord_channels ||--o{ assistant_discord_channels : configured_for
-    worlds ||--o| tracks : trackable
-    worlds ||--o{ images : card_or_portrait
+    users ||--o{ ai_providers : user_id
+    ai_providers ||--o{ ai_models : provider_id
+    voice_providers ||--o{ voice_models : provider_id
+    users ||--o{ image_gen_providers : user_id
+    image_gen_providers ||--o{ image_gen_models : provider_id
+    users ||--o{ video_gen_providers : user_id
+    video_gen_providers ||--o{ video_gen_models : provider_id
+    video_gen_models |o--o{ videos : video_gen_model_id
+    images |o--o{ videos : first_frame_image_id
+    users ||--o{ voice_providers : user_id
 ```
 
-DM rows are represented by `discord_channels.discord_server_id = null`. A Discord conversation stores the external channel snowflake directly; it does not foreign-key to `discord_channels`.
+The four types have the same shape: a provider belongs to a user and has many models. API keys are encrypted. `videos` holds emotion videos and generated ones; the generation columns are empty on emotion videos.
 
-## Framework infrastructure
-
-Laravel also creates the following infrastructure tables. They support session auth, Sanctum tokens, cached progress/settings, and the default database queue, but are not domain entities.
+## Discord
 
 ```mermaid
 erDiagram
-    users {
-        bigint id PK
-    }
-    sessions {
-        string id PK
-        bigint user_id FK
-        text payload
-        int last_activity
-    }
-    personal_access_tokens {
-        bigint id PK
-        string tokenable_type
-        bigint tokenable_id
-        string token UK
-        text abilities
-        timestamp expires_at
-    }
-    password_reset_tokens {
-        string email PK
-        string token
-    }
-    cache {
-        string key PK
-        text value
-        bigint expiration
-    }
-    cache_locks {
-        string key PK
-        string owner
-        bigint expiration
-    }
-    jobs {
-        bigint id PK
-        string queue
-        text payload
-        int attempts
-        int available_at
-    }
-    job_batches {
-        string id PK
-        string name
-        int total_jobs
-        int pending_jobs
-        int failed_jobs
-        text options
-    }
-    failed_jobs {
-        bigint id PK
-        string uuid UK
-        string connection
-        string queue
-        text payload
-        text exception
-    }
-
-    users o|--o{ sessions : authenticates
-    users o|--o{ personal_access_tokens : tokenable
+    assistant_user ||--o{ assistant_discord_servers : assistant_user_id
+    discord_servers ||--o{ assistant_discord_servers : discord_server_id
+    assistant_user ||--o{ assistant_discord_channels : assistant_user_id
+    discord_channels ||--o{ assistant_discord_channels : discord_channel_id
+    discord_servers |o--o{ discord_channels : discord_server_id
 ```
 
-The two user edges are logical Eloquent/authentication relationships rather than declared database foreign keys. `personal_access_tokens` is polymorphic even though `User` is the current authenticatable model. `password_reset_tokens.email` is likewise a logical link to users. Cache and queue tables have no domain foreign keys.
+A direct message is a `discord_channels` row without a server. A conversation in Discord keeps the channel's Discord id in `conversations.discord_channel_id`, without a foreign key.
+
+## Worlds and sessions
+
+```mermaid
+erDiagram
+    assistants ||--o{ world_residents : assistant_id
+    users ||--o{ world_user : user_id
+    world_user ||--o{ world_sessions : world_user_id
+    world_sessions ||--o{ resident_activities : world_session_id
+    world_residents ||--o{ resident_activities : world_resident_id
+    world_sessions ||--o{ world_session_residents : world_session_id
+    world_residents ||--o{ world_session_residents : world_resident_id
+    regions |o--o{ worlds : spawn_region_id
+    regions |o--o{ world_sessions : region_id
+    regions ||--o{ passage_links : region_id
+    regions ||--o{ passage_links : target_region_id
+    worlds ||--o{ regions : world_id
+    worlds ||--o{ world_user : world_id
+    worlds ||--o{ world_residents : world_id
+    regions ||--o{ world_residents : region_id
+    regions ||--o{ world_session_residents : region_id
+    regions ||--o{ activity_terms : region_id
+    ai_models |o--o{ worlds : narrator_model_id
+    world_residents |o--o{ activity_terms : vendor_resident_id
+    world_sessions ||--o{ world_session_objects : world_session_id
+    regions ||--o{ world_session_objects : region_id
+    worlds ||--o{ images : imageable
+    regions ||--o{ images : imageable
+    regions ||--o| tracks : trackable
+```
+
+- **`regions`** has the environment file and its `layout`: the floors, zones, objects, spots and passages read from the file's markers. Objects, activities and passages are referenced by their id in that layout, so `object_id`, `activity_id` and `passage_id` have no foreign key.
+- **`world_residents`** places an assistant or NPC in a region. `world_session_residents` is where they are in one session.
+- **`world_sessions`** belongs to `world_user`, the pair of a user and a world.
+- **`resident_activities`** is the log of what each resident did in a session.
+
+## Items and inventories
+
+```mermaid
+erDiagram
+    worlds ||--o{ items : world_id
+    worlds ||--o{ starting_inventories : world_id
+    world_residents |o--o{ starting_inventories : world_resident_id
+    regions |o--o{ starting_inventories : region_id
+    starting_inventories ||--o{ starting_inventory_items : starting_inventory_id
+    items ||--o{ starting_inventory_items : item_id
+    world_sessions ||--o{ inventories : world_session_id
+    world_residents |o--o{ inventories : world_resident_id
+    regions |o--o{ inventories : region_id
+    inventories ||--o{ inventory_items : inventory_id
+    items ||--o{ inventory_items : item_id
+    world_sessions ||--o{ handover_requests : world_session_id
+    conversations ||--o{ handover_requests : conversation_id
+    inventories ||--o{ handover_requests : inventory_id
+    world_sessions ||--o{ credit_transactions : world_session_id
+    inventories |o--o{ credit_transactions : from_inventory_id
+    inventories |o--o{ credit_transactions : to_inventory_id
+    sounds |o--o{ items : sound_id
+    facts |o--o{ items : reveals_fact_id
+    world_sessions ||--o{ item_transfers : world_session_id
+    inventories |o--o{ item_transfers : from_inventory_id
+    inventories |o--o{ item_transfers : to_inventory_id
+    items ||--o{ item_transfers : item_id
+    world_sessions |o--o{ items : world_session_id
+    world_residents |o--o{ items : made_by_resident_id
+    archive_entries |o--o{ items : state_entry_id
+    assistants |o--o{ items : offered_by_assistant_id
+    items ||--o| images : imageable
+```
+
+- `starting_inventories` is what a new session is created with, and `inventories` is what each session has. `holder` says whether it belongs to the player, a resident or an object.
+- An empty amount (`null`) means unlimited.
+- An item with a `world_session_id` was made by a resident and exists only in that session.
+- `credit_transactions` and `item_transfers` are the log of everything that changed hands.
+
+## Facts and quests
+
+```mermaid
+erDiagram
+    world_residents ||--o{ facts : world_resident_id
+    facts ||--o{ fact_relays : fact_id
+    world_residents ||--o{ fact_relays : world_resident_id
+    world_sessions ||--o{ known_facts : world_session_id
+    facts ||--o{ known_facts : fact_id
+    world_sessions ||--o{ fact_acknowledgements : world_session_id
+    facts ||--o{ fact_acknowledgements : fact_id
+    world_residents ||--o{ fact_acknowledgements : world_resident_id
+    world_sessions ||--o{ reveal_attempts : world_session_id
+    facts |o--o{ reveal_attempts : fact_id
+    world_residents |o--o{ reveal_attempts : world_resident_id
+    worlds ||--o{ campaigns : world_id
+    worlds ||--o{ quests : world_id
+    campaigns |o--o{ quests : campaign_id
+    world_sessions ||--o{ world_session_quests : world_session_id
+    quests ||--o{ world_session_quests : quest_id
+    world_session_quests ||--o{ quest_events : world_session_quest_id
+    world_sessions ||--o{ quest_offers : world_session_id
+    world_session_quests ||--o{ quest_offers : world_session_quest_id
+    conversations ||--o{ quest_offers : conversation_id
+    world_residents ||--o{ quest_offers : world_resident_id
+    world_sessions ||--o{ world_session_campaigns : world_session_id
+    campaigns ||--o{ world_session_campaigns : campaign_id
+```
+
+- `facts`, `quests` and `campaigns` are the configuration of a world. The other tables record one session.
+- `fact_relays` lists other residents who act on a fact once the player knows it, and `fact_acknowledgements` records which residents the player has told a fact they learned.
+- A quest's steps, conditions and endings are one JSON `definition`. `world_session_quests` has one row for each time it was started (`run`), and `quest_events` is its log.
+
+## Polymorphic relations
+
+`images`, `videos`, `vrm_files`, `tracks`, `taggables` and the parties of a conversation store a short name in their type column, such as `assistant` or `region`. `AppServiceProvider` has the list of names.
+
+## Framework tables
+
+Laravel's own tables are `sessions` (logins), `personal_access_tokens` (Sanctum tokens, such as the Discord service's), `password_reset_tokens`, `cache`, `cache_locks`, `jobs`, `job_batches` and `failed_jobs`.
 
 ---
 

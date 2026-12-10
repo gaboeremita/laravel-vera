@@ -1,17 +1,17 @@
 # VERA architecture diagrams
 
-This suite is the visual, code-grounded map of VERA. It reflects the repository at commit `68c00ca`; routes, migrations, models, jobs, and runtime code take precedence over narrative claims in the root documentation.
+These pages show in diagrams how VERA is built. [ARCHITECTURE.md](../../ARCHITECTURE.md) explains the same parts in text.
 
 ## Reading order
 
-1. [System context and containers](01-system-context.md) — boundaries, actors, channels, runtimes, and storage.
-2. [Conversation runtime](02-conversation-runtime.md) — the end-to-end web, voice, image, agent, Telegram, and Discord paths.
-3. [Data model](03-data-model.md) — overview and domain ERDs derived from migrations and Eloquent relationships.
-4. [RAG and long-term memory](04-rag-and-memory.md) — archive ingestion, retrieval, hybrid search, and summarization.
-5. [Provider resolution](05-provider-resolution.md) — LLM, embedding, STT, TTS, and image-generation selection.
-6. [Avatar and World runtime](06-avatar-and-world.md) — VRM assets, poses, world loading, movement, resident agency, swimming, sessions, music, and persistence.
-7. [Deployment and operations](07-deployment-and-operations.md) — runtime topology, queue behavior, retries, and failure handling.
-8. [Code-grounded caveats](08-code-grounded-caveats.md) — meaningful gaps between implementation, configuration, and README wording.
+1. [System context and containers](01-system-context.md): the people, services and storage around VERA, and its main parts
+2. [Conversation runtime](02-conversation-runtime.md): a message from start to finish, the commands, and what differs in Discord and Telegram
+3. [Data model](03-data-model.md): the tables and how they are related
+4. [RAG and long-term memory](04-rag-and-memory.md): the archive, its search, and the conversation summaries
+5. [Provider resolution](05-provider-resolution.md): how the LLM, voice, image and video models are chosen
+6. [Avatar and World runtime](06-avatar-and-world.md): avatars, poses, sessions, movement and residents
+7. [Deployment and operations](07-deployment-and-operations.md): the processes that have to run, the queued jobs and what happens when something fails
+8. [Known gaps](08-code-grounded-caveats.md): behavior that can surprise, and what this repository doesn't include
 
 ## Diagram legend
 
@@ -24,21 +24,20 @@ The diagrams use the same visual vocabulary throughout:
 - rose: external services
 - dashed arrows: optional, asynchronous, or fallback paths
 
-Mermaid is intentionally limited to broadly supported `flowchart`, `sequenceDiagram`, `stateDiagram-v2`, and `erDiagram` syntax. Labels avoid HTML, icons, and renderer-specific extensions.
+Use only `flowchart`, `sequenceDiagram`, `stateDiagram-v2` and `erDiagram`, without HTML or icons in the labels.
 
-## Source-of-truth map
+## Where to look in the code
 
-| Concern | Primary implementation |
+| Topic | Start at |
 | --- | --- |
-| HTTP surface and auth boundary | `routes/web.php`, `routes/api.php`, `AuthController`, `ResolvesAssistantUser`, `WorldPolicy` |
-| Conversation orchestration | `ChatMessageHandler`, `ChatTurnRunner`, channel profiles in `Services/Chat/Channels`, `PromptDirector`, `ChatModelRunner`, `AgentLoopRunner` |
-| RAG and memory | `ArchiveController`, `SearchArchiveEntries`, `EmbedArchiveEntry`, `SummarizeConversation` |
-| Provider selection | `LlmManager`, `TtsManager`, `ImageGenManager`, `AppServiceProvider` |
-| Channel adapters | `TelegramPollCommand`, `TelegramService`, `DiscordController`, `Chat\ChatMessageController`, `Chat\DiscordMessageController` |
-| 3D runtime | `WorldPage`, `WorldScene`, `WorldEnvironment`, `FirstPersonController`, `ResidentController`, `residentActions`, `worldNavigation`, `useResidentAgency`, `VrmAvatar` |
-| Resident agency | `ParseEnvironmentLayout`, `ResolveWorldState`, `BuildResidentWorldPrompt`, `WorldToolbox` and `Tools/World/*`, `ResidentDecisionController` with `MakeResidentDecision`, `ResidentActivityController`, `ResidentStateController` |
-| Persistence | `database/migrations`, `app/Models` |
-| Runtime configuration | `config/ai.php`, `config/agent.php`, `config/queue.php`, `config/filesystems.php`, `.env.example` |
+| Routes and access | `routes/web.php`, `routes/api.php`, `AppServiceProvider::bindRouteRecords()`, `WorldPolicy` |
+| Chat | `ChatMessageHandler`, `ChatTurnRunner`, `app/Services/Chat/Channels`, `PromptDirector`, `AgentLoopRunner` |
+| Archive and memory | `SaveArchive`, `SearchArchiveEntries`, `EmbedArchiveEntry`, `SummarizeConversation` |
+| AI models | `ProviderManager` and its four managers |
+| Discord and Telegram | `DiscordMessageController`, `DiscordController`, `TelegramPollCommand` |
+| Worlds in the browser | `WorldPage`, `WorldScene`, `FirstPersonController`, `ResidentController`, `useResidentAgency` |
+| Worlds on the server | `ParseEnvironmentLayout`, `RegionLayout`, `WorldToolbox`, `MakeResidentDecision` |
+| Settings | `config/ai.php`, `config/agent.php`, `.env.example` |
 
 ---
 

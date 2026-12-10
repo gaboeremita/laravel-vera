@@ -1,8 +1,8 @@
 # Avatar and World runtime
 
-VERA has two presentation modes. Image portraits use emotion images/videos and `[emotion: name]` tags. `avatar3d` assistants use a VRM file, poses, blendshapes, and optional VRMA/FBX animation files with `[pose: name]` tags. Worlds place only VRM-backed assistants or NPCs as residents.
+An assistant has either a portrait, which shows emotions, or a 3D avatar, which plays poses. Only assistants and NPCs with a 3D avatar can live in a world. [ARCHITECTURE.md](../../ARCHITECTURE.md#worlds) explains worlds in text.
 
-## Asset and runtime relationships
+## Files and where they are used
 
 ```mermaid
 flowchart TB
@@ -18,10 +18,12 @@ flowchart TB
     pose --> portraitRuntime
 
     assistant --> resident["WorldResident placement"]
-    world["World"] --> resident
-    world --> glb["Environment GLB"]
+    world["World"] --> region["Region"]
     world --> card["Card and portrait images"]
-    world --> track["Optional MP3 or WAV track"]
+    region --> card
+    region --> resident
+    region --> glb["Environment GLB"]
+    region --> track["Optional MP3 or WAV track"]
     glb --> worldRuntime["React Three Fiber WorldScene"]
     resident --> worldRuntime
     vrm --> worldRuntime
@@ -30,28 +32,29 @@ flowchart TB
 
     classDef core fill:#ede9fe,stroke:#7c3aed,color:#2e1065
     classDef store fill:#dcfce7,stroke:#16a34a,color:#052e16
-    class assistant,emotion,pose,resident,world,portraitRuntime,worldRuntime,music core
+    class assistant,emotion,pose,resident,world,region,portraitRuntime,worldRuntime,music core
     class emotionImage,emotionVideo,vrm,animation,glb,card,track store
 ```
 
-## World entry and session lifecycle
+## Entering a world
 
 ```mermaid
 stateDiagram-v2
     [*] --> SessionList
-    SessionList --> SessionCreated: Create session
+    SessionList --> SessionCreated: Create session, needs a spawn point
     SessionList --> Loading: Select existing session
     SessionCreated --> Loading: Navigate with session ID
     Loading --> Error: World, environment, or session unavailable
-    Loading --> Entering: World JSON and optional session loaded
+    Loading --> Entering: World and session loaded
     Entering --> Error: GLB load or collision build fails
     Entering --> Ready: Walkable spawn resolved
     Ready --> Exploring: Pointer lock and movement enabled
-    Exploring --> Chatting: Resident within 2.2 units and interact
-    Chatting --> Exploring: Close chat
+    Exploring --> Chatting: C within 4 m of a resident
+    Chatting --> Exploring: Close chat, or more than 12 m apart
+    Exploring --> Loading: Passage to another region
     Exploring --> Saving: Every 10 seconds or exit
     Chatting --> Saving: Component unmount or exit
-    Saving --> Exploring: Position PUT succeeds
+    Saving --> Exploring: Position saved
     Saving --> SessionList: Exit
     Saving --> SessionList: Session no longer exists
     Error --> SessionList: Return
@@ -68,22 +71,22 @@ sequenceDiagram
     participant Resident as ResidentController
     participant Chat as WorldChat
 
-    User->>Page: Open world with session query parameter
+    User->>Page: Open world with a session
     Page->>API: GET world
     Page->>API: GET sessions
-    API-->>Page: World assets, residents, saved position
+    API-->>Page: Region, residents, saved position
     Page->>Scene: Mount with environment URL and initial position
     Scene->>Env: Load GLB
-    Env->>Collision: Build octree, bounds, and candidate spawn
+    Env->>Collision: Build collision geometry and a free starting position
     Collision-->>Scene: Collision world and valid spawn
-    Scene->>Collision: Restore saved camera position or use spawn
-    loop Residents within 30 units
+    Scene->>Collision: Restore saved position or use spawn
+    loop Residents, stationary ones within 30 m
         Scene->>Resident: Lazy-load VRM and update behavior
     end
     Scene-->>Page: Ready
     User->>Scene: WASD and pointer movement
     Scene->>Collision: Stepped collision-aware move
-    Scene-->>Page: Changed camera position
+    Scene-->>Page: Changed position
     User->>Chat: Interact with nearby resident
     Chat->>API: Find or create conversation scoped to world session
     Chat->>API: Send message with world ID
@@ -92,35 +95,40 @@ sequenceDiagram
     Page->>API: Persist position every 10 seconds and on unmount
 ```
 
-## Resident behavior and pose state
+## What a resident is doing
 
 ```mermaid
 stateDiagram-v2
     [*] --> Unloaded
-    Unloaded --> Deferred: Farther than 30 units
-    Unloaded --> LoadingVRM: Valid spawn or saved state, URL present, within 30 units
+    Unloaded --> Deferred: Stationary and farther than 30 m
+    Unloaded --> LoadingVRM: Moving behavior, or within 30 m
+    Deferred --> LoadingVRM: Within 30 m
     LoadingVRM --> Idle: VRM loaded, posture default pose held
-    Idle --> Roaming: Behavior is roam, world unpaused, player near
-    Roaming --> Idle: Paused or behavior stationary
+    Idle --> Roaming: Behavior is roam
+    Roaming --> Idle: World paused
     Idle --> Routing: go_to, follow, use, wander, plan step
     Routing --> Idle: Arrived, failed after re-plans, or interrupted
     Routing --> OnSpot: Arrived at a spot with a resting posture
-    OnSpot --> Routing: Next move stands her up
+    OnSpot --> Routing: Next move stands them up
     Idle --> Swimming: Water deeper than 1.1 m
     Swimming --> AtEdge: Stopped beside the pool wall
     AtEdge --> Swimming: Moves again
     Swimming --> Idle: Water shallower than 0.9 m
     Idle --> PoseActive: Chat, activity or plan step triggers a pose
-    OnSpot --> PoseActive: Pose in her posture
+    OnSpot --> PoseActive: Pose in their posture
     PoseActive --> Idle: Pose finishes and eases back
     Idle --> Disposed: Component unmount
 ```
 
-Residents move along navigation-grid routes through the same collision world as the player, keep to the middle of doors, take steps straight on, and recover from getting stuck by stepping back, then routing around the failed spot. Each posture has its own default pose; on a spot her hips are fitted to the marked surface. In deep water she floats and swims, and rests at the pool's edge when she stops beside it. Autonomous residents choose their next step themselves while the user is present and active, with a thought bubble showing the reason and action. Each resident's position, spot and posture are saved per session and restored on return; the player's camera position is saved alongside.
+**Movement.** Residents follow routes on a navigation grid, through the same collision geometry as the player. A resident who gets stuck steps back and takes another route.
+
+**Postures.** Each posture has its own default pose. On a seat or bed, the resident's hips are fitted to the marked surface. In water deeper than 1.1 m they swim, and they rest at the edge when they stop beside it.
+
+**Autonomous residents** choose their next step while the user is present. A thought bubble shows the reason and the action.
 
 ## Player interaction
 
-The player is a first-person view with no body. `FirstPersonController` keeps a player state (foot position, movement mode, posture, held spot and activity) that every other part of the world reads, so swimming and postures never skew positions sent to residents or saved to the session.
+The player is a first-person view with no body. `FirstPersonController` keeps their position at the feet, with the way they move, their posture and the spot they hold. Everything else in the world reads that state, and the session saves that position.
 
 ```mermaid
 stateDiagram-v2
@@ -138,18 +146,18 @@ stateDiagram-v2
     InActivity --> Walking: Ring fills, or WASD cancels
 ```
 
-- **Location**: `LocationTracker` resolves the innermost zone and floor every 150 ms with a client port of `ResolveWorldState`, and the page shows a title card on crossings (not when re-entering a zone left under 2 s earlier) and a readout above the minimap.
-- **Swimming**: the body keeps walking the pool floor through the collision world, so walls and steps still collide; only the view floats just above the surface. The depths are the residents' own.
-- **Discovery**: object markers are points with no mesh, so `SpotBeacons` draws at them: a breathing dot at objects within 6 m, and for the focused object (within 2.5 m, preferring the one looked at) a shader ring per spot and a light column. E opens the object card, G the zone card; arrows and Enter choose an activity.
-- **Activities**: resting activities glide the view onto the spot at that posture's eye height with limited look-around; standing and zone activities fill a 3 s ring. The user holds spots in the same `occupiedSpots` map residents use, so neither can take the other's spot.
-- **Residents knowing**: chat messages and idle decisions carry `userState`, resolved against the layout into the "the user is" line. Each activity becomes an action line for residents who can see the user (same floor, within 15 m, line of sight, within 4 m or facing within 110°): the resident in the open conversation gets it as the user's message and replies; every other onlooker records a first-person observation of her own through `POST /api/worlds/{world}/sessions/{session}/residents/{resident}/observations`. Idle decisions include her last 6 conversation messages, so observations reach them too.
-- **Facing the user**: a resident turns toward the user once when a conversation opens and again each time she strikes a pose in it, waiting until she is still; otherwise she keeps her direction, and one holding a seat, bed or lounger keeps its direction.
+- **Location.** `LocationTracker` finds the player's floor and innermost zone every 150 ms. The page shows a title when they enter another zone, and the name above the map.
+- **Swimming.** The player walks on the bottom of the pool, so walls and steps still stop them, and the view floats above the surface.
+- **Objects.** `SpotBeacons` draws a dot at the objects within 6 m, and highlights the one in reach, within 2.5 m. `E` opens what the object offers and `G` what the zone offers.
+- **Activities.** Resting ones move the view to the spot. The others fill a ring for 3 seconds. The player and the residents can't take the same spot.
+- **What residents notice.** Each message and each decision of a resident includes where the player is and what they are doing. When the player does something, the residents who can see them record it through the `observations` route: those on the same floor, within 15 m and with nothing in between, who are within 4 m or facing the player.
+- **Facing.** A resident turns toward the player when a conversation opens and when they play a pose in it, unless they hold a seat or a bed.
 
-## Portrait pose lifecycle
+## Playing a pose
 
 ```mermaid
 flowchart LR
-    reply["LLM reply with qualified pose tag"] --> parse["Client or server validates pose name"] --> trigger["Unique trigger ID"]
+    reply["LLM reply with a pose tag"] --> parse["Pose name checked"] --> trigger["Unique trigger ID"]
     trigger --> blendIn["Capture current bones and blend into clip"]
     blendIn --> play["Play VRMA or retargeted FBX once"]
     play --> hold["Hold static final frame when needed"]
@@ -161,9 +169,9 @@ flowchart LR
     class reply,parse,trigger,blendIn,play,hold,blendOut,idle,facial,decay core
 ```
 
-## Music lifecycle
+## Music
 
-An optional world track starts only after the world reaches `ready`. On track end it fades out over 600 ms, waits 3 seconds, restarts, and fades back in. Mute and volume are client-only; volume persists in `localStorage`, not the database.
+A region's music starts when the region is ready. At the end it fades out, waits 3 seconds and starts again. The browser remembers the volume.
 
 ---
 
