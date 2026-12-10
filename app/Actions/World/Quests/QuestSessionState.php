@@ -2,12 +2,12 @@
 
 namespace App\Actions\World\Quests;
 
-use App\Actions\World\Inventory\ResolveInventory;
 use App\Enums\World\InventoryHolder;
 use App\Models\Assistants\Assistant;
 use App\Models\Assistants\Sentiment;
 use App\Models\User;
 use App\Models\World\Inventory\CreditTransaction;
+use App\Models\World\Inventory\Inventory;
 use App\Models\World\Inventory\ItemTransfer;
 use App\Models\World\Sessions\WorldSession;
 
@@ -37,9 +37,8 @@ class QuestSessionState
         private readonly array $creditsPaid,
     ) {}
 
-    public static function for(WorldSession $session): self
+    public static function for(WorldSession $session, Inventory $player): self
     {
-        $player = app(ResolveInventory::class)->forPlayer($session);
         $residentByInventory = $session->inventories()->where('holder', InventoryHolder::Resident)->pluck('world_resident_id', 'id')->all();
         $handedOver = fn (string $model) => $model::query()
             ->where('world_session_id', $session->id)

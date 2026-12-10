@@ -90,8 +90,8 @@ it('hides another user\'s world items', function () {
     $region = Region::factory()->withLayout()->create();
     $item = worldItem($region);
 
-    $this->actingAs(User::factory()->create())->getJson(route('worlds.items.index', $region->world_id))->assertForbidden();
-    $this->patchJson(route('worlds.items.update', [$region->world_id, $item->id]), itemPayload())->assertForbidden();
+    $this->actingAs(User::factory()->create())->getJson(route('worlds.items.index', $region->world_id))->assertNotFound();
+    $this->patchJson(route('worlds.items.update', [$region->world_id, $item->id]), itemPayload())->assertNotFound();
 });
 
 it('saves the state entry and offering assistant of an item', function () {

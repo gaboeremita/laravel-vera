@@ -2,8 +2,8 @@
 
 namespace App\Http\Controllers\Api\Assistants;
 
+use App\Actions\Assistants\SyncBodyClipPoses;
 use App\Actions\StoreUploadedFile;
-use App\Actions\SyncBodyClipPoses;
 use App\Http\Controllers\Controller;
 use App\Models\Assistants\AssistantUser;
 use Illuminate\Http\JsonResponse;
@@ -36,9 +36,7 @@ class AssistantVrmController extends Controller
     {
         $vrm = $assistantUser->assistant->vrm;
 
-        if ($vrm === null) {
-            return response()->json(['message' => 'No VRM file found.'], 404);
-        }
+        abort_if($vrm === null, 404, 'No VRM file found.');
 
         $vrm->forgetLod();
         $this->storeUploadedFile->delete($vrm);

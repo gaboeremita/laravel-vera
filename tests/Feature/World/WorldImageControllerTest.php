@@ -99,7 +99,7 @@ it('returns 404/403 uploading an image for a world the user has no access to', f
 
     $this->actingAs($user)->postJson(route('worlds.image.card.store', $world), [
         'image' => UploadedFile::fake()->image('card.png'),
-    ])->assertForbidden();
+    ])->assertNotFound();
 });
 
 it('uploads and deletes region images separately from the world images', function () {

@@ -3,9 +3,17 @@
 namespace App\Services\AgentLoop\Tools\World\Quests;
 
 use App\Actions\World\Creator\ResetQuestAsCreator;
+use App\Models\World\Sessions\WorldSession;
 
 class ResetQuestTool extends CreatorQuestTool
 {
+    public function __construct(
+        WorldSession $session,
+        private readonly ResetQuestAsCreator $resetQuestAsCreator,
+    ) {
+        parent::__construct($session);
+    }
+
     public function name(): string
     {
         return 'reset_quest';
@@ -23,7 +31,7 @@ class ResetQuestTool extends CreatorQuestTool
 
     public function handle(array $arguments): array
     {
-        app(ResetQuestAsCreator::class)->handle($this->session, $this->quest($arguments));
+        $this->resetQuestAsCreator->handle($this->session, $this->quest($arguments));
 
         return ['status' => 'reset'];
     }

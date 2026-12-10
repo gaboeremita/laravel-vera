@@ -19,9 +19,6 @@ class LinkPassages
         if ($region->regionLayout()->passage($passageId) === null) {
             throw ValidationException::withMessages(['passage' => 'There is no passage with this id in the region.']);
         }
-        if ($target->world_id !== $region->world_id) {
-            throw ValidationException::withMessages(['targetRegionId' => 'The target region belongs to another world.']);
-        }
         if ($target->regionLayout()->passage($targetPassageId) === null) {
             throw ValidationException::withMessages(['targetPassageId' => 'There is no passage with this id in the target region.']);
         }

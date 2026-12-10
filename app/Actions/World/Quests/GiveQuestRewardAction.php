@@ -2,7 +2,7 @@
 
 namespace App\Actions\World\Quests;
 
-use App\Actions\BuildSentimentsPrompt;
+use App\Actions\Assistants\BuildSentimentsPrompt;
 use App\Actions\World\Inventory\ResolveInventory;
 use App\Actions\World\Inventory\TransferInventory;
 use App\Actions\World\Narration\Narrate;
@@ -42,6 +42,10 @@ class GiveQuestRewardAction
         private readonly RecordQuestEvent $recordQuestEvent,
         private readonly BroadcastQuestRuns $broadcastQuestRuns,
         private readonly LlmManager $llmManager,
+        private readonly ResolveResidentRegion $resolveResidentRegion,
+        private readonly AppendWorldConversationContext $appendWorldConversationContext,
+        private readonly ResolveNarratorModel $resolveNarratorModel,
+        private readonly Narrate $narrate,
     ) {}
 
     public function handle(WorldSessionQuest $run): void
@@ -108,11 +112,11 @@ class GiveQuestRewardAction
     {
         $session = $run->worldSession;
         $assistantUser = $session->assistantUserOf($resident);
-        $region = app(ResolveResidentRegion::class)->handle($session, $resident);
+        $region = $this->resolveResidentRegion->handle($session, $resident);
         $aiModel = $this->llmManager->selectedModel($assistantUser);
 
         $director = (new PromptDirector($resident->assistant->prompt))->withModelPrompts($aiModel);
-        app(AppendWorldConversationContext::class)->handle($director, $resident->assistant, $region);
+        $this->appendWorldConversationContext->handle($director, $resident->assistant, $region);
         $director->except(self::EXCLUDED_PROMPT_SECTIONS);
         $director->append('the reward', implode(' ', array_filter([
             'The user just completed a quest you are part of, and you are the one who rewards them. Read what the story asks of you, how the user did, how you feel about them and what you hold, then decide in character what to give and call the give_reward tool once, with what you say to the user as you hand it over.',
@@ -134,7 +138,7 @@ class GiveQuestRewardAction
             "The user just completed a quest, and its reward comes from {$objectName}. Read what the story asks for, how the user did and what {$objectName} holds, then decide what the user receives and call the give_reward tool once, describing in one to three sentences in second person what they find.",
         ]);
 
-        return [app(ResolveNarratorModel::class)->handle($world), $system];
+        return [$this->resolveNarratorModel->handle($world), $system];
     }
 
     private function situation(WorldSessionQuest $run, string $prose, Inventory $giver, ?Sentiment $sentiment): string
@@ -149,7 +153,7 @@ class GiveQuestRewardAction
             'Total score' => $total !== null ? "{$total}/10" : null,
             'Scores' => $scores->isEmpty() ? null : $scores->map(fn (array $score) => "{$score['dimension']} {$score['score']}/10 ({$score['reason']})")->implode('; '),
             'How you feel about the user (-10 to 10)' => $sentiment === null ? null : collect($sentiment->scores())->map(fn (float $value, string $name) => "{$name} ".BuildSentimentsPrompt::format($value))->implode(', '),
-            'Holding' => app(Narrate::class)->holdings($giver),
+            'Holding' => $this->narrate->holdings($giver),
             'What the story asks of the reward' => $prose,
         ])->filter()->map(fn (string $value, string $label) => "{$label}: {$value}")->implode("\n");
     }

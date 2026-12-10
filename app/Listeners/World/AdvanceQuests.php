@@ -2,6 +2,7 @@
 
 namespace App\Listeners\World;
 
+use App\Actions\World\Inventory\ResolveInventory;
 use App\Actions\World\Quests\BroadcastQuestRuns;
 use App\Actions\World\Quests\EndQuestRun;
 use App\Actions\World\Quests\LookUpOfferCondition;
@@ -42,6 +43,7 @@ class AdvanceQuests
         private readonly StartQuestRun $startQuestRun,
         private readonly EndQuestRun $endQuestRun,
         private readonly BroadcastQuestRuns $broadcastQuestRuns,
+        private readonly ResolveInventory $resolveInventory,
     ) {}
 
     public function handle(QuestTrigger $trigger): void
@@ -80,7 +82,7 @@ class AdvanceQuests
             return;
         }
 
-        $state = QuestSessionState::for($session);
+        $state = QuestSessionState::for($session, $this->resolveInventory->forPlayer($session));
         $changed = [];
         $notices = [];
 

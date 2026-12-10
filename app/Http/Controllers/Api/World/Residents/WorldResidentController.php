@@ -2,12 +2,12 @@
 
 namespace App\Http\Controllers\Api\World\Residents;
 
-use App\Actions\CheckToolCallingSupport;
+use App\Actions\Assistants\CheckToolCallingSupport;
 use App\Actions\World\Quests\FindQuestReferences;
 use App\Enums\AssistantKind;
 use App\Enums\AssistantPortraitType;
 use App\Http\Controllers\Controller;
-use App\Http\Requests\World\UpsertWorldResidentRequest;
+use App\Http\Requests\World\Residents\UpsertWorldResidentRequest;
 use App\Http\Resources\World\WorldResidentResource;
 use App\Models\Assistants\AssistantUser;
 use App\Models\World\Regions\Region;
@@ -17,13 +17,11 @@ use App\Models\World\Sessions\WorldSessionResident;
 use App\Models\World\World;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Support\Facades\DB;
-use Illuminate\Support\Facades\Gate;
 
 class WorldResidentController extends Controller
 {
     public function upsert(UpsertWorldResidentRequest $request, World $world, Region $region, AssistantUser $assistantUser, CheckToolCallingSupport $checkToolCallingSupport): JsonResponse
     {
-        Gate::authorize('update', $world);
         $assistant = $assistantUser->assistant;
         abort_unless($assistant->portrait_type === AssistantPortraitType::Avatar3D && $assistant->vrm()->exists(), 422);
 
@@ -67,7 +65,6 @@ class WorldResidentController extends Controller
      */
     public function move(World $world, Region $region, AssistantUser $assistantUser): JsonResponse
     {
-        Gate::authorize('update', $world);
         $resident = $world->residents()->where('assistant_id', $assistantUser->assistant_id)->firstOrFail();
 
         DB::transaction(function () use ($world, $region, $resident): void {
@@ -99,7 +96,6 @@ class WorldResidentController extends Controller
 
     public function destroy(World $world, Region $region, AssistantUser $assistantUser, FindQuestReferences $findQuestReferences): JsonResponse
     {
-        Gate::authorize('update', $world);
         $resident = $region->residents()->where('assistant_id', $assistantUser->assistant_id)->firstOrFail();
         $findQuestReferences->ensureResidentUnused($resident);
         $resident->delete();

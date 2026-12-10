@@ -20,9 +20,7 @@ class VoiceController extends Controller
 
         $audio = file_get_contents($validated['audio']->getRealPath());
 
-        if ($audio === false) {
-            return response()->json(['message' => 'Failed to read uploaded audio'], 422);
-        }
+        abort_if($audio === false, 422, 'Failed to read uploaded audio');
 
         return response()->json(['text' => $stt->transcribe($audio)]);
     }

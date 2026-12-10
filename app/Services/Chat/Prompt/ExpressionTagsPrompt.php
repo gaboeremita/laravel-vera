@@ -2,7 +2,7 @@
 
 namespace App\Services\Chat\Prompt;
 
-use App\Actions\AppendExpressionTags;
+use App\Actions\Assistants\AppendExpressionTags;
 use App\Contracts\PromptContributor;
 use App\Directors\PromptDirector;
 use App\DTOs\ChatTurnContext;

@@ -33,20 +33,7 @@ class AssessCampaignEnding implements ShouldQueue
             return;
         }
 
-        try {
-            $ending = $assessEnding->forCampaign($campaignEnding);
-        } catch (Throwable $exception) {
-            report($exception);
-            // A failure in one attempt waits for the next; only the last marks the ending failed.
-            if ($this->attempts() < $this->tries) {
-                $this->release($this->backoff);
-
-                return;
-            }
-            $this->fail($exception);
-
-            return;
-        }
+        $ending = $assessEnding->forCampaign($campaignEnding);
 
         $campaignEnding->update(['ending' => $ending, 'ending_status' => EndingStatus::Written]);
         QuestEndingReady::dispatch($campaignEnding->world_session_id, ['campaignId' => $campaignEnding->campaign_id, 'title' => $campaignEnding->campaign->title, 'endingStatus' => EndingStatus::Written->value, 'ending' => AssessQuestEnding::view($ending)]);

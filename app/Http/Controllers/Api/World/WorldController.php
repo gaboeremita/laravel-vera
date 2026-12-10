@@ -2,7 +2,7 @@
 
 namespace App\Http\Controllers\Api\World;
 
-use App\Actions\RenameSentiment;
+use App\Actions\Assistants\RenameSentiment;
 use App\Helpers\SentimentDefinitions;
 use App\Http\Controllers\Controller;
 use App\Http\Requests\World\StoreWorldRequest;
@@ -11,7 +11,6 @@ use App\Http\Resources\World\WorldResource;
 use App\Models\World\World;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Support\Facades\DB;
-use Illuminate\Support\Facades\Gate;
 
 class WorldController extends Controller
 {
@@ -39,8 +38,6 @@ class WorldController extends Controller
 
     public function show(World $world): JsonResponse
     {
-        Gate::authorize('view', $world);
-
         return response()->json((new WorldResource($world->load([
             'regions' => fn ($query) => $query->orderBy('id'),
             'regions.passageLinks',
@@ -54,8 +51,6 @@ class WorldController extends Controller
 
     public function update(UpdateWorldRequest $request, World $world, RenameSentiment $renameSentiment): JsonResponse
     {
-        Gate::authorize('update', $world);
-
         $validated = $request->validated();
         DB::transaction(function () use ($world, $validated, $renameSentiment) {
             $renameSentiment->handle($world, $validated['sentimentDefinitions'] ?? []);
@@ -83,7 +78,6 @@ class WorldController extends Controller
 
     public function destroy(World $world): JsonResponse
     {
-        Gate::authorize('delete', $world);
         DB::transaction(fn () => $world->delete());
 
         return response()->json(status: 204);

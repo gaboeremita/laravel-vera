@@ -110,7 +110,7 @@ it('deletes a world with its regions and their environments, keeping the assista
 it('does not expose another users world', function () {
     $world = World::factory()->create();
 
-    $this->actingAs(User::factory()->create())->getJson(route('worlds.show', $world))->assertForbidden();
+    $this->actingAs(User::factory()->create())->getJson(route('worlds.show', $world))->assertNotFound();
 });
 
 it('includes a resident walk pose animation for world movement', function () {

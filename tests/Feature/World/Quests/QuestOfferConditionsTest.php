@@ -6,7 +6,6 @@ use App\Actions\World\Quests\BuildQuestsPrompt;
 use App\Actions\World\Quests\LookUpOfferCondition;
 use App\Actions\World\Quests\OfferMoment;
 use App\Actions\World\Quests\OfferQuestionStatus;
-use App\Actions\World\Quests\QuestSessionState;
 use App\Actions\World\Quests\RecordQuestEvent;
 use App\Actions\World\Quests\SyncSessionQuests;
 use App\Enums\TurnMode;
@@ -158,7 +157,7 @@ it('records a met condition, and a latched part once it has happened', function 
     app(ResolveInventory::class)->forPlayer($session)->update(['credits' => 10]);
     $moment = offerMomentOf($session, $resident, giverPositions($resident));
     $lookUp = app(LookUpOfferCondition::class);
-    $state = fn () => QuestSessionState::for($session->fresh());
+    $state = fn () => questStateOf($session->fresh());
 
     expect($lookUp->lookUp(ledgerRun($session), "the user has entered {$region->name}", $state(), $moment)['value'])->toBe('hasn\'t happened')
         ->and($lookUp->holds(ledgerRun($session), $state(), $moment))->toBeFalse();
@@ -175,10 +174,7 @@ it('leaves a pending offer alone: no condition line and no check for it', functi
     QuestOffer::factory()->create(['world_session_id' => $session->id, 'world_session_quest_id' => ledgerRun($session)->id, 'conversation_id' => $conversation->id, 'world_resident_id' => $resident->id]);
 
     expect(offerPromptFor($session, $resident))->not->toContain('Offer it only once')
-        ->and((new CheckOfferConditionTool(
-            new OfferQuestTool($session, $conversation, $resident),
-            offerMomentOf($session, $resident, giverPositions($resident)),
-        ))->checkable())->toBeEmpty();
+        ->and(app(CheckOfferConditionTool::class, ['offerQuest' => app(OfferQuestTool::class, ['session' => $session, 'conversation' => $conversation, 'giver' => $resident]), 'moment' => offerMomentOf($session, $resident, giverPositions($resident))])->checkable())->toBeEmpty();
 });
 
 it('gives the checks the sentiment, a quest\'s state and the sums', function () {
@@ -193,7 +189,7 @@ it('gives the checks the sentiment, a quest\'s state and the sums', function () 
     app(SyncSessionQuests::class)->handle($session->fresh());
     app(TransferInventory::class)->handle($player, $residentInventory, 7, [$bread->id => 1], 'gift');
     $moment = offerMomentOf($session, $resident, giverPositions($resident));
-    $lookUp = fn (string $part) => app(LookUpOfferCondition::class)->lookUp(ledgerRun($session), $part, QuestSessionState::for($session->fresh()), $moment);
+    $lookUp = fn (string $part) => app(LookUpOfferCondition::class)->lookUp(ledgerRun($session), $part, questStateOf($session->fresh()), $moment);
 
     expect($lookUp('the user has given you at least 2 bread'))->toBe(['part' => 'how many bread the user has given you', 'value' => '1', 'asks' => 'at least 2'])
         ->and($lookUp('the user has paid you at least 10 credits')['value'])->toBe('7')
@@ -207,7 +203,7 @@ it('reads where the giver stands and who is with them', function () {
     ]]);
     $other = WorldResident::factory()->create(['region_id' => $region->id]);
     $lookUp = app(LookUpOfferCondition::class);
-    $state = QuestSessionState::for($session->fresh());
+    $state = questStateOf($session->fresh());
     $inBooth = [$resident->id => ['x' => -2, 'y' => 0, 'z' => 8]];
 
     $alone = offerMomentOf($session, $resident, ['residents' => $inBooth + [$other->id => ['x' => 5, 'y' => 0, 'z' => -3]]]);
@@ -235,7 +231,7 @@ it('names a named resident in the giver\'s zone, and says when a zone no longer 
         ['othersInTheZone' => ['resident' => $other->id]],
         ['giverIn' => ['region' => $region->id, 'zone' => 'cellar']],
     ]]]]]);
-    $state = QuestSessionState::for($session->fresh());
+    $state = questStateOf($session->fresh());
     $moment = offerMomentOf($session, $resident, ['residents' => [$resident->id => ['x' => 5, 'y' => 0, 'z' => -3], $other->id => ['x' => 6, 'y' => 0, 'z' => -4]]]);
     $lookUp = app(LookUpOfferCondition::class);
 
@@ -255,17 +251,17 @@ it('counts every message the player sent the resident in the session, and none s
     $lookUp = app(LookUpOfferCondition::class);
     $moment = offerMomentOf($session, $resident, giverPositions($resident));
 
-    expect($lookUp->lookUp(ledgerRun($session), 'the user has sent you at least 3 messages', QuestSessionState::for($session->fresh()), $moment)['value'])->toBe('2')
-        ->and($lookUp->holds(ledgerRun($session), QuestSessionState::for($session->fresh()), $moment))->toBeFalse();
+    expect($lookUp->lookUp(ledgerRun($session), 'the user has sent you at least 3 messages', questStateOf($session->fresh()), $moment)['value'])->toBe('2')
+        ->and($lookUp->holds(ledgerRun($session), questStateOf($session->fresh()), $moment))->toBeFalse();
 
     $conversation->messages()->create(['role' => 'user', 'content' => '[creator mode: go on]']);
 
-    expect($lookUp->holds(ledgerRun($session), QuestSessionState::for($session->fresh()), $moment))->toBeTrue();
+    expect($lookUp->holds(ledgerRun($session), questStateOf($session->fresh()), $moment))->toBeTrue();
 });
 
 it('keeps the offer question with the giver until the judge confirms it, then says so, across runs', function () {
     [, , $conversation, , $resident, $session] = offerConditionScenario(null, 'Has the user shown they can keep a secret?');
-    $signal = new SignalQuestionTool($session, $conversation, $resident);
+    $signal = app(SignalQuestionTool::class, ['session' => $session, 'conversation' => $conversation, 'resident' => $resident]);
 
     expect($signal->signallable()->keys()->all())->toBe(['Has the user shown they can keep a secret?'])
         ->and(offerPromptFor($session, $resident))->toContain('Also wait until you are sure of this: Has the user shown they can keep a secret? When you believe the user has shown it, call signal_question.')

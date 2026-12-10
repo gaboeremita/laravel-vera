@@ -6,7 +6,7 @@ use App\Actions\World\Quests\FindQuestReferences;
 use App\Actions\World\Quests\ReconcileQuestRuns;
 use App\Actions\World\Quests\ValidateQuestDefinition;
 use App\Http\Controllers\Controller;
-use App\Http\Requests\World\SaveQuestRequest;
+use App\Http\Requests\World\Quests\SaveQuestRequest;
 use App\Http\Resources\World\QuestResource;
 use App\Models\World\Quests\Quest;
 use App\Models\World\World;
@@ -15,7 +15,6 @@ use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
-use Illuminate\Support\Facades\Gate;
 
 class QuestController extends Controller
 {
@@ -27,8 +26,6 @@ class QuestController extends Controller
      */
     public function index(Request $request, World $world): JsonResponse
     {
-        Gate::authorize('view', $world);
-
         $quests = $this->withSessionCount($world->quests())->orderBy('title')->get()
             ->map(fn (Quest $quest) => (new QuestResource($quest, $this->problems($world, $quest)))->resolve());
 
@@ -37,8 +34,6 @@ class QuestController extends Controller
 
     public function store(SaveQuestRequest $request, World $world): JsonResponse
     {
-        Gate::authorize('update', $world);
-
         $quest = $world->quests()->create($request->attributesForQuest());
 
         return response()->json(['quest' => (new QuestResource($quest))->resolve(), 'warnings' => $request->warnings()], 201);
@@ -46,8 +41,6 @@ class QuestController extends Controller
 
     public function update(SaveQuestRequest $request, World $world, Quest $quest, ReconcileQuestRuns $reconcileQuestRuns): JsonResponse
     {
-        Gate::authorize('update', $world);
-
         DB::transaction(function () use ($request, $quest, $reconcileQuestRuns): void {
             $quest->update($request->attributesForQuest());
             $reconcileQuestRuns->handle($quest);
@@ -60,7 +53,6 @@ class QuestController extends Controller
 
     public function destroy(World $world, Quest $quest, FindQuestReferences $findQuestReferences): JsonResponse
     {
-        Gate::authorize('update', $world);
         $findQuestReferences->ensureQuestUnused($quest);
 
         $quest->delete();

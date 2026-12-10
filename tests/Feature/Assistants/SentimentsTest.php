@@ -1,6 +1,6 @@
 <?php
 
-use App\Actions\BuildSentimentsPrompt;
+use App\Actions\Assistants\BuildSentimentsPrompt;
 use App\Enums\TurnMode;
 use App\Events\World\Quests\ResidentSentimentsChanged;
 use App\Models\Assistants\Sentiment;

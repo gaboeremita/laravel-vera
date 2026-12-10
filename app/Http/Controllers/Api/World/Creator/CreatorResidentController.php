@@ -3,6 +3,7 @@
 namespace App\Http\Controllers\Api\World\Creator;
 
 use App\Actions\World\Residents\PlaceResident;
+use App\Helpers\Points;
 use App\Http\Controllers\Controller;
 use App\Models\Assistants\Sentiment;
 use App\Models\World\Residents\WorldResident;
@@ -22,8 +23,7 @@ class CreatorResidentController extends Controller
     public function summon(Request $request, World $world, WorldSession $session, WorldResident $resident, PlaceResident $placeResident): Response
     {
         $validated = $request->validate([
-            'position' => ['required', 'array:x,y,z'],
-            'position.*' => ['required', 'numeric'],
+            ...Points::rules('position'),
             'facing' => ['required', 'numeric'],
         ]);
 
@@ -38,8 +38,7 @@ class CreatorResidentController extends Controller
         $validated = $request->validate([
             'regionId' => ['required', 'integer'],
             'zoneId' => ['required', 'string', 'max:100'],
-            'position' => ['nullable', 'array:x,y,z'],
-            'position.*' => ['required', 'numeric'],
+            ...Points::rules('position', 'nullable'),
         ]);
         $region = $world->regions()->findOrFail($validated['regionId']);
         $layout = $region->regionLayout();

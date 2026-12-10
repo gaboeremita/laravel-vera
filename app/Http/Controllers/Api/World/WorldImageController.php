@@ -4,40 +4,31 @@ namespace App\Http\Controllers\Api\World;
 
 use App\Http\Controllers\Controller;
 use App\Models\World\World;
-use App\Traits\ManagesRoleImages;
+use App\Traits\ManagesImages;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
-use Illuminate\Support\Facades\Gate;
 
 class WorldImageController extends Controller
 {
-    use ManagesRoleImages;
+    use ManagesImages;
 
     public function storeCard(Request $request, World $world): JsonResponse
     {
-        Gate::authorize('update', $world);
-
-        return $this->storeRoleImage($request, $world, 'card', "worlds/{$world->id}");
+        return $this->storeImage($request, $world->cardImage(), "worlds/{$world->id}/card", ['role' => 'card']);
     }
 
     public function destroyCard(World $world): JsonResponse
     {
-        Gate::authorize('update', $world);
-
-        return $this->destroyRoleImage($world, 'card');
+        return $this->destroyImage($world->cardImage, 'Card image');
     }
 
     public function storePortrait(Request $request, World $world): JsonResponse
     {
-        Gate::authorize('update', $world);
-
-        return $this->storeRoleImage($request, $world, 'portrait', "worlds/{$world->id}");
+        return $this->storeImage($request, $world->portraitImage(), "worlds/{$world->id}/portrait", ['role' => 'portrait']);
     }
 
     public function destroyPortrait(World $world): JsonResponse
     {
-        Gate::authorize('update', $world);
-
-        return $this->destroyRoleImage($world, 'portrait');
+        return $this->destroyImage($world->portraitImage, 'Portrait image');
     }
 }

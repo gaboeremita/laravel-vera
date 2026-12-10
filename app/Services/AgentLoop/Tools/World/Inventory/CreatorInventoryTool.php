@@ -4,6 +4,7 @@ namespace App\Services\AgentLoop\Tools\World\Inventory;
 
 use App\Actions\World\Inventory\DescribeHandover;
 use App\Actions\World\Inventory\ResolveInventory;
+use App\Actions\World\Inventory\TransferInventory;
 use App\Contracts\AgentTool;
 use App\Helpers\Names;
 use App\Models\World\Inventory\Inventory;
@@ -20,7 +21,12 @@ abstract class CreatorInventoryTool implements AgentTool
 {
     public const USER = 'the user';
 
-    public function __construct(protected readonly WorldSession $session) {}
+    public function __construct(
+        protected readonly WorldSession $session,
+        protected readonly TransferInventory $transferInventory,
+        private readonly ResolveInventory $resolveInventory,
+        private readonly DescribeHandover $describeHandover,
+    ) {}
 
     public function parameters(): array
     {
@@ -59,9 +65,8 @@ abstract class CreatorInventoryTool implements AgentTool
 
     protected function holder(string $name): Inventory
     {
-        $resolveInventory = app(ResolveInventory::class);
         if (Names::same(self::USER, $name)) {
-            return $resolveInventory->forPlayer($this->session);
+            return $this->resolveInventory->forPlayer($this->session);
         }
 
         $resident = WorldResident::where('world_id', $this->session->worldUser->world_id)
@@ -69,7 +74,7 @@ abstract class CreatorInventoryTool implements AgentTool
             ->first()
             ?? throw new RuntimeException(sprintf('There is no one called "%s" in this world.', $name));
 
-        return $resolveInventory->forResident($this->session, $resident);
+        return $this->resolveInventory->forResident($this->session, $resident);
     }
 
     /**
@@ -100,6 +105,6 @@ abstract class CreatorInventoryTool implements AgentTool
      */
     protected function described(array $amounts): string
     {
-        return app(DescribeHandover::class)->handle($amounts['credits'], $amounts['items']);
+        return $this->describeHandover->handle($amounts['credits'], $amounts['items']);
     }
 }

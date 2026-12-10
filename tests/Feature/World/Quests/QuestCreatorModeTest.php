@@ -47,7 +47,7 @@ it('gives the character the quest tools only on creator turns', function () {
 
 it('finishes a beat and undoes it with the beats after it, each logged as the creator\'s', function () {
     [, , , , , $session] = creatorQuestScenario();
-    $tool = new SetBeatTool($session);
+    $tool = app(SetBeatTool::class, ['session' => $session]);
 
     $tool->handle(['quest' => 'The Mill', 'beat' => 'a', 'finished' => true]);
     $tool->handle(['quest' => 'The Mill', 'beat' => 'b', 'finished' => true]);
@@ -62,10 +62,10 @@ it('finishes a beat and undoes it with the beats after it, each logged as the cr
 
 it('resets a quest back to its start and keeps what came before in its log', function () {
     [, , , , , $session] = creatorQuestScenario();
-    (new SetQuestFlagTool($session))->handle(['quest' => 'The Mill', 'flag' => 'aDone', 'on' => true]);
+    app(SetQuestFlagTool::class, ['session' => $session])->handle(['quest' => 'The Mill', 'flag' => 'aDone', 'on' => true]);
     $before = QuestEvent::count();
 
-    (new ResetQuestTool($session))->handle(['quest' => 'The Mill']);
+    app(ResetQuestTool::class, ['session' => $session])->handle(['quest' => 'The Mill']);
 
     $run = $session->questRuns()->first();
     expect($run->status)->toBe(QuestStatus::Active)
@@ -78,11 +78,11 @@ it('resets a quest back to its start and keeps what came before in its log', fun
 it('ends a quest, then starts a new run of it, as the creator', function () {
     [, , , , , $session] = creatorQuestScenario();
 
-    (new EndQuestTool($session))->handle(['quest' => 'The Mill', 'outcome' => 'failed']);
+    app(EndQuestTool::class, ['session' => $session])->handle(['quest' => 'The Mill', 'outcome' => 'failed']);
     expect($session->questRuns()->first()->status)->toBe(QuestStatus::Failed)
         ->and(QuestEvent::where('type', QuestEventType::Failed)->sole()->by_creator)->toBeTrue();
 
-    (new StartQuestTool($session))->handle(['quest' => 'The Mill']);
+    app(StartQuestTool::class, ['session' => $session])->handle(['quest' => 'The Mill']);
     expect($session->questRuns()->orderBy('run')->pluck('status')->all())->toEqual([QuestStatus::Failed, QuestStatus::Active]);
 });
 
@@ -90,7 +90,7 @@ it('refuses an edit that names something not in the world, with the configuratio
     [, , , , , $session] = creatorQuestScenario();
     $quest = $session->questRuns()->first()->quest;
 
-    expect(fn () => (new EditQuestTool($session))->handle(['quest' => 'The Mill', 'definition' => json_encode([...$quest->definition, 'beats' => [QuestFactory::beat('a', ['when' => ['enterRegion' => 999]])]])]))
+    expect(fn () => app(EditQuestTool::class, ['session' => $session])->handle(['quest' => 'The Mill', 'definition' => json_encode([...$quest->definition, 'beats' => [QuestFactory::beat('a', ['when' => ['enterRegion' => 999]])]])]))
         ->toThrow(RuntimeException::class, 'Choose a region of this world.');
     expect(WorldSessionQuest::first()->quest->beats())->toHaveCount(4);
 });
@@ -100,6 +100,6 @@ it('refuses an edit that puts a moment of the conversation in a beat, as the con
     $quest = WorldSessionQuest::first()->quest;
     $beats = [QuestFactory::beat('a', ['when' => ['messagesWith' => ['resident' => $resident->id, 'atLeast' => 2]]])];
 
-    expect(fn () => (new EditQuestTool($session))->handle(['quest' => 'The Mill', 'definition' => json_encode([...$quest->definition, 'beats' => $beats])]))
+    expect(fn () => app(EditQuestTool::class, ['session' => $session])->handle(['quest' => 'The Mill', 'definition' => json_encode([...$quest->definition, 'beats' => $beats])]))
         ->toThrow(RuntimeException::class, 'This condition only works in Offer when.');
 });

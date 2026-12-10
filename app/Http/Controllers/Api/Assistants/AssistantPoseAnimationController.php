@@ -2,7 +2,7 @@
 
 namespace App\Http\Controllers\Api\Assistants;
 
-use App\Actions\StorePoseAnimation;
+use App\Actions\Assistants\StorePoseAnimation;
 use App\Enums\Posture;
 use App\Http\Controllers\Controller;
 use App\Models\Assistants\AssistantUser;
@@ -72,9 +72,7 @@ class AssistantPoseAnimationController extends Controller
     {
         $animationFile = $pose?->animationFile;
 
-        if ($animationFile === null) {
-            return response()->json(['message' => 'No pose animation file found.'], 404);
-        }
+        abort_if($animationFile === null, 404, 'No pose animation file found.');
 
         $animationFile->delete();
         PoseAnimationFile::releaseStorage($animationFile->disk, $animationFile->path);

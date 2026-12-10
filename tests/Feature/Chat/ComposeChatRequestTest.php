@@ -1,6 +1,6 @@
 <?php
 
-use App\Actions\ComposeChatRequest;
+use App\Actions\Conversations\ComposeChatRequest;
 use App\DTOs\PromptLayout;
 
 /**

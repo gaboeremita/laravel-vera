@@ -22,6 +22,7 @@ class GrantFlagTool implements AgentTool
     public function __construct(
         private readonly WorldSession $session,
         private readonly WorldResident $resident,
+        private readonly RecordQuestEvent $recordQuestEvent,
     ) {}
 
     public function name(): string
@@ -55,7 +56,7 @@ class GrantFlagTool implements AgentTool
         foreach ($grants as ['run' => $run, 'beat' => $beatId]) {
             $run->mergeState(['flags' => [...($run->state['flags'] ?? []), $flag => ['by' => $this->resident->id, 'reason' => $reason]]]);
             $run->save();
-            app(RecordQuestEvent::class)->handle($run, QuestEventType::FlagSet, $beatId, ['flag' => $flag, 'reason' => $reason, 'residentId' => $this->resident->id, 'residentName' => $this->resident->assistant->name]);
+            $this->recordQuestEvent->handle($run, QuestEventType::FlagSet, $beatId, ['flag' => $flag, 'reason' => $reason, 'residentId' => $this->resident->id, 'residentName' => $this->resident->assistant->name]);
         }
 
         QuestFlagChanged::dispatch($this->session->id);

@@ -3,9 +3,17 @@
 namespace App\Services\AgentLoop\Tools\World\Quests;
 
 use App\Actions\World\Creator\SetQuestFlag;
+use App\Models\World\Sessions\WorldSession;
 
 class SetQuestFlagTool extends CreatorQuestTool
 {
+    public function __construct(
+        WorldSession $session,
+        private readonly SetQuestFlag $setQuestFlag,
+    ) {
+        parent::__construct($session);
+    }
+
     public function name(): string
     {
         return 'set_quest_flag';
@@ -28,7 +36,7 @@ class SetQuestFlagTool extends CreatorQuestTool
     public function handle(array $arguments): array
     {
         $on = (bool) ($arguments['on'] ?? true);
-        app(SetQuestFlag::class)->handle($this->session, $this->quest($arguments), (string) ($arguments['flag'] ?? ''), $on);
+        $this->setQuestFlag->handle($this->session, $this->quest($arguments), (string) ($arguments['flag'] ?? ''), $on);
 
         return ['status' => $on ? 'set' : 'cleared'];
     }

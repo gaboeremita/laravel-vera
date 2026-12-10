@@ -45,11 +45,11 @@ it('lets only the giver offer an available quest', function () {
     [, , $conversation, $region, $resident, $session] = offerScenario();
     $stranger = WorldResident::factory()->create(['region_id' => $region->id]);
 
-    expect((new OfferQuestTool($session, $conversation, $resident))->offerable()->keys()->all())->toBe(['The Flooded Mill'])
-        ->and((new OfferQuestTool($session, $conversation, $stranger))->offerable())->toBeEmpty();
+    expect(app(OfferQuestTool::class, ['session' => $session, 'conversation' => $conversation, 'giver' => $resident])->offerable()->keys()->all())->toBe(['The Flooded Mill'])
+        ->and(app(OfferQuestTool::class, ['session' => $session, 'conversation' => $conversation, 'giver' => $stranger])->offerable())->toBeEmpty();
 
     $session->questRuns()->update(['status' => QuestStatus::Active]);
-    expect((new OfferQuestTool($session, $conversation, $resident))->offerable())->toBeEmpty();
+    expect(app(OfferQuestTool::class, ['session' => $session, 'conversation' => $conversation, 'giver' => $resident])->offerable())->toBeEmpty();
 });
 
 it('shows the offer from the conversation, and accepting starts the quest and tells the giver', function () {
@@ -75,7 +75,7 @@ it('tells the giver an offer is waiting, then that the user accepted it and what
     expect($prompt())->toContain('You have tasks you can ask of the user')
         ->not->toContain('waiting for their answer');
 
-    $tool = new OfferQuestTool($session, $conversation, $resident);
+    $tool = app(OfferQuestTool::class, ['session' => $session, 'conversation' => $conversation, 'giver' => $resident]);
     $tool->handle(['quest' => 'The Flooded Mill']);
 
     expect($prompt())->toContain("waiting for their answer, which arrives as a bracketed line naming the task:\n- The Flooded Mill: Something needs doing.")
@@ -107,7 +107,7 @@ it('keeps hidden beats out of the next step the giver hears', function () {
 
 it('keeps a declined quest available to be offered again', function () {
     [$user, , $conversation, $region, $resident, $session] = offerScenario();
-    $tool = new OfferQuestTool($session, $conversation, $resident);
+    $tool = app(OfferQuestTool::class, ['session' => $session, 'conversation' => $conversation, 'giver' => $resident]);
     $tool->handle(['quest' => 'The Flooded Mill']);
 
     $this->actingAs($user)->postJson(route('worlds.sessions.quest-offers.answer', [$region->world_id, $session->id, $tool->offer->id]), ['accept' => false])
@@ -115,17 +115,17 @@ it('keeps a declined quest available to be offered again', function () {
     $this->postJson(route('worlds.sessions.quest-offers.answer', [$region->world_id, $session->id, $tool->offer->id]), ['accept' => true])->assertConflict();
 
     expect($session->questRuns()->first()->status)->toBe(QuestStatus::Available)
-        ->and((new OfferQuestTool($session, $conversation, $resident))->offerable())->not->toBeEmpty();
+        ->and(app(OfferQuestTool::class, ['session' => $session, 'conversation' => $conversation, 'giver' => $resident])->offerable())->not->toBeEmpty();
 });
 
 it('withdraws offers left unanswered when the chat closes or the session resumes', function () {
     [$user, , $conversation, $region, $resident, $session] = offerScenario();
-    (new OfferQuestTool($session, $conversation, $resident))->handle(['quest' => 'The Flooded Mill']);
+    app(OfferQuestTool::class, ['session' => $session, 'conversation' => $conversation, 'giver' => $resident])->handle(['quest' => 'The Flooded Mill']);
 
     $this->actingAs($user)->postJson(route('worlds.sessions.conversations.quest-offers.withdraw', [$region->world_id, $session->id, $conversation->id]))->assertNoContent();
     expect(QuestOffer::first()->status)->toBe(QuestOfferStatus::Withdrawn);
 
-    (new OfferQuestTool($session, $conversation, $resident))->handle(['quest' => 'The Flooded Mill']);
+    app(OfferQuestTool::class, ['session' => $session, 'conversation' => $conversation, 'giver' => $resident])->handle(['quest' => 'The Flooded Mill']);
     $this->postJson(route('worlds.sessions.resume', [$region->world_id, $session->id]))->assertOk();
 
     expect(QuestOffer::where('status', QuestOfferStatus::Pending)->count())->toBe(0)
@@ -165,7 +165,7 @@ it('gives a repeatable quest a new run that keeps the old one, and never another
 
 it('keeps another user\'s session out of reach', function () {
     [, , $conversation, $region, $resident, $session] = offerScenario();
-    $tool = new OfferQuestTool($session, $conversation, $resident);
+    $tool = app(OfferQuestTool::class, ['session' => $session, 'conversation' => $conversation, 'giver' => $resident]);
     $tool->handle(['quest' => 'The Flooded Mill']);
     $stranger = User::factory()->create();
 
@@ -226,7 +226,7 @@ it('keeps a quest nobody has offered off the player\'s page until it is accepted
     Event::assertDispatched(QuestsUpdated::class, fn (QuestsUpdated $event) => collect($event->runs)->every(fn (array $run) => array_keys($run) === ['id', 'status'])
         && collect($event->notices)->doesntContain('type', 'questAvailable'));
 
-    $tool = new OfferQuestTool($session, $conversation, $resident);
+    $tool = app(OfferQuestTool::class, ['session' => $session, 'conversation' => $conversation, 'giver' => $resident]);
     $tool->handle(['quest' => 'The Flooded Mill']);
     $this->postJson(route('worlds.sessions.quest-offers.answer', [$region->world_id, $session->id, $tool->offer->id]), ['accept' => true])->assertOk();
 

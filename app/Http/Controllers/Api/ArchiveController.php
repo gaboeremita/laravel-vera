@@ -2,9 +2,9 @@
 
 namespace App\Http\Controllers\Api;
 
-use App\Actions\BuildArchiveFile;
-use App\Actions\SaveArchive;
-use App\Actions\SearchArchiveEntries;
+use App\Actions\Archives\BuildArchiveFile;
+use App\Actions\Archives\SaveArchive;
+use App\Actions\Archives\SearchArchiveEntries;
 use App\Http\Controllers\Controller;
 use App\Http\Requests\SaveArchiveRequest;
 use App\Models\Archives\Archive;

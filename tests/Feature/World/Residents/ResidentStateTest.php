@@ -47,3 +47,16 @@ it('rejects a resident from another world', function () {
         'position' => ['x' => 0, 'y' => 0, 'z' => 0],
     ])->assertNotFound();
 });
+
+it('refuses a state whose position or exit position is missing an axis', function (array $points, string $field) {
+    [$user, , , $world, $resident, $session] = worldStateScenario();
+
+    $this->actingAs($user)->putJson(route('worlds.sessions.residents.state.update', [$world->world_id, $session->id, $resident->id]), $points)
+        ->assertUnprocessable()
+        ->assertJsonValidationErrors($field);
+
+    expect(WorldSessionResident::where('world_resident_id', $resident->id)->exists())->toBeFalse();
+})->with([
+    'position' => [['position' => ['x' => 5, 'z' => -5]], 'position'],
+    'exit position' => [['position' => ['x' => 5, 'y' => 0, 'z' => -5], 'exitPosition' => ['x' => 5]], 'exitPosition'],
+]);

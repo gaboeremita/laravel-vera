@@ -3,6 +3,7 @@
 namespace App\Http\Controllers\Api\Assistants;
 
 use App\Http\Controllers\Controller;
+use App\Models\Assistants\Assistant;
 use App\Models\Assistants\AssistantUser;
 use App\Rules\ValidPromptStructure;
 use App\Rules\ValidTermRuleSection;
@@ -20,40 +21,16 @@ class AssistantPromptController extends Controller
     {
         $model = $assistantUser->assistant;
 
-        if (! empty($model->prompt)) {
-            return response()->json(['message' => 'Prompt already exists.'], 409);
-        }
+        abort_unless(empty($model->prompt), 409, 'Prompt already exists.');
 
-        $prompt = $request->input('prompt');
-
-        $validated = $request->validate([
-            'prompt' => [
-                'required',
-                'array',
-                new ValidPromptStructure,
-                new ValidTermRuleSection(is_array($prompt) ? $prompt : [], $model->termRuleSettings()['section'], sectionMustExist: false),
-            ],
-        ]);
-
-        $model->update(['prompt' => $validated['prompt']]);
+        $model->update(['prompt' => $this->validatedPrompt($request, $model)]);
 
         return response()->json($model->prompt, 201);
     }
 
     public function update(Request $request, AssistantUser $assistantUser): JsonResponse
     {
-        $prompt = $request->input('prompt');
-
-        $validated = $request->validate([
-            'prompt' => [
-                'required',
-                'array',
-                new ValidPromptStructure,
-                new ValidTermRuleSection(is_array($prompt) ? $prompt : [], $assistantUser->assistant->termRuleSettings()['section'], sectionMustExist: false),
-            ],
-        ]);
-
-        $assistantUser->assistant->update(['prompt' => $validated['prompt']]);
+        $assistantUser->assistant->update(['prompt' => $this->validatedPrompt($request, $assistantUser->assistant)]);
 
         return response()->json($assistantUser->assistant->prompt);
     }
@@ -63,5 +40,22 @@ class AssistantPromptController extends Controller
         $assistantUser->assistant->update(['prompt' => []]);
 
         return response()->json(['message' => 'Prompt deleted.']);
+    }
+
+    /**
+     * @return array<string, mixed>
+     */
+    private function validatedPrompt(Request $request, Assistant $assistant): array
+    {
+        $prompt = $request->input('prompt');
+
+        return $request->validate([
+            'prompt' => [
+                'required',
+                'array',
+                new ValidPromptStructure,
+                new ValidTermRuleSection(is_array($prompt) ? $prompt : [], $assistant->termRuleSettings()['section'], sectionMustExist: false),
+            ],
+        ])['prompt'];
     }
 }

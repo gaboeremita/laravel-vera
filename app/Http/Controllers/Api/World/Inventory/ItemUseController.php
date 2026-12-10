@@ -28,9 +28,6 @@ class ItemUseController extends Controller
     {
         $player = $this->resolveInventory->forPlayer($session);
         $held = $this->heldItem($player, $item);
-        if ($held === null) {
-            return response()->json(['message' => 'You are not carrying that.'], 422);
-        }
 
         $verdict = $this->narrate->handle($world, $session->region, array_filter([
             'Who' => $player->displayName(),
@@ -52,9 +49,6 @@ class ItemUseController extends Controller
         $attempt = $request->validate(['attempt' => ['nullable', 'string', 'max:500']])['attempt'] ?? null;
         $player = $this->resolveInventory->forPlayer($session);
         $held = $this->heldItem($player, $item);
-        if ($held === null) {
-            return response()->json(['message' => 'You are not carrying that.'], 422);
-        }
         $before = $player->summary();
 
         $verdict = filled($held->use_requirement)
@@ -81,11 +75,11 @@ class ItemUseController extends Controller
         return response()->json([...$verdict, ...$player->changesSince($before)]);
     }
 
-    /**
-     * The item, when the player carries it.
-     */
-    private function heldItem(Inventory $player, int $itemId): ?Item
+    private function heldItem(Inventory $player, int $itemId): Item
     {
-        return $player->items()->with('item')->where('item_id', $itemId)->first()?->item;
+        $held = $player->items()->with('item')->where('item_id', $itemId)->first();
+        abort_if($held === null, 422, 'You are not carrying that.');
+
+        return $held->item;
     }
 }

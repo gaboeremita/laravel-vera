@@ -2,9 +2,9 @@
 
 namespace App\Actions\World\Creator;
 
-use App\Actions\AppendExpressionTags;
-use App\Actions\BuildConversationHistory;
-use App\Actions\ComposeChatRequest;
+use App\Actions\Assistants\AppendExpressionTags;
+use App\Actions\Conversations\BuildConversationHistory;
+use App\Actions\Conversations\ComposeChatRequest;
 use App\Actions\World\Residents\AppendWorldConversationContext;
 use App\Actions\World\Residents\ResidentInstructions;
 use App\Actions\World\Residents\ResolveResidentRegion;

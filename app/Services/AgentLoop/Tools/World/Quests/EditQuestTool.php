@@ -2,14 +2,26 @@
 
 namespace App\Services\AgentLoop\Tools\World\Quests;
 
+use App\Actions\World\Quests\BroadcastQuestRuns;
 use App\Actions\World\Quests\ReconcileQuestRuns;
 use App\Actions\World\Quests\RecordQuestEvent;
 use App\Actions\World\Quests\ValidateQuestDefinition;
 use App\Enums\World\QuestEventType;
+use App\Models\World\Sessions\WorldSession;
 use RuntimeException;
 
 class EditQuestTool extends CreatorQuestTool
 {
+    public function __construct(
+        WorldSession $session,
+        private readonly ValidateQuestDefinition $validateQuestDefinition,
+        private readonly ReconcileQuestRuns $reconcileQuestRuns,
+        private readonly RecordQuestEvent $recordQuestEvent,
+        private readonly BroadcastQuestRuns $broadcastQuestRuns,
+    ) {
+        parent::__construct($session);
+    }
+
     public function name(): string
     {
         return 'edit_quest';
@@ -37,17 +49,17 @@ class EditQuestTool extends CreatorQuestTool
             throw new RuntimeException('The definition isn\'t valid JSON.');
         }
 
-        $result = app(ValidateQuestDefinition::class)->handle($this->session->worldUser->world, $quest->key, $definition, $quest, $this->session->worldUser->user);
+        $result = $this->validateQuestDefinition->handle($this->session->worldUser->world, $quest->key, $definition, $quest, $this->session->worldUser->user);
         if ($result['errors'] !== []) {
             throw new RuntimeException('The definition has problems: '.collect($result['errors'])->map(fn (array $messages, string $path) => ($path === '' ? '' : "{$path}: ").implode(' ', $messages))->implode('; '));
         }
 
         $quest->update(['definition' => $definition]);
-        app(ReconcileQuestRuns::class)->handle($quest);
+        $this->reconcileQuestRuns->handle($quest);
         $run = $this->latestRun($quest);
         if ($run !== null) {
-            app(RecordQuestEvent::class)->handle($run, QuestEventType::DefinitionEdited, payload: ['by' => 'creator'], byCreator: true);
-            $this->broadcast($run);
+            $this->recordQuestEvent->handle($run, QuestEventType::DefinitionEdited, payload: ['by' => 'creator'], byCreator: true);
+            $this->broadcastQuestRuns->handle($this->session->id, [$run->fresh('quest')]);
         }
 
         return ['status' => 'edited', 'warnings' => $result['warnings']];

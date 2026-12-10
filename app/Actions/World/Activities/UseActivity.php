@@ -43,7 +43,7 @@ class UseActivity
         }
 
         $use = new ActivityUse($session, $region, $objectId, $activityId, $player, $this->resolveInventory->forObject($session, $region, $objectId), $player->displayName(), $attempt);
-        $state = QuestSessionState::for($session);
+        $state = QuestSessionState::for($session, $player);
         $met = collect($responses)->filter(fn (array $response) => $this->conditions->holds($response['condition'] ?? null, $use, $state))->values();
 
         $candidate = $met->first();

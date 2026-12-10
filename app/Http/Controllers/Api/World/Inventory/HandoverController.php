@@ -8,7 +8,7 @@ use App\Actions\World\Inventory\TransferInventory;
 use App\Enums\World\HandoverRequestStatus;
 use App\Exceptions\World\InsufficientInventory;
 use App\Http\Controllers\Controller;
-use App\Http\Requests\World\StoreHandoverRequest;
+use App\Http\Requests\World\Inventory\StoreHandoverRequest;
 use App\Models\Conversations\Conversation;
 use App\Models\World\Inventory\HandoverRequest;
 use App\Models\World\Sessions\WorldSession;
@@ -47,11 +47,9 @@ class HandoverController extends Controller
         $player = $this->resolveInventory->forPlayer($session);
         $before = $player->summary();
 
-        $answered = DB::transaction(function () use ($session, $handoverRequest, $accept, $player): ?HandoverRequest {
+        $answered = DB::transaction(function () use ($session, $handoverRequest, $accept, $player): HandoverRequest {
             $pending = $session->handoverRequests()->with('inventory')->lockForUpdate()->findOrFail($handoverRequest);
-            if ($pending->status !== HandoverRequestStatus::Pending) {
-                return null;
-            }
+            abort_if($pending->status !== HandoverRequestStatus::Pending, 409, 'This request is no longer waiting for an answer.');
 
             $status = HandoverRequestStatus::Declined;
             if ($accept) {
@@ -66,10 +64,6 @@ class HandoverController extends Controller
 
             return $pending;
         });
-
-        if ($answered === null) {
-            return response()->json(['message' => 'This request is no longer waiting for an answer.'], 409);
-        }
 
         $what = $this->describeHandover->handle($answered->credits, $answered->itemQuantities());
         $name = $player->displayName();

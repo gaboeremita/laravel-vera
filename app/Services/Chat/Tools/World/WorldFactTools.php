@@ -15,6 +15,7 @@ use App\Services\AgentLoop\Tools\World\Facts\SetFactKnownTool;
 use App\Services\AgentLoop\Tools\World\Inventory\GrantTool;
 use App\Services\AgentLoop\Tools\World\Inventory\RemoveTool;
 use App\Services\LlmResponseTagParser;
+use Illuminate\Contracts\Container\Container;
 
 class WorldFactTools implements ReportsTurnOutcome, ToolProvider
 {
@@ -24,6 +25,7 @@ class WorldFactTools implements ReportsTurnOutcome, ToolProvider
     public function __construct(
         private readonly SummarizeLearnedFact $summarizeLearnedFact,
         private readonly LlmResponseTagParser $tagParser,
+        private readonly Container $container,
     ) {}
 
     /**
@@ -40,11 +42,11 @@ class WorldFactTools implements ReportsTurnOutcome, ToolProvider
         $zone = $world->region->regionLayout()->zoneAt($world->residentPoint());
 
         if ($turn->turnMode === TurnMode::Creator || $resident->facts()->exists()) {
-            $this->tools['reveal'] = new RevealTool($world->session, $turn->conversation(), $resident, $turn->turnMode, $world->region, $zone['name'] ?? $zone['id'] ?? null);
+            $this->tools['reveal'] = $this->container->make(RevealTool::class, ['session' => $world->session, 'conversation' => $turn->conversation(), 'holder' => $resident, 'mode' => $turn->turnMode, 'region' => $world->region, 'zone' => $zone['name'] ?? $zone['id'] ?? null]);
         }
 
         if ($turn->turnMode === TurnMode::Creator) {
-            $this->tools = [...$this->tools, 'set_fact_known' => new SetFactKnownTool($world->session), 'grant' => new GrantTool($world->session), 'remove' => new RemoveTool($world->session)];
+            $this->tools = [...$this->tools, 'set_fact_known' => $this->container->make(SetFactKnownTool::class, ['session' => $world->session]), 'grant' => $this->container->make(GrantTool::class, ['session' => $world->session]), 'remove' => $this->container->make(RemoveTool::class, ['session' => $world->session])];
         } else {
             $acknowledge = new AcknowledgeTool($world->session, $resident);
             if ($acknowledge->knownFacts()->isNotEmpty()) {

@@ -11,6 +11,7 @@ use App\Actions\World\Activities\Effects\TakeCredits;
 use App\Actions\World\Activities\Effects\TakeItems;
 use App\Contracts\EmbeddingProvider;
 use App\Contracts\SttProvider;
+use App\Enums\AssistantKind;
 use App\Models\Archives\Archive;
 use App\Models\Archives\ArchiveEntry;
 use App\Models\Assistants\Assistant;
@@ -85,7 +86,8 @@ class AppServiceProvider extends ServiceProvider
 
     /**
      * Loads the records the signed-in user owns: their pair with an
-     * assistant, their archives and their session in a world.
+     * assistant, their NPCs, archives and worlds, and their session in a
+     * world. Anyone else's answers 404.
      */
     private function bindRouteRecords(): void
     {
@@ -95,7 +97,13 @@ class AppServiceProvider extends ServiceProvider
 
         Route::bind('archive', fn (string $archiveId): Archive => Archive::where('user_id', Auth::id())->findOrFail($archiveId));
 
-        Route::bind('session', fn (string $sessionId, RoutingRoute $route): WorldSession => WorldSession::whereHas('worldUser', fn ($query) => $query->where('user_id', Auth::id())->where('world_id', $route->parameter('world')))
+        Route::bind('npc', fn (string $assistantId): Assistant => Assistant::where('kind', AssistantKind::WorldNpc)
+            ->whereHas('users', fn ($query) => $query->whereKey(Auth::id()))
+            ->findOrFail($assistantId));
+
+        Route::bind('world', fn (string $worldId): World => World::whereHas('users', fn ($query) => $query->whereKey(Auth::id()))->findOrFail($worldId));
+
+        Route::bind('session', fn (string $sessionId, RoutingRoute $route): WorldSession => WorldSession::whereHas('worldUser', fn ($query) => $query->where('user_id', Auth::id())->where('world_id', $route->parameter('world')->id))
             ->findOrFail($sessionId));
     }
 }

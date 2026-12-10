@@ -3,7 +3,7 @@
 namespace App\Http\Controllers\Api\World\Residents;
 
 use App\Http\Controllers\Controller;
-use App\Http\Requests\World\StoreResidentObservationRequest;
+use App\Http\Requests\World\Residents\StoreResidentObservationRequest;
 use App\Models\Conversations\Conversation;
 use App\Models\World\Residents\WorldResident;
 use App\Models\World\Sessions\WorldSession;

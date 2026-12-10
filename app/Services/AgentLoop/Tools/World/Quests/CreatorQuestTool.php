@@ -2,7 +2,6 @@
 
 namespace App\Services\AgentLoop\Tools\World\Quests;
 
-use App\Actions\World\Quests\BroadcastQuestRuns;
 use App\Contracts\AgentTool;
 use App\Models\World\Quests\Quest;
 use App\Models\World\Quests\WorldSessionQuest;
@@ -45,11 +44,6 @@ abstract class CreatorQuestTool implements AgentTool
     protected function latestRun(Quest $quest): ?WorldSessionQuest
     {
         return $this->session->latestRunOf($quest);
-    }
-
-    protected function broadcast(WorldSessionQuest $run): void
-    {
-        app(BroadcastQuestRuns::class)->handle($this->session->id, [$run->fresh('quest')]);
     }
 
     public function timeoutSeconds(): int

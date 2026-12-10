@@ -90,7 +90,7 @@ it('keeps the beat on a no, or on a yes citing nothing of the conversation, and 
 
     expect($session->questRuns()->first()->finishedBeats())->toBe([])
         ->and(QuestEvent::where('type', QuestEventType::QuestionJudged)->first()->payload['met'])->toBeFalse()
-        ->and((new SignalQuestionTool($session, $scenario[2], $resident))->signallable())->not->toBeEmpty();
+        ->and(app(SignalQuestionTool::class, ['session' => $session, 'conversation' => $scenario[2], 'resident' => $resident])->signallable())->not->toBeEmpty();
 })->with([
     'a no' => [['earlier'], false],
     'a yes citing nothing' => [[], true],
@@ -110,7 +110,7 @@ it('never shows the check out-of-character or creator text', function () {
 it('runs one check at a time for the same question', function () {
     [, , $conversation, , $resident, $session] = apologyScenario();
     Queue::fake([JudgeQuestion::class]);
-    $tool = new SignalQuestionTool($session, $conversation, $resident);
+    $tool = app(SignalQuestionTool::class, ['session' => $session, 'conversation' => $conversation, 'resident' => $resident]);
 
     $tool->handle(['question' => 'Has the player apologised to them?', 'reason' => 'first']);
     $tool->handle(['question' => 'Has the player apologised to them?', 'reason' => 'again']);
@@ -135,7 +135,7 @@ it('offers the signal only to residents the question names', function () {
     [, , $conversation, $region, , $session] = apologyScenario();
     $stranger = WorldResident::factory()->create(['region_id' => $region->id]);
 
-    expect((new SignalQuestionTool($session, $conversation, $stranger))->signallable())->toBeEmpty();
+    expect(app(SignalQuestionTool::class, ['session' => $session, 'conversation' => $conversation, 'resident' => $stranger])->signallable())->toBeEmpty();
 });
 
 /**
@@ -172,7 +172,7 @@ it('judges the offer question the giver signals, recording the text it answered 
         ->and($run->status)->toBe(QuestStatus::Available)
         ->and($run->state['questions'])->toBe([])
         ->and(app(OfferQuestionStatus::class)->handle($session, $run->quest))->toBe(['met' => true, 'reason' => null])
-        ->and((new SignalQuestionTool($session, $scenario[2], $resident))->signallable())->toBeEmpty();
+        ->and(app(SignalQuestionTool::class, ['session' => $session, 'conversation' => $scenario[2], 'resident' => $resident])->signallable())->toBeEmpty();
 });
 
 it('lets the giver signal the offer question again after a no, and asks for a new yes once its text changes', function () {
@@ -184,7 +184,7 @@ it('lets the giver signal the offer question again after a no, and asks for a ne
 
     $quest = $session->questRuns()->first()->quest;
     expect(app(OfferQuestionStatus::class)->handle($session, $quest))->toBe(['met' => false, 'reason' => 'Not yet.'])
-        ->and((new SignalQuestionTool($session, $conversation, $resident))->signallable())->not->toBeEmpty();
+        ->and(app(SignalQuestionTool::class, ['session' => $session, 'conversation' => $conversation, 'resident' => $resident])->signallable())->not->toBeEmpty();
 
     app(RecordQuestEvent::class)->handle($session->questRuns()->first(), QuestEventType::QuestionJudged, payload: ['question' => Quest::OFFER_QUESTION_ID, 'met' => true, 'reason' => 'Kept.', ...OfferQuestionStatus::textHash($session->questRuns()->first(), Quest::OFFER_QUESTION_ID)]);
     $quest->update(['definition' => [...$quest->definition, 'start' => [...$quest->definition['start'], 'offerQuestion' => 'Has the user kept two secrets?']]]);
@@ -196,9 +196,9 @@ it('keeps the offer question from anyone but the giver, and while an offer is pe
     [, , $conversation, $region, $resident, $session] = secretScenario();
     $stranger = WorldResident::factory()->create(['region_id' => $region->id]);
 
-    expect((new SignalQuestionTool($session, $conversation, $stranger))->signallable())->toBeEmpty();
+    expect(app(SignalQuestionTool::class, ['session' => $session, 'conversation' => $conversation, 'resident' => $stranger])->signallable())->toBeEmpty();
 
     QuestOffer::factory()->create(['world_session_id' => $session->id, 'world_session_quest_id' => $session->questRuns()->first()->id, 'conversation_id' => $conversation->id, 'world_resident_id' => $resident->id]);
 
-    expect((new SignalQuestionTool($session, $conversation, $resident))->signallable())->toBeEmpty();
+    expect(app(SignalQuestionTool::class, ['session' => $session, 'conversation' => $conversation, 'resident' => $resident])->signallable())->toBeEmpty();
 });

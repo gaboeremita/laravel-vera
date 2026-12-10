@@ -1,5 +1,7 @@
 <?php
 
+use App\Actions\World\Inventory\ResolveInventory;
+use App\Actions\World\Quests\QuestSessionState;
 use App\Models\Ai\AiModel;
 use App\Models\Ai\AiProvider;
 use App\Models\Ai\ImageGenModel;
@@ -361,4 +363,9 @@ function worldSentiments(World $world, array $names = ['romance', 'trust', 'liki
     $world->update(['sentiment_definitions' => World::factory()->withSentiments($names)->raw()['sentiment_definitions']]);
 
     return $world;
+}
+
+function questStateOf(WorldSession $session): QuestSessionState
+{
+    return QuestSessionState::for($session, app(ResolveInventory::class)->forPlayer($session));
 }

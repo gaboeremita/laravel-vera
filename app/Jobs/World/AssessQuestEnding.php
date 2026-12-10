@@ -38,20 +38,7 @@ class AssessQuestEnding implements ShouldQueue
             return;
         }
 
-        try {
-            $ending = $assessEnding->forRun($run);
-        } catch (Throwable $exception) {
-            report($exception);
-            // A failure in one attempt waits for the next; only the last marks the ending failed.
-            if ($this->attempts() < $this->tries) {
-                $this->release($this->backoff);
-
-                return;
-            }
-            $this->fail($exception);
-
-            return;
-        }
+        $ending = $assessEnding->forRun($run);
 
         $run->update(['ending' => $ending, 'ending_status' => EndingStatus::Written]);
         $recordQuestEvent->handle($run, QuestEventType::EndingWritten, payload: ['title' => $ending['title'], 'tier' => $ending['tier'], 'resultingFlags' => $ending['resultingFlags']]);

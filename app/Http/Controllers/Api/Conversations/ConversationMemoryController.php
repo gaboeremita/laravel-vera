@@ -2,7 +2,7 @@
 
 namespace App\Http\Controllers\Api\Conversations;
 
-use App\Actions\QueueConversationSummary;
+use App\Actions\Conversations\QueueConversationSummary;
 use App\Http\Controllers\Controller;
 use App\Models\Assistants\AssistantUser;
 use App\Models\Conversations\Conversation;
@@ -28,9 +28,7 @@ class ConversationMemoryController extends Controller
             'auto_summarize_enabled' => ['sometimes', 'boolean'],
         ]);
 
-        if ($conversation->memory_summarizing_at !== null) {
-            return response()->json(['message' => 'Memory is being summarized in the background.'], 409);
-        }
+        abort_if($conversation->memory_summarizing_at !== null, 409, 'Memory is being summarized in the background.');
 
         $conversation->update($validated);
 

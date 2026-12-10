@@ -7,8 +7,7 @@ use App\Actions\World\Quests\FindQuestReferences;
 use App\Actions\World\Regions\ParseEnvironmentLayout;
 use App\Actions\World\Regions\ReconcilePassages;
 use App\Http\Controllers\Controller;
-use App\Http\Requests\World\StoreRegionRequest;
-use App\Http\Requests\World\UpdateRegionRequest;
+use App\Http\Requests\World\Regions\SaveRegionRequest;
 use App\Http\Resources\World\RegionResource;
 use App\Models\World\Regions\Region;
 use App\Models\World\World;
@@ -16,7 +15,6 @@ use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\DB;
-use Illuminate\Support\Facades\Gate;
 
 class RegionController extends Controller
 {
@@ -25,10 +23,8 @@ class RegionController extends Controller
         private readonly StoreUploadedFile $storeUploadedFile,
     ) {}
 
-    public function store(StoreRegionRequest $request, World $world): JsonResponse
+    public function store(SaveRegionRequest $request, World $world): JsonResponse
     {
-        Gate::authorize('update', $world);
-
         $environment = $request->file('environment');
         $parsed = $this->parseEnvironmentLayout->handle($environment->get());
         $region = $this->storeUploadedFile->saving($environment, $this->environmentDirectory($request), fn (string $path): Region => $world->regions()->create([
@@ -41,15 +37,11 @@ class RegionController extends Controller
 
     public function show(World $world, Region $region): JsonResponse
     {
-        Gate::authorize('view', $world);
-
         return response()->json((new RegionResource($region->load(['cardImage', 'portraitImage', 'track', 'passageLinks.targetRegion', 'activityTerms'])))->resolve());
     }
 
-    public function update(UpdateRegionRequest $request, World $world, Region $region, ReconcilePassages $reconcilePassages): JsonResponse
+    public function update(SaveRegionRequest $request, World $world, Region $region, ReconcilePassages $reconcilePassages): JsonResponse
     {
-        Gate::authorize('update', $world);
-
         $environment = $request->file('environment');
         $parsed = $environment === null ? null : $this->parseEnvironmentLayout->handle($environment->get());
         $save = fn (array $environmentAttributes = []): array => DB::transaction(function () use ($request, $region, $reconcilePassages, $environmentAttributes): array {
@@ -75,7 +67,6 @@ class RegionController extends Controller
 
     public function destroy(World $world, Region $region, FindQuestReferences $findQuestReferences): JsonResponse
     {
-        Gate::authorize('update', $world);
         $findQuestReferences->ensureRegionUnused($region);
 
         DB::transaction(function () use ($world, $region): void {

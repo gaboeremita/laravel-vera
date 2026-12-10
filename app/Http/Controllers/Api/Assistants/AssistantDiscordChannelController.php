@@ -41,9 +41,7 @@ class AssistantDiscordChannelController extends Controller
         $channel = DiscordChannel::where('discord_channel_id', $channelId)->firstOrFail();
         $assistantChannel = $assistantUser->discordChannels()->firstOrNew(['discord_channel_id' => $channel->id]);
 
-        if ($channel->discord_server_id !== null && ! $assistantChannel->exists) {
-            return response()->json(['message' => 'Set a trigger mode for this channel before adding a prompt.'], 422);
-        }
+        abort_if($channel->discord_server_id !== null && ! $assistantChannel->exists, 422, 'Set a trigger mode for this channel before adding a prompt.');
 
         $assistantChannel->fill($validated)->save();
 

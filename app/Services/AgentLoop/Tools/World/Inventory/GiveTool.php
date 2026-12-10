@@ -20,6 +20,8 @@ class GiveTool implements AgentTool
         private readonly Inventory $giver,
         private readonly Inventory $receiver,
         private readonly string $receiverName,
+        private readonly TransferInventory $transferInventory,
+        private readonly DescribeHandover $describeHandover,
         private readonly bool $withCredits = true,
     ) {}
 
@@ -77,10 +79,10 @@ class GiveTool implements AgentTool
             throw new RuntimeException($this->withCredits ? 'Name the credits or items to hand over.' : 'Name the items to hand over.');
         }
 
-        app(TransferInventory::class)->handle($this->giver, $this->receiver, $credits, $items, 'gift');
+        $this->transferInventory->handle($this->giver, $this->receiver, $credits, $items, 'gift');
         $this->given[] = ['credits' => $credits, 'items' => $items];
 
-        return ['status' => 'given', 'note' => "You handed {$this->receiverName} ".app(DescribeHandover::class)->handle($credits, $items).'.'];
+        return ['status' => 'given', 'note' => "You handed {$this->receiverName} ".$this->describeHandover->handle($credits, $items).'.'];
     }
 
     /**

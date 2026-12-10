@@ -6,34 +6,20 @@ use App\Http\Controllers\Controller;
 use App\Models\Assistants\AssistantUser;
 use App\Models\Discord\DiscordChannel;
 use App\Models\Discord\DiscordServer;
+use App\Services\DiscordService;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Collection;
-use Illuminate\Support\Facades\Http;
 
 class DiscordController extends Controller
 {
-    public function discovery(Request $request, AssistantUser $assistantUser): JsonResponse
+    public function discovery(AssistantUser $assistantUser, DiscordService $discordService): JsonResponse
     {
-        $apiConfig = config('ai.discord');
-
-        try {
-            $response = Http::timeout($apiConfig['timeout'])
-                ->withHeaders(['X-Internal-Secret' => $apiConfig['api_secret']])
-                ->get("{$apiConfig['api_url']}/assistants/{$assistantUser->assistant_id}/discovery");
-        } catch (\Throwable $e) {
-            return response()->json(['guilds' => [], 'message' => 'discord-api is unreachable'], 502);
-        }
-
-        if ($response->notFound()) {
+        $guilds = $discordService->guilds($assistantUser->assistant_id);
+        if ($guilds === null) {
             return response()->json(['guilds' => [], 'message' => 'No Discord bot configured for this assistant']);
         }
 
-        if ($response->failed()) {
-            return response()->json(['guilds' => [], 'message' => 'discord-api request failed'], 502);
-        }
-
-        $guilds = $response->json('guilds', []);
         $servers = $this->syncGuilds($guilds);
 
         $serverPrompts = $assistantUser->discordServers()

@@ -22,7 +22,10 @@ class SetFactKnownTool implements AgentTool
     /** @var ?Collection<int, Fact> */
     private ?Collection $facts = null;
 
-    public function __construct(private readonly WorldSession $session) {}
+    public function __construct(
+        private readonly WorldSession $session,
+        private readonly SetFactKnown $setFactKnown,
+    ) {}
 
     public function name(): string
     {
@@ -51,7 +54,7 @@ class SetFactKnownTool implements AgentTool
         $fact = $this->facts()->first(fn (Fact $candidate) => Names::same($candidate->label(), (string) ($arguments['fact'] ?? '')))
             ?? throw new RuntimeException(sprintf('There is no secret called "%s" in this world.', $arguments['fact'] ?? ''));
         $known = (bool) ($arguments['known'] ?? true);
-        $learned = app(SetFactKnown::class)->handle($this->session, $fact, $known);
+        $learned = $this->setFactKnown->handle($this->session, $fact, $known);
 
         if (! $known) {
             return ['status' => 'forgotten', 'note' => "The user no longer knows about {$fact->topic}."];

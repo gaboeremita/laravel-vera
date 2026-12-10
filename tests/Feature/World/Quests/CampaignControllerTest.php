@@ -48,5 +48,5 @@ it('keeps a quest in one campaign at most, and quests of other worlds out', func
 it('keeps another user\'s world out of reach', function () {
     [, , , $region] = worldStateScenario();
 
-    $this->actingAs(User::factory()->create())->getJson(route('worlds.campaigns.index', $region->world_id))->assertForbidden();
+    $this->actingAs(User::factory()->create())->getJson(route('worlds.campaigns.index', $region->world_id))->assertNotFound();
 });

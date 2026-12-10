@@ -2,9 +2,9 @@
 
 namespace App\Actions\World\Residents;
 
-use App\Actions\AppendExpressionTags;
-use App\Actions\BuildConversationHistory;
-use App\Actions\ComposeChatRequest;
+use App\Actions\Assistants\AppendExpressionTags;
+use App\Actions\Conversations\BuildConversationHistory;
+use App\Actions\Conversations\ComposeChatRequest;
 use App\Actions\World\Facts\BuildFactsPrompt;
 use App\Actions\World\Inventory\BuildInventoryPrompt;
 use App\Actions\World\Inventory\ResolveInventory;
@@ -28,6 +28,7 @@ use App\Services\AgentLoop\Tools\World\Residents\StopConversationTool;
 use App\Services\Chat\ChatModelRunner;
 use App\Services\LlmProviders\LlmManager;
 use App\Services\LlmResponseTagParser;
+use Illuminate\Contracts\Container\Container;
 
 class GenerateResidentConversationTurn
 {
@@ -59,6 +60,11 @@ class GenerateResidentConversationTurn
         private readonly ComposeChatRequest $composeChatRequest,
         private readonly LlmManager $llmManager,
         private readonly ChatModelRunner $modelRunner,
+        private readonly ResolveInventory $resolveInventory,
+        private readonly BuildInventoryPrompt $buildInventoryPrompt,
+        private readonly BuildFactsPrompt $buildFactsPrompt,
+        private readonly BuildQuestsPrompt $buildQuestsPrompt,
+        private readonly Container $container,
     ) {}
 
     /**
@@ -110,15 +116,15 @@ class GenerateResidentConversationTurn
         $director->except(ResidentInstructions::RESIDENT_TURN_EXCLUDED_SECTIONS);
         $this->appendExpressionTags->handle($director, $speaker, $posturesByAssistantId[$speaker->id] ?? Posture::Standing);
         $otherResident = $session->worldUser->world->residents()->where('assistant_id', $other->id)->first();
-        $speakerInventory = app(ResolveInventory::class)->forResident($session, $speakerResident);
+        $speakerInventory = $this->resolveInventory->forResident($session, $speakerResident);
         if ($speaker->body->trades()) {
-            $director->addToTurn(TurnSection::CurrentState, 'inventory', app(BuildInventoryPrompt::class)->handle($speakerInventory, talkingWithUser: false));
+            $director->addToTurn(TurnSection::CurrentState, 'inventory', $this->buildInventoryPrompt->handle($speakerInventory, talkingWithUser: false));
         }
-        $factsPrompt = app(BuildFactsPrompt::class)->handle($session, $speakerResident, TurnMode::BetweenResidents);
+        $factsPrompt = $this->buildFactsPrompt->handle($session, $speakerResident, TurnMode::BetweenResidents);
         if ($factsPrompt !== null) {
             $director->addToTurn(TurnSection::RecentActivity, 'facts', $factsPrompt);
         }
-        $questsPrompt = $speaker->body->trades() ? app(BuildQuestsPrompt::class)->handle($session, $speakerResident, TurnMode::BetweenResidents) : null;
+        $questsPrompt = $speaker->body->trades() ? $this->buildQuestsPrompt->handle($session, $speakerResident, TurnMode::BetweenResidents) : null;
         if ($questsPrompt !== null) {
             $director->addToTurn(TurnSection::RecentActivity, 'quests', $questsPrompt);
         }
@@ -136,8 +142,8 @@ class GenerateResidentConversationTurn
         $tools = [$stop];
         $offer = null;
         if ($otherResident !== null && $speaker->body->trades() && $other->body->trades()) {
-            $otherInventory = app(ResolveInventory::class)->forResident($session, $otherResident);
-            $tools[] = new GiveTool($speakerInventory, $otherInventory, $other->name, withCredits: false);
+            $otherInventory = $this->resolveInventory->forResident($session, $otherResident);
+            $tools[] = $this->container->make(GiveTool::class, ['giver' => $speakerInventory, 'receiver' => $otherInventory, 'receiverName' => $other->name, 'withCredits' => false]);
             $offerable = Item::availableIn($session)->where('offered_by_assistant_id', $speaker->id)->whereNotNull('state_entry_id')->whereNotIn('id', $otherInventory->items()->select('item_id'))->get();
             $holdsFake = $otherInventory->items()->whereHas('item', fn ($query) => $query->where('offered_by_assistant_id', $speaker->id)->whereNull('state_entry_id'))->exists();
             if ($offerable->isNotEmpty() && ! $holdsFake) {
@@ -149,7 +155,7 @@ class GenerateResidentConversationTurn
         $answer = null;
         $offered = $speaker->body->trades() ? $this->pendingOffer($last, $other, $session, $speakerInventory) : null;
         if ($offered !== null) {
-            $answer = new AnswerOfferTool($offered, $speakerInventory, $other->name);
+            $answer = $this->container->make(AnswerOfferTool::class, ['item' => $offered, 'receiver' => $speakerInventory, 'offererName' => $other->name]);
             $tools[] = $answer;
             $director->addToTurn(TurnSection::CurrentState, 'offer', "{$other->name} has just offered you {$offered->name}. Give your answer with answer_offer in this reply; you decide in character whether to accept.");
         }

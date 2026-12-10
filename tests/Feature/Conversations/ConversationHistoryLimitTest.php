@@ -1,6 +1,6 @@
 <?php
 
-use App\Actions\BuildConversationHistory;
+use App\Actions\Conversations\BuildConversationHistory;
 use App\Models\Assistants\Assistant;
 use App\Models\Assistants\Pose;
 use App\Models\Conversations\Conversation;

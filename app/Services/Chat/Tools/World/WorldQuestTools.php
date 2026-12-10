@@ -3,6 +3,7 @@
 namespace App\Services\Chat\Tools\World;
 
 use App\Actions\World\Quests\OfferMoment;
+use App\Contracts\AgentTool;
 use App\Contracts\ReportsTurnOutcome;
 use App\Contracts\ToolProvider;
 use App\DTOs\ChatTurnContext;
@@ -19,9 +20,12 @@ use App\Services\AgentLoop\Tools\World\Quests\SetBeatTool;
 use App\Services\AgentLoop\Tools\World\Quests\SetQuestFlagTool;
 use App\Services\AgentLoop\Tools\World\Quests\SignalQuestionTool;
 use App\Services\AgentLoop\Tools\World\Quests\StartQuestTool;
+use Illuminate\Contracts\Container\Container;
 
 class WorldQuestTools implements ReportsTurnOutcome, ToolProvider
 {
+    public function __construct(private readonly Container $container) {}
+
     private ?OfferQuestTool $offerQuest = null;
 
     public function tools(ChatTurnContext $turn): array
@@ -37,29 +41,32 @@ class WorldQuestTools implements ReportsTurnOutcome, ToolProvider
         $moment = new OfferMoment($session, $resident, $world->region, $world->positions);
         $tools = [];
 
-        $grantFlag = new GrantFlagTool($session, $resident);
+        $grantFlag = $this->container->make(GrantFlagTool::class, ['session' => $session, 'resident' => $resident]);
         if ($grantFlag->grantable()->isNotEmpty()) {
             $tools[] = $grantFlag;
         }
 
-        $signalQuestion = new SignalQuestionTool($session, $conversation, $resident);
+        $signalQuestion = $this->container->make(SignalQuestionTool::class, ['session' => $session, 'conversation' => $conversation, 'resident' => $resident]);
         if ($signalQuestion->signallable()->isNotEmpty()) {
             $tools[] = $signalQuestion;
         }
 
-        $offerQuest = new OfferQuestTool($session, $conversation, $resident, $moment);
+        $offerQuest = $this->container->make(OfferQuestTool::class, ['session' => $session, 'conversation' => $conversation, 'giver' => $resident, 'moment' => $moment]);
         if ($offerQuest->offerable()->isNotEmpty()) {
             $tools[] = $this->offerQuest = $offerQuest;
         }
 
-        $checkOfferCondition = new CheckOfferConditionTool($offerQuest, $moment);
+        $checkOfferCondition = $this->container->make(CheckOfferConditionTool::class, ['offerQuest' => $offerQuest, 'moment' => $moment]);
         if ($checkOfferCondition->checkable()->isNotEmpty()) {
             $tools[] = $checkOfferCondition;
             $offerQuest->recordChecksOf($checkOfferCondition);
         }
 
         if ($turn->turnMode === TurnMode::Creator) {
-            array_push($tools, new StartQuestTool($session), new EndQuestTool($session), new ResetQuestTool($session), new SetBeatTool($session), new SetQuestFlagTool($session), new AssessQuestTool($session), new EditQuestTool($session));
+            array_push($tools, ...array_map(
+                fn (string $tool): AgentTool => $this->container->make($tool, ['session' => $session]),
+                [StartQuestTool::class, EndQuestTool::class, ResetQuestTool::class, SetBeatTool::class, SetQuestFlagTool::class, AssessQuestTool::class, EditQuestTool::class],
+            ));
         }
 
         return $tools;

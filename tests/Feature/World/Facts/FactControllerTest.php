@@ -86,8 +86,8 @@ it('hides another user\'s world', function () {
     [, , , $region, $resident] = worldStateScenario();
     $fact = worldFact($resident);
 
-    $this->actingAs(User::factory()->create())->getJson(route('worlds.residents.facts.index', [$region->world_id, $resident->id]))->assertForbidden();
-    $this->deleteJson(route('worlds.residents.facts.destroy', [$region->world_id, $resident->id, $fact->id]))->assertForbidden();
+    $this->actingAs(User::factory()->create())->getJson(route('worlds.residents.facts.index', [$region->world_id, $resident->id]))->assertNotFound();
+    $this->deleteJson(route('worlds.residents.facts.destroy', [$region->world_id, $resident->id, $fact->id]))->assertNotFound();
     expect($fact->fresh())->not->toBeNull();
 });
 

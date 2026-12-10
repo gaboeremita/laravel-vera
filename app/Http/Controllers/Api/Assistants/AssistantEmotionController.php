@@ -19,9 +19,7 @@ class AssistantEmotionController extends Controller
 
     public function store(Request $request, AssistantUser $assistantUser): JsonResponse
     {
-        if ($assistantUser->assistant->portrait_type === AssistantPortraitType::Avatar3D) {
-            return response()->json(['message' => '3D avatar assistants use poses, not emotions.'], 422);
-        }
+        abort_if($assistantUser->assistant->portrait_type === AssistantPortraitType::Avatar3D, 422, '3D avatar assistants use poses, not emotions.');
 
         $validated = $request->validate([
             'name' => ['required', 'string', 'max:255', Rule::unique('emotions', 'name')->where('assistant_id', $assistantUser->assistant_id)],
@@ -42,9 +40,7 @@ class AssistantEmotionController extends Controller
 
     public function destroy(AssistantUser $assistantUser, Emotion $emotion): JsonResponse
     {
-        if ($emotion->name === 'default') {
-            return response()->json(['message' => 'The default emotion cannot be deleted.'], 422);
-        }
+        abort_if($emotion->name === 'default', 422, 'The default emotion cannot be deleted.');
 
         if ($emotion->image !== null) {
             $this->storeUploadedFile->delete($emotion->image);

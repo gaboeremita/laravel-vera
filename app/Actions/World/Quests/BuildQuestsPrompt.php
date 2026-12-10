@@ -21,6 +21,11 @@ use Illuminate\Support\Collection;
  */
 class BuildQuestsPrompt
 {
+    public function __construct(
+        private readonly DescribeCondition $describeCondition,
+        private readonly OfferQuestionStatus $offerQuestionStatus,
+    ) {}
+
     /**
      * @param  bool  $canUseTools  whether their model can call tools; granting, signalling and offering need them
      */
@@ -145,7 +150,7 @@ class BuildQuestsPrompt
             return null;
         }
 
-        return 'Offer it only once this holds: '.app(DescribeCondition::class)->tree($offerWhen, $run->quest->world, $resident).'. Check each part with check_offer_condition before you offer.';
+        return 'Offer it only once this holds: '.$this->describeCondition->tree($offerWhen, $run->quest->world, $resident).'. Check each part with check_offer_condition before you offer.';
     }
 
     private function offerQuestion(WorldSessionQuest $run): ?string
@@ -155,7 +160,7 @@ class BuildQuestsPrompt
             return null;
         }
 
-        $status = app(OfferQuestionStatus::class)->handle($run->worldSession, $run->quest);
+        $status = $this->offerQuestionStatus->handle($run->worldSession, $run->quest);
         $line = "Also wait until you are sure of this: {$question} When you believe the user has shown it, call signal_question.";
 
         return match (true) {

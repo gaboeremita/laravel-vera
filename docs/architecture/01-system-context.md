@@ -59,7 +59,7 @@ flowchart TB
     subgraph apiLayer["HTTP and authorization"]
         webRoutes["SPA and login routes"]
         apiRoutes["Sanctum-protected JSON routes"]
-        auth["Session auth, CSRF, policies, route binding by owner"]
+        auth["Session auth, CSRF, route binding by owner"]
         controllers["API controllers and resources"]
     end
 

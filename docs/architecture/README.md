@@ -30,11 +30,11 @@ Use only `flowchart`, `sequenceDiagram`, `stateDiagram-v2` and `erDiagram`, with
 
 | Topic | Start at |
 | --- | --- |
-| Routes and access | `routes/web.php`, `routes/api.php`, `AppServiceProvider::bindRouteRecords()`, `WorldPolicy` |
+| Routes and access | `routes/web.php`, `routes/api.php`, `AppServiceProvider::bindRouteRecords()` |
 | Chat | `ChatMessageHandler`, `ChatTurnRunner`, `app/Services/Chat/Channels`, `PromptDirector`, `AgentLoopRunner` |
 | Archive and memory | `SaveArchive`, `SearchArchiveEntries`, `EmbedArchiveEntry`, `SummarizeConversation` |
 | AI models | `ProviderManager` and its four managers |
-| Discord and Telegram | `DiscordMessageController`, `DiscordController`, `TelegramPollCommand` |
+| Discord and Telegram | `DiscordMessageController`, `DiscordController`, `DiscordService`, `TelegramPollCommand` |
 | Worlds in the browser | `WorldPage`, `WorldScene`, `FirstPersonController`, `ResidentController`, `useResidentAgency` |
 | Worlds on the server | `ParseEnvironmentLayout`, `RegionLayout`, `WorldToolbox`, `MakeResidentDecision` |
 | Settings | `config/ai.php`, `config/agent.php`, `.env.example` |

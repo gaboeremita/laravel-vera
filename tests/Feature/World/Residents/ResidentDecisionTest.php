@@ -54,6 +54,14 @@ it('offers her thinking and remembering on top of the world tools', function () 
     expect(collect($request['tools'])->pluck('function.name')->all())->toContain('think')->toContain('remember');
 });
 
+it('refuses positions missing an axis', function () {
+    $scenario = autonomousScenario();
+
+    requestDecision($this, $scenario, ['positions' => ['user' => ['x' => 8], 'residents' => [$scenario[4]->id => ['x' => 5, 'y' => 0]]]])
+        ->assertUnprocessable()
+        ->assertJsonValidationErrors(['positions.user', "positions.residents.{$scenario[4]->id}"]);
+});
+
 it('decides at low reasoning effort while her model keeps its own', function () {
     $scenario = autonomousScenario();
     $model = AiModel::sole();

@@ -2,6 +2,7 @@
 
 namespace App\Actions;
 
+use App\Actions\Conversations\BuildConversationHistory;
 use App\Directors\PromptDirector;
 use App\Models\Ai\ProviderModel;
 use App\Models\Assistants\AssistantUser;

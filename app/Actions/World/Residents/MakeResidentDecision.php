@@ -2,7 +2,7 @@
 
 namespace App\Actions\World\Residents;
 
-use App\Actions\ComposeChatRequest;
+use App\Actions\Conversations\ComposeChatRequest;
 use App\Actions\World\Inventory\BuildVendorsPrompt;
 use App\Actions\World\Inventory\ResolveInventory;
 use App\Actions\World\Navigation\ResolveUserActivity;

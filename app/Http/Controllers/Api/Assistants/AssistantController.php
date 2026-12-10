@@ -2,9 +2,9 @@
 
 namespace App\Http\Controllers\Api\Assistants;
 
-use App\Actions\CreateAssistant;
-use App\Actions\DeleteAssistantAssets;
-use App\Actions\RenameSentiment;
+use App\Actions\Assistants\CreateAssistant;
+use App\Actions\Assistants\DeleteAssistantAssets;
+use App\Actions\Assistants\RenameSentiment;
 use App\Enums\AssistantKind;
 use App\Helpers\SentimentDefinitions;
 use App\Http\Controllers\Controller;

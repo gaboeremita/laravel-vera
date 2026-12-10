@@ -2,7 +2,7 @@
 
 namespace App\Services\Chat\Channels;
 
-use App\Actions\BuildConversationHistory;
+use App\Actions\Conversations\BuildConversationHistory;
 use App\Contracts\ChatChannel;
 use App\DTOs\ChatTurnContext;
 use App\Services\Chat\Commands\CreateImageCommand;

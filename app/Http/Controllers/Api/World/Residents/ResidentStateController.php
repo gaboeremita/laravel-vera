@@ -4,6 +4,7 @@ namespace App\Http\Controllers\Api\World\Residents;
 
 use App\Actions\World\Residents\ResolveResidentRegion;
 use App\Enums\Posture;
+use App\Helpers\Points;
 use App\Http\Controllers\Controller;
 use App\Models\World\Residents\WorldResident;
 use App\Models\World\Sessions\WorldSession;
@@ -19,15 +20,13 @@ class ResidentStateController extends Controller
         $region = $resolveResidentRegion->inCurrentRegion($session, $resident);
 
         $validated = $request->validate([
-            'position' => ['required', 'array:x,y,z'],
-            'position.*' => ['required', 'numeric'],
+            ...Points::rules('position'),
             'rotation' => ['nullable', 'array:y'],
             'rotation.y' => ['required_with:rotation', 'numeric'],
             'spotId' => ['nullable', 'string', 'max:100'],
             'activityId' => ['nullable', 'string', 'max:100'],
             'posture' => ['sometimes', Rule::enum(Posture::class)],
-            'exitPosition' => ['nullable', 'array:x,y,z'],
-            'exitPosition.*' => ['required', 'numeric'],
+            ...Points::rules('exitPosition', 'nullable'),
         ]);
 
         $session->residentStates()->updateOrCreate(

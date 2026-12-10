@@ -2,8 +2,6 @@
 
 namespace App\Services\AgentLoop\Tools\World\Inventory;
 
-use App\Actions\World\Inventory\TransferInventory;
-
 class GrantTool extends CreatorInventoryTool
 {
     public function name(): string
@@ -20,7 +18,7 @@ class GrantTool extends CreatorInventoryTool
     {
         $holder = $this->holder((string) ($arguments['holder'] ?? ''));
         $amounts = $this->amounts($arguments, $holder);
-        app(TransferInventory::class)->handle(null, $holder, $amounts['credits'], $amounts['items'], 'granted by the creator', byCreator: true);
+        $this->transferInventory->handle(null, $holder, $amounts['credits'], $amounts['items'], 'granted by the creator', byCreator: true);
 
         return ['status' => 'granted', 'note' => "{$holder->displayName()} now has {$this->described($amounts)} more."];
     }

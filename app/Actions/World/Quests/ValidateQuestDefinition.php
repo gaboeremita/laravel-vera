@@ -2,7 +2,7 @@
 
 namespace App\Actions\World\Quests;
 
-use App\Actions\CheckToolCallingSupport;
+use App\Actions\Assistants\CheckToolCallingSupport;
 use App\Models\User;
 use App\Models\World\Quests\Quest;
 use App\Models\World\Regions\Region;

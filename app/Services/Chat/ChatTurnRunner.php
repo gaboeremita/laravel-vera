@@ -2,7 +2,7 @@
 
 namespace App\Services\Chat;
 
-use App\Actions\ComposeChatRequest;
+use App\Actions\Conversations\ComposeChatRequest;
 use App\Actions\TermRules\MarkTermRules;
 use App\Actions\Voice\SynthesizeSpeech;
 use App\Contracts\SteerableTtsProvider;

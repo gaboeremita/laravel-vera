@@ -1,6 +1,6 @@
 <?php
 
-use App\Actions\StorePoseAnimation;
+use App\Actions\Assistants\StorePoseAnimation;
 use App\Models\Assistants\Pose;
 use App\Models\Assistants\PoseAnimationFile;
 use Illuminate\Foundation\Testing\RefreshDatabase;

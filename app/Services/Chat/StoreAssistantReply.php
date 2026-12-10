@@ -2,7 +2,7 @@
 
 namespace App\Services\Chat;
 
-use App\Actions\QueueConversationSummary;
+use App\Actions\Conversations\QueueConversationSummary;
 use App\Models\Conversations\Conversation;
 use App\Models\Conversations\Message;
 

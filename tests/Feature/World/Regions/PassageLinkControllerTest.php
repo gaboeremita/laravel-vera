@@ -88,5 +88,5 @@ it('rejects a link to itself, to a missing passage or to another world', functio
 it('does not link passages of another users world', function () {
     $lobby = Region::factory()->withLayout()->create();
 
-    linkPassage($this, User::factory()->create(), $lobby, 'studio-door', $lobby, 'terrace-gate')->assertForbidden();
+    linkPassage($this, User::factory()->create(), $lobby, 'studio-door', $lobby, 'terrace-gate')->assertNotFound();
 });

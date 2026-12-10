@@ -5,7 +5,7 @@ namespace App\Http\Controllers\Api\World\Residents;
 use App\Actions\World\Residents\MakeResidentDecision;
 use App\Enums\World\WorldResidentBehavior;
 use App\Http\Controllers\Controller;
-use App\Http\Requests\World\StoreResidentDecisionRequest;
+use App\Http\Requests\World\Residents\StoreResidentDecisionRequest;
 use App\Models\World\Residents\WorldResident;
 use App\Models\World\Sessions\WorldSession;
 use App\Models\World\World;
@@ -24,13 +24,9 @@ class ResidentDecisionController extends Controller
     ): JsonResponse {
         $validated = $request->validated();
 
-        if ($session->isFrozen($resident)) {
-            return response()->json(['message' => 'This resident is frozen.'], 409);
-        }
+        abort_if($session->isFrozen($resident), 409, 'This resident is frozen.');
 
-        if ($resident->behavior !== WorldResidentBehavior::Autonomous) {
-            return response()->json(['message' => 'Only autonomous residents decide what to do on their own.'], 422);
-        }
+        abort_if($resident->behavior !== WorldResidentBehavior::Autonomous, 422, 'Only autonomous residents decide what to do on their own.');
 
         $activities = $session->residentActivities()->where('world_resident_id', $resident->id);
 
@@ -43,9 +39,7 @@ class ResidentDecisionController extends Controller
         }
 
         $lastDecision = (clone $activities)->where('source', 'idle')->latest('created_at')->first();
-        if ($lastDecision !== null && $lastDecision->created_at->gt(now()->subSeconds(self::DECISION_FLOOR_SECONDS))) {
-            return response()->json(['message' => 'They decided something moments ago.'], 429);
-        }
+        abort_if($lastDecision !== null && $lastDecision->created_at->gt(now()->subSeconds(self::DECISION_FLOOR_SECONDS)), 429, 'They decided something moments ago.');
 
         return response()->json($makeResidentDecision->handle($session, $resident, $validated), 201);
     }

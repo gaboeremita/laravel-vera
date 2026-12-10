@@ -81,7 +81,7 @@ it('does not expose a region through another world', function () {
 it('does not expose another users region', function () {
     $region = Region::factory()->create();
 
-    $this->actingAs(User::factory()->create())->getJson(route('worlds.regions.show', [$region->world_id, $region]))->assertForbidden();
+    $this->actingAs(User::factory()->create())->getJson(route('worlds.regions.show', [$region->world_id, $region]))->assertNotFound();
 });
 
 it('deletes a region with its environment, residents, links and session states', function () {

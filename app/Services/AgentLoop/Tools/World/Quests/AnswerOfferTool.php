@@ -20,6 +20,7 @@ class AnswerOfferTool implements AgentTool
         public readonly Item $item,
         private readonly Inventory $receiver,
         private readonly string $offererName,
+        private readonly TransferInventory $transferInventory,
     ) {}
 
     public function name(): string
@@ -55,7 +56,7 @@ class AnswerOfferTool implements AgentTool
             return ['status' => 'refused', 'note' => "You refuse {$this->item->name}."];
         }
 
-        app(TransferInventory::class)->handle(null, $this->receiver, 0, [$this->item->id => 1], 'offer');
+        $this->transferInventory->handle(null, $this->receiver, 0, [$this->item->id => 1], 'offer');
 
         return ['status' => 'accepted', 'note' => "You accept {$this->item->name}. It is yours now."];
     }

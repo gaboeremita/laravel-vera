@@ -7,8 +7,8 @@ use App\Actions\World\Residents\StartResidentConversation;
 use App\Enums\ConversationStatus;
 use App\Enums\Posture;
 use App\Http\Controllers\Controller;
-use App\Http\Requests\World\StoreResidentConversationRequest;
-use App\Http\Requests\World\StoreResidentConversationTurnRequest;
+use App\Http\Requests\World\Residents\StoreResidentConversationRequest;
+use App\Http\Requests\World\Residents\StoreResidentConversationTurnRequest;
 use App\Http\Resources\ConversationTranscriptResource;
 use App\Models\Conversations\Conversation;
 use App\Models\World\Residents\WorldResident;
@@ -35,9 +35,7 @@ class ResidentConversationController extends Controller
             ->involving($other->assistant)
             ->get()
             ->contains(fn (Conversation $conversation) => ! $conversation->involves($resident->assistant));
-        if ($otherIsTalking) {
-            return response()->json(['message' => "{$other->assistant->name} is busy talking with someone else."], 409);
-        }
+        abort_if($otherIsTalking, 409, "{$other->assistant->name} is busy talking with someone else.");
 
         $conversation = $startConversation->handle($session, $resident, $other, $request->validated('line'), $request->validated('expression'));
 

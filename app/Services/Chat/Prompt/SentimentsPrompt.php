@@ -2,7 +2,7 @@
 
 namespace App\Services\Chat\Prompt;
 
-use App\Actions\BuildSentimentsPrompt;
+use App\Actions\Assistants\BuildSentimentsPrompt;
 use App\Contracts\PromptContributor;
 use App\Directors\PromptDirector;
 use App\DTOs\ChatTurnContext;

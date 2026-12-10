@@ -1,6 +1,6 @@
 <?php
 
-use App\Actions\BuildConversationHistory;
+use App\Actions\Conversations\BuildConversationHistory;
 use App\Models\Media\Video;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 

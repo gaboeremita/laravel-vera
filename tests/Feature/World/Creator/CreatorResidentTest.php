@@ -43,6 +43,19 @@ it('summons a resident from another region to stand beside the player', function
         ->and($state->posture->value)->toBe('standing');
 });
 
+it('refuses to place a resident at a position missing an axis', function () {
+    [$user, , , $region, $resident, $session] = creatorResidentScenario();
+    $incomplete = ['x' => 1, 'z' => 2];
+    $this->actingAs($user);
+
+    $this->postJson(route('worlds.sessions.creator.residents.summon', [$region->world_id, $session->id, $resident->id]), ['position' => $incomplete, 'facing' => 1.5])
+        ->assertUnprocessable()->assertJsonValidationErrors('position');
+    $this->postJson(route('worlds.sessions.creator.residents.send', [$region->world_id, $session->id, $resident->id]), ['regionId' => $region->id, 'zoneId' => 'vocal-booth', 'position' => $incomplete])
+        ->assertUnprocessable()->assertJsonValidationErrors('position');
+
+    expect(WorldSessionResident::where('world_resident_id', $resident->id)->exists())->toBeFalse();
+});
+
 it('sends a resident to a zone in another region, even one their zone access keeps them out of', function () {
     [$user, , , $region, $resident, $session, $docks] = creatorResidentScenario();
     $layout = $docks->layout;

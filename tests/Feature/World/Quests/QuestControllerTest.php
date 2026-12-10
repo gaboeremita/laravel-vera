@@ -90,8 +90,8 @@ it('refuses to delete what a quest names, naming the quest', function () {
 it('keeps another user\'s world out of reach', function () {
     [, , , $region] = worldStateScenario();
 
-    $this->actingAs(User::factory()->create())->getJson(route('worlds.quests.index', $region->world_id))->assertForbidden();
-    $this->getJson(route('worlds.quest-options', $region->world_id))->assertForbidden();
+    $this->actingAs(User::factory()->create())->getJson(route('worlds.quests.index', $region->world_id))->assertNotFound();
+    $this->getJson(route('worlds.quest-options', $region->world_id))->assertNotFound();
 });
 
 it('refuses to delete a quest another quest checks, and what the new conditions name', function () {

@@ -227,6 +227,7 @@ class TelegramPollCommand extends Command
         $this->telegram->sendTypingAction($chatId);
 
         try {
+            // Built again for each message: these classes cache pose names, which go stale while the command keeps running.
             $reply = app(ChatMessageHandler::class)->handle(new IncomingChatMessage(
                 channel: app(TelegramChat::class),
                 assistantUser: $this->assistantUser,

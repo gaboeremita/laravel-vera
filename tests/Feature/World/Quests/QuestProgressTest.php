@@ -1,7 +1,6 @@
 <?php
 
 use App\Actions\World\Inventory\TransferInventory;
-use App\Actions\World\Quests\QuestSessionState;
 use App\Actions\World\Quests\SyncSessionQuests;
 use App\Actions\World\Quests\WithdrawQuestOffers;
 use App\Actions\World\Residents\RecordResidentActivity;
@@ -290,7 +289,7 @@ it('reads another quest\'s state and how often its offer was turned down, walkin
     app(WithdrawQuestOffers::class)->handle(QuestOffer::whereKey($pending->id));
 
     expect($watcher()->finishedBeats())->toEqualCanonicalizing(['declined', 'twice'])
-        ->and(QuestSessionState::for($session->fresh())->quests->stateOf('the-ledger'))->toBe('declined');
+        ->and(questStateOf($session->fresh())->quests->stateOf('the-ledger'))->toBe('declined');
 });
 
 it('reads a quest as active once its offer is accepted, and starts a quest on a sentiment', function () {
@@ -303,7 +302,7 @@ it('reads a quest as active once its offer is accepted, and starts a quest on a 
     Sentiment::inSession($session, $resident)->adjust(['liking' => 4]);
 
     expect($run->fresh()->status)->toBe(QuestStatus::Active)
-        ->and(QuestSessionState::for($session->fresh())->quests->stateOf('fond'))->toBe('active');
+        ->and(questStateOf($session->fresh())->quests->stateOf('fond'))->toBe('active');
 });
 
 it('counts no handovers, payments or declines of another session', function () {
@@ -314,6 +313,6 @@ it('counts no handovers, payments or declines of another session', function () {
 
     app(TransferInventory::class)->handle($otherPlayer, $otherResident, 40, [], 'gift');
 
-    expect(QuestSessionState::for($session)->spentWith($resident->id))->toBe(0)
-        ->and(QuestSessionState::for($other)->spentWith($resident->id))->toBe(40);
+    expect(questStateOf($session)->spentWith($resident->id))->toBe(0)
+        ->and(questStateOf($other)->spentWith($resident->id))->toBe(40);
 });

@@ -2,8 +2,6 @@
 
 namespace App\Services\AgentLoop\Tools\World\Inventory;
 
-use App\Actions\World\Inventory\TransferInventory;
-
 class RemoveTool extends CreatorInventoryTool
 {
     public function name(): string
@@ -20,7 +18,7 @@ class RemoveTool extends CreatorInventoryTool
     {
         $holder = $this->holder((string) ($arguments['holder'] ?? ''));
         $amounts = $this->amounts($arguments, $holder);
-        app(TransferInventory::class)->handle($holder, null, $amounts['credits'], $amounts['items'], 'removed by the creator', byCreator: true);
+        $this->transferInventory->handle($holder, null, $amounts['credits'], $amounts['items'], 'removed by the creator', byCreator: true);
 
         return ['status' => 'removed', 'note' => "{$holder->displayName()} no longer has {$this->described($amounts)}."];
     }

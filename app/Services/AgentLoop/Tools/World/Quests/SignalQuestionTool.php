@@ -28,6 +28,8 @@ class SignalQuestionTool implements AgentTool
         private readonly WorldSession $session,
         private readonly Conversation $conversation,
         private readonly WorldResident $resident,
+        private readonly RecordQuestEvent $recordQuestEvent,
+        private readonly OfferQuestionStatus $offerQuestionStatus,
     ) {}
 
     public function name(): string
@@ -59,7 +61,7 @@ class SignalQuestionTool implements AgentTool
         $reason = trim((string) ($arguments['reason'] ?? '')) ?: 'no reason given';
 
         foreach ($questions as ['run' => $run, 'beat' => $beatId, 'question' => $questionId]) {
-            app(RecordQuestEvent::class)->handle($run, QuestEventType::QuestionSignalled, $beatId, ['question' => $questionId, 'reason' => $reason, 'residentId' => $this->resident->id, 'residentName' => $this->resident->assistant->name, 'conversationId' => $this->conversation->id, ...OfferQuestionStatus::textHash($run, $questionId)]);
+            $this->recordQuestEvent->handle($run, QuestEventType::QuestionSignalled, $beatId, ['question' => $questionId, 'reason' => $reason, 'residentId' => $this->resident->id, 'residentName' => $this->resident->assistant->name, 'conversationId' => $this->conversation->id, ...OfferQuestionStatus::textHash($run, $questionId)]);
             JudgeQuestion::dispatch($run->id, $questionId, $this->conversation->id, $this->resident->id);
         }
 
@@ -93,13 +95,12 @@ class SignalQuestionTool implements AgentTool
     private function offerQuestions(Collection $runs): Collection
     {
         $pending = QuestOffer::where('world_session_id', $this->session->id)->where('status', QuestOfferStatus::Pending)->pluck('world_session_quest_id')->all();
-        $status = app(OfferQuestionStatus::class);
 
         return $runs->where('status', QuestStatus::Available)
             ->filter(fn (WorldSessionQuest $run) => $run->quest->giverId() === $this->resident->id
                 && $run->quest->offerQuestion() !== null
                 && ! in_array($run->id, $pending, true)
-                && ! $status->handle($this->session, $run->quest)['met'])
+                && ! $this->offerQuestionStatus->handle($this->session, $run->quest)['met'])
             ->map(fn (WorldSessionQuest $run) => ['text' => $run->quest->offerQuestion(), 'run' => $run, 'beat' => null, 'question' => Quest::OFFER_QUESTION_ID])
             ->values();
     }

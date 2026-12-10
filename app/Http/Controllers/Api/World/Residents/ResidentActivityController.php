@@ -4,7 +4,9 @@ namespace App\Http\Controllers\Api\World\Residents;
 
 use App\Actions\World\Residents\RecordResidentActivity;
 use App\Actions\World\Residents\ResolveResidentRegion;
+use App\Helpers\Points;
 use App\Http\Controllers\Controller;
+use App\Models\World\Residents\ResidentActivity;
 use App\Models\World\Residents\WorldResident;
 use App\Models\World\Sessions\WorldSession;
 use App\Models\World\World;
@@ -15,23 +17,16 @@ use Illuminate\Validation\Rule;
 
 class ResidentActivityController extends Controller
 {
-    public const VERBS = ['go_to', 'use', 'zone', 'follow', 'stop', 'stay', 'pose', 'plan', 'do', 'swim_to_edge', 'wander'];
-
-    public const OUTCOMES = ['completed', 'failed', 'interrupted'];
-
     public function store(Request $request, World $world, WorldSession $session, WorldResident $resident, ResolveResidentRegion $resolveResidentRegion, RecordResidentActivity $recordResidentActivity): JsonResponse
     {
         $validated = $request->validate([
-            'verb' => ['required', Rule::in(self::VERBS)],
+            'verb' => ['required', Rule::in(ResidentActivity::VERBS)],
             'target' => ['nullable', 'string', 'max:255'],
             'activity' => ['nullable', 'string', 'max:100'],
             'reason' => ['nullable', 'string', 'max:500'],
             'narration' => ['nullable', 'string', 'max:4000'],
             'source' => ['sometimes', Rule::in(['requested', 'idle'])],
-            'position' => ['nullable', 'array:x,y,z'],
-            'position.x' => ['required_with:position', 'numeric'],
-            'position.y' => ['required_with:position', 'numeric'],
-            'position.z' => ['required_with:position', 'numeric'],
+            ...Points::rules('position', 'nullable'),
         ]);
 
         $region = $resolveResidentRegion->inCurrentRegion($session, $resident);
@@ -49,18 +44,16 @@ class ResidentActivityController extends Controller
         return response()->json(['id' => $activity->id], 201);
     }
 
-    public function update(Request $request, World $world, WorldSession $session, WorldResident $resident, int $activity): Response|JsonResponse
+    public function update(Request $request, World $world, WorldSession $session, WorldResident $resident, int $activity): Response
     {
         $residentActivity = $session->residentActivities()->where('world_resident_id', $resident->id)->findOrFail($activity);
 
         $validated = $request->validate([
-            'outcome' => ['required', Rule::in(self::OUTCOMES)],
+            'outcome' => ['required', Rule::in(ResidentActivity::OUTCOMES)],
             'reason' => ['nullable', 'string', 'max:500'],
         ]);
 
-        if ($residentActivity->outcome !== null) {
-            return response()->json(['message' => 'This activity already has an outcome.'], 422);
-        }
+        abort_if($residentActivity->outcome !== null, 422, 'This activity already has an outcome.');
 
         $residentActivity->update([
             'outcome' => $validated['outcome'],

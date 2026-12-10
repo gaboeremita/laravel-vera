@@ -4,9 +4,17 @@ namespace App\Services\AgentLoop\Tools\World\Quests;
 
 use App\Actions\World\Creator\EndQuestAsCreator;
 use App\Enums\World\QuestStatus;
+use App\Models\World\Sessions\WorldSession;
 
 class EndQuestTool extends CreatorQuestTool
 {
+    public function __construct(
+        WorldSession $session,
+        private readonly EndQuestAsCreator $endQuestAsCreator,
+    ) {
+        parent::__construct($session);
+    }
+
     public function name(): string
     {
         return 'end_quest';
@@ -28,7 +36,7 @@ class EndQuestTool extends CreatorQuestTool
 
     public function handle(array $arguments): array
     {
-        app(EndQuestAsCreator::class)->handle($this->session, $this->quest($arguments), ($arguments['outcome'] ?? '') === 'failed' ? QuestStatus::Failed : QuestStatus::Completed);
+        $this->endQuestAsCreator->handle($this->session, $this->quest($arguments), ($arguments['outcome'] ?? '') === 'failed' ? QuestStatus::Failed : QuestStatus::Completed);
 
         return ['status' => 'ended'];
     }

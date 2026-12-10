@@ -90,26 +90,28 @@ This lists the API routes with their controllers:
 php artisan route:list --path=api --except-vendor
 ```
 
-**Ownership.** `AppServiceProvider::bindRouteRecords()` loads three route parameters among the signed-in user's own records, so a controller receives a record the user owns, or the request ends with a 404:
+**Ownership.** `AppServiceProvider::bindRouteRecords()` loads these route parameters among the signed-in user's own records, so a controller receives a record the user owns, or the request ends with a 404:
 
 | Parameter | What the controller receives |
 |---|---|
 | `{assistant}` | The user's `AssistantUser`, the pair of user and assistant |
 | `{archive}` | The user's `Archive` |
+| `{npc}` | One of the user's NPCs, as an `Assistant` |
+| `{world}` | A `World` the user is one of the users of |
 | `{session}` | The user's `WorldSession` in the `{world}` of the same address |
 
-Access to a world is checked by `WorldPolicy`, which asks whether the user is one of the world's users.
+The records inside a world or an assistant, such as `{region}` or `{pose}`, are looked up among the records of their parent in the address.
 
 ### Controllers
 
 A controller receives checked input, calls an action or a model, and returns the response. Input is checked in form requests or, for a rule or two, in the method. `app/Http/Resources` defines the response formats that more than one place uses.
 
-**Errors.** A failure that the user should read about is an exception that builds its own response, so controllers don't catch it:
+**Errors.** A controller refuses a request with `abort()`, `abort_if()` or `abort_unless()`, a status and a message for the user. A failure further inside is an exception that builds its own response, so controllers don't catch it:
 
 | Exception | Status | When |
 |---|---|---|
 | `RequestRejected` and the classes that extend it | 422 | The request can't be done as things stand, such as an unknown chat command or not enough credits |
-| `ProviderFailed` | 502 | An AI service didn't answer, or answered with something unusable |
+| `ProviderFailed` | 502 | An AI service or the Discord bridge didn't answer, or answered with something unusable |
 
 These controllers do something their name doesn't tell:
 
@@ -485,11 +487,11 @@ Replies in Discord have no expression tags to show, so the pipeline removes any 
 
 ### Discovery
 
-`DiscordController::discovery()` runs when the Discord page loads. It asks the bridge which servers and channels the bot is in, saves them as `DiscordServer` and `DiscordChannel` records, and returns them with the assistant's trigger modes and prompts. A direct message channel is recorded when its first message arrives. A channel can therefore be configured only after the app has seen it.
+`DiscordController::discovery()` runs when the Discord page loads. It asks the bridge, through `DiscordService`, which servers and channels the bot is in, saves them as `DiscordServer` and `DiscordChannel` records, and returns them with the assistant's trigger modes and prompts. A direct message channel is recorded when its first message arrives. A channel can therefore be configured only after the app has seen it.
 
 ### Video Requests
 
-`/create-video` works in Discord as it does on the web, with an attached image as the first frame. The bridge posts the assistant's reply right away. When the video finishes or fails, the queued listener `DeliverVideoToDiscord` calls the bridge:
+`/create-video` works in Discord as it does on the web, with an attached image as the first frame. The bridge posts the assistant's reply right away. When the video finishes or fails, the queued listener `DeliverVideoToDiscord` calls the bridge through `DiscordService`:
 
 ```text
 POST {DISCORD_API_URL}/assistants/{assistantId}/channels/{channelId}/videos
@@ -734,7 +736,7 @@ A tool implements `App\Contracts\AgentTool`: its name, description, parameters (
 | `generate_video` | Starts a video (see [Video Generation](#video-generation)) |
 | `change_background` | Changes the background of a 3D avatar |
 
-The image and video tools are offered when the assistant has a model for them. To add a tool, implement `AgentTool` and return it from a tool provider that a channel profile lists.
+The image and video tools are offered when the assistant has a model for them. To add a tool, implement `AgentTool` and return it from a tool provider that a channel profile lists. A tool that runs actions names them in its constructor, and its provider makes it with the container, passing only the data of the turn.
 
 ### Loop Mechanics
 

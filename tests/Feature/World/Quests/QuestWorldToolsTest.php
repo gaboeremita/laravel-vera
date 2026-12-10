@@ -93,7 +93,7 @@ it('refuses a flag the beat does not let this resident grant, or a beat that is 
     ]]);
     app(SyncSessionQuests::class)->handle($session->fresh());
 
-    $tool = new GrantFlagTool($session, $resident);
+    $tool = app(GrantFlagTool::class, ['session' => $session, 'resident' => $resident]);
 
     expect($tool->grantable())->toBeEmpty()
         ->and(fn () => $tool->handle(['flag' => 'theirs', 'reason' => 'x']))->toThrow(RuntimeException::class)

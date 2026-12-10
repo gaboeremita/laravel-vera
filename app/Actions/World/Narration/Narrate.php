@@ -16,6 +16,8 @@ use App\Services\AgentLoop\Tools\World\Narration\NarrateTool;
  */
 class Narrate
 {
+    public function __construct(private readonly ResolveNarratorModel $resolveNarratorModel) {}
+
     /**
      * @param  array<string, string>  $situation  labelled facts about the attempt
      * @return array{succeeded: bool, narration: string, action: ?string}
@@ -32,7 +34,7 @@ class Narrate
         ])->filter()->implode("\n\n");
         $details = collect($situation)->map(fn (string $value, string $label) => "{$label}: {$value}")->implode("\n");
 
-        $response = app(ResolveNarratorModel::class)->handle($world)->chat(
+        $response = $this->resolveNarratorModel->handle($world)->chat(
             messages: [['role' => 'system', 'content' => $system], ['role' => 'user', 'content' => $details]],
             tools: [['name' => $tool->name(), 'description' => $tool->description(), 'parameters' => $tool->parameters()]],
         );

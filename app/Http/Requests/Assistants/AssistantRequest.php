@@ -11,11 +11,6 @@ use Illuminate\Validation\Rule;
 
 abstract class AssistantRequest extends FormRequest
 {
-    public function authorize(): bool
-    {
-        return $this->user() !== null;
-    }
-
     /**
      * The rules of everything about an assistant that can be set when they
      * are created and changed later.

@@ -67,11 +67,12 @@ A controller method reads the request, calls what does the work and returns the 
 
 | Code that | Goes in |
 |---|---|
-| Checks the input | A form request in `app/Http/Requests` |
-| Loads a record from the address and checks who owns it | `AppServiceProvider::bindRouteRecords()`, or a policy |
+| Checks the input | A form request in `app/Http/Requests`, or the method itself for a rule or two |
+| Loads a record from the address and checks who owns it | `AppServiceProvider::bindRouteRecords()` |
+| Refuses a request in a controller | `abort_if()` or `abort_unless()` with a status and a message |
 | Does an operation with several steps, or one used in two places | An action in `app/Actions` |
 | Builds a response used in two places | A resource in `app/Http/Resources` |
-| Turns a failure into a response | The exception, extending `RequestRejected`, or `ProviderFailed` for a failed AI service |
+| Turns a failure into a response | The exception, extending `RequestRejected`, or `ProviderFailed` for an outside service that failed |
 | Runs in the background | A job in `app/Jobs` |
 
 For a small function that helps other code:
@@ -81,10 +82,11 @@ For a small function that helps other code:
 3. About other structured data: a class for that data, such as `RegionLayout`.
 4. Anything else used in several places: `app/Helpers`.
 
-Four more rules:
+Five more rules:
 
 - Build a new feature like its closest existing sibling, and share code between them instead of copying it.
 - Organize by domain. Code for worlds goes in the `World` folder of each layer, in the subfolder of its topic.
+- Receive what a class needs through its constructor or method.
 - Keep related methods together in one class. Split a class when its parts change for different reasons.
 - Add an interface or a pattern when there are already two cases that need it.
 

@@ -7,7 +7,7 @@ use App\Actions\World\Sessions\ResolveWorldTurnContext;
 use App\DTOs\ChatTurnReply;
 use App\DTOs\IncomingChatMessage;
 use App\Http\Controllers\Controller;
-use App\Http\Requests\World\SendWorldChatMessageRequest;
+use App\Http\Requests\World\Residents\SendWorldChatMessageRequest;
 use App\Http\Resources\Chat\ChatReplyResource;
 use App\Models\Conversations\Conversation;
 use App\Models\World\Residents\WorldResident;

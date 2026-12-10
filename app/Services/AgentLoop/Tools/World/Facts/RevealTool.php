@@ -36,6 +36,8 @@ class RevealTool implements AgentTool
         private readonly WorldResident $holder,
         private readonly TurnMode $mode,
         private readonly Region $region,
+        private readonly ReviewReveal $reviewReveal,
+        private readonly LearnFact $learnFact,
         private readonly ?string $zone = null,
     ) {}
 
@@ -81,12 +83,11 @@ class RevealTool implements AgentTool
         $alreadyKnown = KnownFact::where('world_session_id', $this->session->id)->where('fact_id', $fact->id)->exists();
         $reviewed = $this->mode === TurnMode::InCharacter && ! $alreadyKnown && $this->session->worldUser->world->review_reveals;
         $verdict = $reviewed
-            ? app(ReviewReveal::class)->handle($this->session, $this->conversation, $this->holder, $fact, $reason, $this->region, $this->zone)
+            ? $this->reviewReveal->handle($this->session, $this->conversation, $this->holder, $fact, $reason, $this->region, $this->zone)
             : ['approved' => true, 'verdict' => null];
 
-        $learnFact = app(LearnFact::class);
         $holder = $this->mode === TurnMode::Creator ? $fact->holder : $this->holder;
-        $learnFact->recordAttempt($this->session, $fact, $this->source(), [
+        $this->learnFact->recordAttempt($this->session, $fact, $this->source(), [
             'holder' => $holder,
             'holderName' => $holder->assistant->name,
             'reason' => $reason,
@@ -100,8 +101,8 @@ class RevealTool implements AgentTool
         }
 
         $known = $this->mode === TurnMode::Creator
-            ? $learnFact->handle($this->session, $fact, RevealSource::Creator, 'Creator', $fact->content)
-            : $learnFact->handle($this->session, $fact, $this->source(), $this->holder->assistant->name, '');
+            ? $this->learnFact->handle($this->session, $fact, RevealSource::Creator, 'Creator', $fact->content)
+            : $this->learnFact->handle($this->session, $fact, $this->source(), $this->holder->assistant->name, '');
         if ($known !== null) {
             $this->learned[] = $known;
         }

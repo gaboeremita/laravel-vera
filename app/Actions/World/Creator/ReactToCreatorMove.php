@@ -2,10 +2,10 @@
 
 namespace App\Actions\World\Creator;
 
-use App\Actions\AppendExpressionTags;
-use App\Actions\BuildConversationHistory;
-use App\Actions\BuildSentimentsPrompt;
-use App\Actions\ComposeChatRequest;
+use App\Actions\Assistants\AppendExpressionTags;
+use App\Actions\Assistants\BuildSentimentsPrompt;
+use App\Actions\Conversations\BuildConversationHistory;
+use App\Actions\Conversations\ComposeChatRequest;
 use App\Actions\World\Residents\AppendWorldConversationContext;
 use App\Actions\World\Residents\ResidentInstructions;
 use App\Actions\World\Residents\ResolveResidentRegion;
@@ -46,6 +46,7 @@ class ReactToCreatorMove
         private readonly LlmResponseTagParser $tagParser,
         private readonly LlmManager $llmManager,
         private readonly ChatModelRunner $modelRunner,
+        private readonly BuildSentimentsPrompt $buildSentimentsPrompt,
     ) {}
 
     public function handle(WorldSession $session, WorldResident $resident, string $kind, ?Region $fromRegion = null, ?string $fromZoneName = null, ?string $poseName = null, ?string $posture = null, ?string $toZoneName = null): Message
@@ -67,7 +68,7 @@ class ReactToCreatorMove
 
         $sentiment = Sentiment::of($conversation);
         $canUseTools = (bool) $aiModel?->supports_tools;
-        $sentimentsPrompt = app(BuildSentimentsPrompt::class)->handle($sentiment, TurnMode::InCharacter, $canUseTools);
+        $sentimentsPrompt = $this->buildSentimentsPrompt->handle($sentiment, TurnMode::InCharacter, $canUseTools);
         if ($sentimentsPrompt !== null) {
             $director->addToTurn(TurnSection::CurrentState, 'sentiments', $sentimentsPrompt);
         }

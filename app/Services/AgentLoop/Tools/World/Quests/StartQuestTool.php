@@ -3,9 +3,17 @@
 namespace App\Services\AgentLoop\Tools\World\Quests;
 
 use App\Actions\World\Creator\StartQuestAsCreator;
+use App\Models\World\Sessions\WorldSession;
 
 class StartQuestTool extends CreatorQuestTool
 {
+    public function __construct(
+        WorldSession $session,
+        private readonly StartQuestAsCreator $startQuestAsCreator,
+    ) {
+        parent::__construct($session);
+    }
+
     public function name(): string
     {
         return 'start_quest';
@@ -23,7 +31,7 @@ class StartQuestTool extends CreatorQuestTool
 
     public function handle(array $arguments): array
     {
-        app(StartQuestAsCreator::class)->handle($this->session, $this->quest($arguments));
+        $this->startQuestAsCreator->handle($this->session, $this->quest($arguments));
 
         return ['status' => 'started'];
     }

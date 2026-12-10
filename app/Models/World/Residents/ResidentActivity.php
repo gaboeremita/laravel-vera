@@ -15,6 +15,10 @@ class ResidentActivity extends Model
     /** @use HasFactory<ResidentActivityFactory> */
     use HasFactory;
 
+    public const VERBS = ['go_to', 'use', 'zone', 'follow', 'stop', 'stay', 'pose', 'plan', 'do', 'swim_to_edge', 'wander'];
+
+    public const OUTCOMES = ['completed', 'failed', 'interrupted'];
+
     protected function casts(): array
     {
         return ['finished_at' => 'datetime'];

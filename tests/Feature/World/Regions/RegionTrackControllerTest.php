@@ -77,9 +77,9 @@ it('forbids a non-owner from uploading or deleting a track', function () {
 
     $this->actingAs($user)->postJson(route('worlds.regions.track.store', [$world->world_id, $world]), [
         'track' => UploadedFile::fake()->create('song.mp3', 1000, 'audio/mpeg'),
-    ])->assertForbidden();
+    ])->assertNotFound();
 
-    $this->actingAs($user)->deleteJson(route('worlds.regions.track.destroy', [$world->world_id, $world]))->assertForbidden();
+    $this->actingAs($user)->deleteJson(route('worlds.regions.track.destroy', [$world->world_id, $world]))->assertNotFound();
 });
 
 it('deletes the track and returns 200', function () {

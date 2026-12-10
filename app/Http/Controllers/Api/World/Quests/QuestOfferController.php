@@ -37,11 +37,9 @@ class QuestOfferController extends Controller
     {
         $accept = $request->validate(['accept' => ['required', 'boolean']])['accept'];
 
-        $answered = DB::transaction(function () use ($session, $offer, $accept): ?QuestOffer {
+        $answered = DB::transaction(function () use ($session, $offer, $accept): QuestOffer {
             $pending = $session->questOffers()->with('run.quest')->lockForUpdate()->findOrFail($offer);
-            if ($pending->status !== QuestOfferStatus::Pending || $pending->run->status !== QuestStatus::Available) {
-                return null;
-            }
+            abort_if($pending->status !== QuestOfferStatus::Pending || $pending->run->status !== QuestStatus::Available, 409, 'This offer is no longer waiting for an answer.');
 
             $pending->update(['status' => $accept ? QuestOfferStatus::Accepted : QuestOfferStatus::Declined, 'answered_at' => now()]);
             if ($accept) {
@@ -53,10 +51,6 @@ class QuestOfferController extends Controller
 
             return $pending;
         });
-
-        if ($answered === null) {
-            return response()->json(['message' => 'This offer is no longer waiting for an answer.'], 409);
-        }
 
         $run = $answered->run->fresh('quest');
         $title = $run->quest->title;

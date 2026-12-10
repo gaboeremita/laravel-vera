@@ -8,6 +8,20 @@ namespace App\Helpers;
 class Points
 {
     /**
+     * The rules of a point sent in a request. All three axes have to be there.
+     *
+     * @param  'required'|'nullable'|'sometimes'  $presence
+     * @return array<string, array<int, string>>
+     */
+    public static function rules(string $field, string $presence = 'required'): array
+    {
+        return [
+            $field => [$presence, 'array:x,y,z', 'required_array_keys:x,y,z'],
+            "{$field}.*" => ['required', 'numeric'],
+        ];
+    }
+
+    /**
      * How far apart two points are, in meters.
      *
      * @param  array{x: float, y: float, z: float}  $a

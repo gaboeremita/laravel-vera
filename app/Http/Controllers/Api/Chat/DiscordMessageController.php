@@ -35,9 +35,7 @@ class DiscordMessageController extends Controller
 
         if ($hasAudio) {
             $audioBytes = base64_decode($validated['audio'], true);
-            if ($audioBytes === false) {
-                return response()->json(['message' => 'Invalid audio payload.'], 422);
-            }
+            abort_if($audioBytes === false, 422, 'Invalid audio payload.');
 
             $transcription = $stt->transcribe($audioBytes, 'audio.'.$this->audioExtension($validated['audioContentType']));
             if (trim($transcription) === '') {

@@ -10,8 +10,9 @@ use App\Actions\World\Regions\TravelThroughPassage;
 use App\Actions\World\Sessions\StockSession;
 use App\Enums\World\HandoverRequestStatus;
 use App\Events\World\Quests\PlayerEnteredRegion;
+use App\Helpers\Points;
 use App\Http\Controllers\Controller;
-use App\Http\Requests\World\TravelRequest;
+use App\Http\Requests\World\Sessions\TravelRequest;
 use App\Models\World\Inventory\Item;
 use App\Models\World\Sessions\WorldSession;
 use App\Models\World\Sessions\WorldSessionObject;
@@ -120,12 +121,7 @@ class WorldSessionController extends Controller
 
     public function updatePosition(Request $request, World $world, WorldSession $session, AnnounceZonesEntered $announceZonesEntered): JsonResponse
     {
-        $validated = $request->validate([
-            'position' => ['required', 'array:x,y,z'],
-            'position.x' => ['required', 'numeric'],
-            'position.y' => ['required', 'numeric'],
-            'position.z' => ['required', 'numeric'],
-        ]);
+        $validated = $request->validate(Points::rules('position'));
 
         $from = $session->position;
         $session->update(['position' => $validated['position'], 'arrival_facing' => null]);

@@ -2,7 +2,7 @@
 
 namespace App\Console\Commands;
 
-use App\Actions\StorePoseAnimation;
+use App\Actions\Assistants\StorePoseAnimation;
 use App\Models\Assistants\PoseAnimationFile;
 use Illuminate\Console\Command;
 use Illuminate\Support\Facades\Storage;

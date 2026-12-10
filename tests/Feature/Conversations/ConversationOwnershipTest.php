@@ -1,6 +1,6 @@
 <?php
 
-use App\Actions\DeleteAssistantAssets;
+use App\Actions\Assistants\DeleteAssistantAssets;
 use App\Models\Assistants\Assistant;
 use App\Models\Assistants\AssistantUser;
 use App\Models\Conversations\Conversation;

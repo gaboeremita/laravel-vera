@@ -1,6 +1,6 @@
 <?php
 
-use App\Actions\SummarizeConversation;
+use App\Actions\Conversations\SummarizeConversation;
 use App\Models\Conversations\Conversation;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Http;

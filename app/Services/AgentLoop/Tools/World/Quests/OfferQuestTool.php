@@ -2,6 +2,7 @@
 
 namespace App\Services\AgentLoop\Tools\World\Quests;
 
+use App\Actions\World\Inventory\ResolveInventory;
 use App\Actions\World\Quests\LookUpOfferCondition;
 use App\Actions\World\Quests\OfferMoment;
 use App\Actions\World\Quests\QuestSessionState;
@@ -34,6 +35,9 @@ class OfferQuestTool implements AgentTool
         private readonly WorldSession $session,
         private readonly Conversation $conversation,
         private readonly WorldResident $giver,
+        private readonly RecordQuestEvent $recordQuestEvent,
+        private readonly LookUpOfferCondition $lookUpOfferCondition,
+        private readonly ResolveInventory $resolveInventory,
         private readonly ?OfferMoment $moment = null,
     ) {}
 
@@ -81,7 +85,7 @@ class OfferQuestTool implements AgentTool
             'world_resident_id' => $this->giver->id,
             'status' => QuestOfferStatus::Pending,
         ]);
-        app(RecordQuestEvent::class)->handle($run, QuestEventType::Offered, payload: ['residentId' => $this->giver->id, 'residentName' => $this->giver->assistant->name, ...$this->checked($run)]);
+        $this->recordQuestEvent->handle($run, QuestEventType::Offered, payload: ['residentId' => $this->giver->id, 'residentName' => $this->giver->assistant->name, ...$this->checked($run)]);
         QuestStateChanged::dispatch($this->session->id, "{$this->giver->assistant->name} offered \"{$run->quest->title}\" to the user");
 
         return ['status' => 'offered', 'note' => 'You offered it; they will answer.'];
@@ -96,13 +100,12 @@ class OfferQuestTool implements AgentTool
             return [];
         }
 
-        $lookUp = app(LookUpOfferCondition::class);
-        $state = QuestSessionState::for($this->session);
-        $unmet = $lookUp->unmetParts($run, $state, $this->moment);
+        $state = QuestSessionState::for($this->session, $this->resolveInventory->forPlayer($this->session));
+        $unmet = $this->lookUpOfferCondition->unmetParts($run, $state, $this->moment);
 
         return [
             'lookups' => $this->checks?->lookups ?? [],
-            'offerWhenHeld' => $lookUp->holds($run, $state, $this->moment),
+            'offerWhenHeld' => $this->lookUpOfferCondition->holds($run, $state, $this->moment),
             'unmetParts' => $unmet,
         ];
     }

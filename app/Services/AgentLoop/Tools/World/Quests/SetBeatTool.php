@@ -3,9 +3,17 @@
 namespace App\Services\AgentLoop\Tools\World\Quests;
 
 use App\Actions\World\Creator\SetQuestBeat;
+use App\Models\World\Sessions\WorldSession;
 
 class SetBeatTool extends CreatorQuestTool
 {
+    public function __construct(
+        WorldSession $session,
+        private readonly SetQuestBeat $setQuestBeat,
+    ) {
+        parent::__construct($session);
+    }
+
     public function name(): string
     {
         return 'set_beat';
@@ -27,7 +35,7 @@ class SetBeatTool extends CreatorQuestTool
 
     public function handle(array $arguments): array
     {
-        $undone = app(SetQuestBeat::class)->handle($this->session, $this->quest($arguments), (string) ($arguments['beat'] ?? ''), (bool) ($arguments['finished'] ?? true));
+        $undone = $this->setQuestBeat->handle($this->session, $this->quest($arguments), (string) ($arguments['beat'] ?? ''), (bool) ($arguments['finished'] ?? true));
 
         return ['status' => 'done', 'undone' => $undone];
     }

@@ -2,7 +2,7 @@
 
 namespace App\Http\Controllers\Api\World\Quests;
 
-use App\Actions\CheckToolCallingSupport;
+use App\Actions\Assistants\CheckToolCallingSupport;
 use App\Http\Controllers\Controller;
 use App\Models\World\Facts\Fact;
 use App\Models\World\Inventory\Item;
@@ -13,7 +13,6 @@ use App\Models\World\Residents\WorldResident;
 use App\Models\World\World;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
-use Illuminate\Support\Facades\Gate;
 
 /**
  * Everything the quest editor's pickers choose from, in one call.
@@ -22,8 +21,6 @@ class QuestOptionsController extends Controller
 {
     public function __invoke(Request $request, World $world, CheckToolCallingSupport $checkToolCallingSupport): JsonResponse
     {
-        Gate::authorize('view', $world);
-
         return response()->json([
             'regions' => $world->regions()->orderBy('name')->get(['id', 'name', 'layout'])->map(fn (Region $region) => [
                 'id' => $region->id,

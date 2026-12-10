@@ -63,16 +63,14 @@ class InventoryController extends Controller
         abort_if($region->regionLayout()->object($object) === null, 404);
 
         $objectInventory = $resolveInventory->forObject($session, $region, $object);
-        if (! $objectInventory->items()->where('item_id', $validated['itemId'])->where('takeable', true)->exists()) {
-            return response()->json(['message' => 'There is none of that left to take here.'], 422);
-        }
+        abort_unless($objectInventory->items()->where('item_id', $validated['itemId'])->where('takeable', true)->exists(), 422, 'There is none of that left to take here.');
 
         $player = $resolveInventory->forPlayer($session);
         $before = $player->summary();
         try {
             $transferInventory->handle($objectInventory, $player, 0, [(int) $validated['itemId'] => 1], 'taken');
         } catch (InsufficientInventory) {
-            return response()->json(['message' => 'There is none of that left to take here.'], 422);
+            abort(422, 'There is none of that left to take here.');
         }
 
         return response()->json($player->changesSince($before));

@@ -62,9 +62,7 @@ class QuestPlayController extends Controller
      */
     public function abandon(World $world, WorldSession $session, WorldSessionQuest $questRun, EndQuestRun $endQuestRun, BroadcastQuestRuns $broadcastQuestRuns, PlayerRunView $playerRunView): JsonResponse
     {
-        if ($questRun->status !== QuestStatus::Active) {
-            return response()->json(['message' => 'Only a quest in progress can be abandoned.'], 422);
-        }
+        abort_if($questRun->status !== QuestStatus::Active, 422, 'Only a quest in progress can be abandoned.');
 
         $endQuestRun->handle($questRun, QuestStatus::Abandoned, ['by' => 'player']);
         $broadcastQuestRuns->handle($session->id, [$questRun], [BroadcastQuestRuns::notice('questEnded', $questRun, QuestStatus::Abandoned->value)]);
@@ -77,9 +75,7 @@ class QuestPlayController extends Controller
      */
     public function assess(World $world, WorldSession $session, WorldSessionQuest $questRun): JsonResponse
     {
-        if ($questRun->ending_status !== EndingStatus::Failed) {
-            return response()->json(['message' => 'Only an ending that couldn\'t be written can be written again.'], 422);
-        }
+        abort_if($questRun->ending_status !== EndingStatus::Failed, 422, 'Only an ending that couldn\'t be written can be written again.');
 
         $questRun->update(['ending_status' => EndingStatus::Pending]);
         AssessQuestEnding::dispatch($questRun->id);

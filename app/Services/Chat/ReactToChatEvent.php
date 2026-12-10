@@ -2,9 +2,9 @@
 
 namespace App\Services\Chat;
 
-use App\Actions\AppendExpressionTags;
-use App\Actions\BuildConversationHistory;
-use App\Actions\ComposeChatRequest;
+use App\Actions\Assistants\AppendExpressionTags;
+use App\Actions\Conversations\BuildConversationHistory;
+use App\Actions\Conversations\ComposeChatRequest;
 use App\Directors\PromptDirector;
 use App\DTOs\ChatReaction;
 use App\DTOs\IncomingChatMessage;

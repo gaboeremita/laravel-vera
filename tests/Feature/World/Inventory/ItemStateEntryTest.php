@@ -133,7 +133,7 @@ it('keeps an item with an offering assistant out of what a resident can give', f
     $giver = app(ResolveInventory::class)->forResident($session, $resident);
     InventoryItem::factory()->unlimited()->create(['inventory_id' => $giver->id, 'item_id' => $offered->id]);
     InventoryItem::factory()->create(['inventory_id' => $giver->id, 'item_id' => Item::where('name', 'Iron key')->value('id')]);
-    $tool = new GiveTool($giver, app(ResolveInventory::class)->forResident($session, $setup['vera']), 'Vera', withCredits: false);
+    $tool = app(GiveTool::class, ['giver' => $giver, 'receiver' => app(ResolveInventory::class)->forResident($session, $setup['vera']), 'receiverName' => 'Vera', 'withCredits' => false]);
 
     expect($tool->parameters()['properties']['items']['items']['properties']['item']['enum'])->toBe(['Iron key'])
         ->and(fn () => $tool->handle(['items' => [['item' => 'Her Awakening Too', 'quantity' => 1]]]))->toThrow(RuntimeException::class, 'You carry no "Her Awakening Too".');

@@ -47,5 +47,5 @@ it('includes the region layout for members and an empty layout when there are no
 it('does not expose another users region layout', function () {
     $world = Region::factory()->withLayout()->create();
 
-    $this->actingAs(User::factory()->create())->getJson(route('worlds.regions.show', [$world->world_id, $world]))->assertForbidden();
+    $this->actingAs(User::factory()->create())->getJson(route('worlds.regions.show', [$world->world_id, $world]))->assertNotFound();
 });

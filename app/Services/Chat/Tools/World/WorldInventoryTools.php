@@ -10,6 +10,7 @@ use App\Services\AgentLoop\Tools\World\Inventory\CheckHoldsTool;
 use App\Services\AgentLoop\Tools\World\Inventory\GiveTool;
 use App\Services\AgentLoop\Tools\World\Inventory\MakeItemTool;
 use App\Services\ImageGenProviders\ImageGenerationService;
+use Illuminate\Contracts\Container\Container;
 
 class WorldInventoryTools implements ReportsTurnOutcome, ToolProvider
 {
@@ -18,7 +19,10 @@ class WorldInventoryTools implements ReportsTurnOutcome, ToolProvider
 
     private ?AskForTool $askFor = null;
 
-    public function __construct(private readonly ImageGenerationService $imageGenerationService) {}
+    public function __construct(
+        private readonly ImageGenerationService $imageGenerationService,
+        private readonly Container $container,
+    ) {}
 
     public function tools(ChatTurnContext $turn): array
     {
@@ -36,7 +40,7 @@ class WorldInventoryTools implements ReportsTurnOutcome, ToolProvider
 
         $assistantUser = $turn->message->assistantUser;
         $this->askFor = new AskForTool($world->residentInventory, $turn->conversation());
-        $tools = [new GiveTool($world->residentInventory, $player, 'the user'), $this->askFor, new CheckHoldsTool($player)];
+        $tools = [$this->container->make(GiveTool::class, ['giver' => $world->residentInventory, 'receiver' => $player, 'receiverName' => 'the user']), $this->askFor, new CheckHoldsTool($player)];
 
         if (! $world->creatorTurn && $world->resident->makesItemsAt() !== [] && $this->imageGenerationService->isAvailableFor($assistantUser)) {
             $tools[] = new MakeItemTool($this->imageGenerationService, $assistantUser, $turn->conversation(), $world->residentInventory);
