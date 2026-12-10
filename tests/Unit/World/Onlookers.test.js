@@ -26,7 +26,7 @@ test('a resident across the room looking away does not', () => {
 	assert.deepEqual(onlookers({ vera: { position: { x: 10, y: 0, z: 0 }, yaw: facingAway(10, 0) } }), []);
 });
 
-test('a resident close by notices whichever way she faces', () => {
+test('a resident close by notices whichever way they face', () => {
 	assert.deepEqual(onlookers({ vera: { position: { x: 3, y: 0, z: 0 }, yaw: facingAway(3, 0) } }), ['vera']);
 });
 

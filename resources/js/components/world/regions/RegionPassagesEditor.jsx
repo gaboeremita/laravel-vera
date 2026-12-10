@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { route } from 'ziggy-js';
-import { api } from '../../../utils/api.js';
+import { api, ensureOk } from '../../../utils/api.js';
+import { reportChange } from '../../../utils/reportChange.js';
 import Accordion from '../../common/Accordion.jsx';
 import ConfirmationModal from '../../common/ConfirmationModal.jsx';
 import PassageSelect from './PassageSelect.jsx';
@@ -12,16 +13,13 @@ export default function RegionPassagesEditor({ worldId, region, regions, spawn, 
 	const passages = region.layout?.passages ?? [];
 	const partners = partnersByPassage(regions);
 
-	const saveLink = async (passageId, target) => {
-		try {
-			const params = { world: worldId, region: region.id, passage: passageId };
-			const response = target
-				? await api.put(route('worlds.regions.passages.link.update', params), { targetRegionId: target.regionId, targetPassageId: target.passageId })
-				: await api.delete(route('worlds.regions.passages.link.destroy', params));
-			if (!response.ok) throw new Error((await response.json().catch(() => ({}))).message || 'Unable to save the link');
-			await onLinksChange();
-		} catch (error) { addToast(error.message || 'Unable to save the link', 'error'); }
-	};
+	const saveLink = (passageId, target) => reportChange(addToast, { failure: 'Unable to save the link' }, async () => {
+		const params = { world: worldId, region: region.id, passage: passageId };
+		await ensureOk(target
+			? await api.put(route('worlds.regions.passages.link.update', params), { targetRegionId: target.regionId, targetPassageId: target.passageId })
+			: await api.delete(route('worlds.regions.passages.link.destroy', params)));
+		await onLinksChange();
+	});
 
 	const choose = (passageId, target) => {
 		const targetPartner = target ? partners.get(passageKey(target.regionId, target.passageId)) : null;

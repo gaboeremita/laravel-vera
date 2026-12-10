@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import { route } from 'ziggy-js';
-import { api } from '../../../utils/api.js';
+import { api, ensureOk, readJson, toFormData } from '../../../utils/api.js';
+import { reportChange } from '../../../utils/reportChange.js';
 import { reportLayoutWarnings } from '../../../utils/world/layoutWarnings.js';
 import RegionForm from './RegionForm.jsx';
 import RegionPassagesEditor from './RegionPassagesEditor.jsx';
@@ -8,13 +9,17 @@ import WorldImagesEditor from '../WorldImagesEditor.jsx';
 import WorldTrackEditor from '../WorldTrackEditor.jsx';
 import WorldResidentsEditor from '../residents/WorldResidentsEditor.jsx';
 import RegionObjectsEditor from './RegionObjectsEditor.jsx';
-import ConfirmationModal from '../../common/ConfirmationModal.jsx';
+import { DeleteConfirmation } from '../../common/ConfirmationModal.jsx';
 
 const NEW_REGION = { name: '', slug: '', description: '', assistantContextPrompt: '', npcContextPrompt: '', settings: { theme: 'default' } };
+
+const toValue = (region) => ({ ...region, settings: region.settings ?? NEW_REGION.settings });
 
 function hasWarning(region) {
 	return region.warnings.noPassages || region.warnings.unlinkedPassages > 0;
 }
+
+const fetchRegion = async (worldId, regionId) => readJson(await api.get(route('worlds.regions.show', { world: worldId, region: regionId })));
 
 function RegionEditor({ world, inventoryConfig, regionId, onSaved, onDeleted, onWorldReload, onResidentsChange, addToast }) {
 	const [value, setValue] = useState(regionId === null ? NEW_REGION : null);
@@ -24,54 +29,42 @@ function RegionEditor({ world, inventoryConfig, regionId, onSaved, onDeleted, on
 
 	useEffect(() => {
 		if (regionId === null) return undefined;
-		let active = true;
+		let isCurrent = true;
 		const load = async () => {
-			const response = await api.get(route('worlds.regions.show', { world: world.id, region: regionId }));
-			if (!response.ok) return addToast('Failed to load region', 'error');
-			const region = await response.json();
-			if (active) setValue({ ...region, settings: region.settings ?? { theme: 'default' } });
+			try {
+				const region = await fetchRegion(world.id, regionId);
+				if (isCurrent) setValue(toValue(region));
+			} catch (error) {
+				if (isCurrent) addToast(error.message || 'Failed to load region', 'error');
+			}
 		};
 		void load();
-		return () => { active = false; };
+		return () => { isCurrent = false; };
 	}, [addToast, regionId, world.id]);
 
-	const reloadTerms = async () => {
-		const response = await api.get(route('worlds.regions.show', { world: world.id, region: regionId }));
-		if (!response.ok) return addToast('Failed to reload region', 'error');
-		const region = await response.json();
-		setValue((current) => ({ ...current, activityTerms: region.activityTerms }));
-	};
+	const reloadTerms = () => reportChange(addToast, { failure: 'Failed to reload region' }, async () => {
+		const { activityTerms } = await fetchRegion(world.id, regionId);
+		setValue((current) => ({ ...current, activityTerms }));
+	});
 
-	const save = async () => {
-		setIsSaving(true);
-		try {
-			const form = new FormData();
-			form.append('name', value.name); form.append('slug', value.slug); form.append('description', value.description);
-			form.append('assistantContextPrompt', value.assistantContextPrompt); form.append('npcContextPrompt', value.npcContextPrompt); form.append('settings', JSON.stringify(value.settings));
-			if (environment) form.append('environment', environment);
-			const response = regionId === null
-				? await api.postForm(route('worlds.regions.store', { world: world.id }), form)
-				: await api.patchForm(route('worlds.regions.update', { world: world.id, region: regionId }), form);
-			const saved = await response.json();
-			if (!response.ok) throw new Error(saved.message);
-			addToast('Region saved', 'success');
-			reportLayoutWarnings(saved.layoutWarnings, addToast);
-			if (saved.removedLinks?.length) addToast(`Links removed for passages no longer in the environment: ${saved.removedLinks.join(', ')}`, 'error');
-			setEnvironment(null);
-			setValue({ ...saved, settings: saved.settings ?? { theme: 'default' } });
-			await onSaved(saved.id);
-		} catch (error) { addToast(error.message || 'Failed to save region', 'error'); } finally { setIsSaving(false); }
-	};
+	const save = () => reportChange(addToast, { success: 'Region saved', failure: 'Failed to save region', setIsBusy: setIsSaving }, async () => {
+		const { name, slug, description, assistantContextPrompt, npcContextPrompt, settings } = value;
+		const form = toFormData({ name, slug, description, assistantContextPrompt, npcContextPrompt, settings: JSON.stringify(settings), environment });
+		const saved = await readJson(regionId === null
+			? await api.postForm(route('worlds.regions.store', { world: world.id }), form)
+			: await api.patchForm(route('worlds.regions.update', { world: world.id, region: regionId }), form));
+		reportLayoutWarnings(saved.layoutWarnings, addToast);
+		if (saved.removedLinks?.length) addToast(`Links removed for passages no longer in the environment: ${saved.removedLinks.join(', ')}`, 'error');
+		setEnvironment(null);
+		setValue(toValue(saved));
+		await onSaved(saved.id);
+	});
 
-	const remove = async () => {
+	const remove = () => reportChange(addToast, { success: 'Region deleted', failure: 'Failed to delete region' }, async () => {
 		setConfirmingDelete(false);
-		try {
-			const response = await api.delete(route('worlds.regions.destroy', { world: world.id, region: regionId }));
-			if (!response.ok) throw new Error((await response.json().catch(() => ({}))).message);
-			addToast('Region deleted', 'success');
-			await onDeleted();
-		} catch (error) { addToast(error.message || 'Failed to delete region', 'error'); }
-	};
+		await ensureOk(await api.delete(route('worlds.regions.destroy', { world: world.id, region: regionId })));
+		await onDeleted();
+	});
 
 	if (!value) return <p className="text-fg-3 text-xs">Loading region...</p>;
 
@@ -91,24 +84,24 @@ function RegionEditor({ world, inventoryConfig, regionId, onSaved, onDeleted, on
 				environmentFile={environment}
 				onEnvironmentChange={setEnvironment}
 				isSaving={isSaving}
-				submitLabel={save}
+				onSubmit={save}
 				imagesEditor={regionId !== null && <WorldImagesEditor routePrefix="worlds.regions.image" routeParams={{ world: world.id, region: regionId }} cardImageUrl={value.cardImageUrl} portraitImageUrl={value.portraitImageUrl} addToast={addToast} />}
 				trackEditor={regionId !== null && <WorldTrackEditor worldId={world.id} regionId={regionId} trackOriginalName={value.trackOriginalName} addToast={addToast} />}
 			>
 				{regionId !== null && (
 					<>
 						<RegionPassagesEditor worldId={world.id} region={value} regions={world.regions} spawn={spawn} onLinksChange={onWorldReload} addToast={addToast} />
-						{inventoryConfig && <RegionObjectsEditor worldId={world.id} region={value} residents={world.residents.filter((resident) => resident.regionId === value.id)} inventoryConfig={inventoryConfig} onTermsChange={reloadTerms} addToast={addToast} />}
+						<RegionObjectsEditor worldId={world.id} region={value} residents={world.residents.filter((resident) => resident.regionId === value.id)} inventoryConfig={inventoryConfig} onTermsChange={reloadTerms} addToast={addToast} />
 						<WorldResidentsEditor worldId={world.id} region={value} residents={world.residents} regionNames={regionNames} inventoryConfig={inventoryConfig} onResidentsChange={onResidentsChange} addToast={addToast} />
 					</>
 				)}
 			</RegionForm>
 			{confirmingDelete && (
-				<ConfirmationModal
+				<DeleteConfirmation
 					title="Delete region"
 					message={`Delete "${value.name}"? Its environment, its residents and the links to its passages will be removed. Assistants and NPCs will not be affected.`}
-					options={[{ label: 'DELETE', value: 'confirm', destructive: true }, { label: 'CANCEL', value: 'cancel', cancel: true }]}
-					onSelect={(selected) => { if (selected === 'confirm') void remove(); else setConfirmingDelete(false); }}
+					onConfirm={remove}
+					onCancel={() => setConfirmingDelete(false)}
 				/>
 			)}
 		</div>

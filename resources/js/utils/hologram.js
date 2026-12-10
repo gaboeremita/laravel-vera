@@ -183,7 +183,7 @@ export function createHologram(vrm) {
 	glow.position.copy(GLOW_CENTRE);
 	const glowSize = [1.9, 2.8];
 
-	// A wider, fainter haze sits between the body and the camera, so the glow also lies over her and not only behind.
+	// A wider, fainter haze sits between the body and the camera, so the glow lies in front of the body as well as behind it.
 	const hazeMaterial = new SpriteMaterial({ map: glowMap, transparent: true, opacity: HAZE_OPACITY, blending: AdditiveBlending, depthWrite: false });
 	const haze = new Sprite(hazeMaterial);
 	const hazeSize = [2.4, 3.0];

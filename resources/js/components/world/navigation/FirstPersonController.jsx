@@ -1,7 +1,9 @@
-import { useEffect, useRef } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { useFrame, useThree } from '@react-three/fiber';
 import { Vector3 } from 'three';
 import { MAX_MOVEMENT_DELTA, PLAYER_EYE_HEIGHT } from './collisionCheck.js';
+import { lerpAngle } from './angles.js';
+import { createStuckCheck } from './stuckCheck.js';
 import { isTypingTarget } from './keyboardFocus.js';
 import { getGroundHeight } from './groundHeight.js';
 import { GRAVITY, canJump, eyeHeightFor, flyingStep, jumpVelocity, landingDip, movementSpeed, nextMovementMode, swimEyeY, targetFov } from './playerMotion.js';
@@ -17,8 +19,6 @@ const EYE_EASE_RATE = 12;
 const FOV_EASE_RATE = 6;
 const MIN_SWIM_EYE_ABOVE_SURFACE = 0.1;
 const DIP_RECOVERY_RATE = 8;
-const EMBEDDED_CHECK_SECONDS = 0.25;
-const EMBEDDED_SECONDS = 0.5;
 
 function playSound(play, ...args) {
 	try {
@@ -32,8 +32,14 @@ function easeInOut(t) {
 	return t < 0.5 ? 2 * t * t : 1 - (-2 * t + 2) ** 2 / 2;
 }
 
-function lerpAngle(from, to, t) {
-	return from + Math.atan2(Math.sin(to - from), Math.cos(to - from)) * t;
+/** Where the held movement keys point, turned to the way the user looks. */
+function readDirection(target, pressedKeys, yaw, speed) {
+	target.set(0, 0, 0);
+	if (pressedKeys.has('KeyW')) target.z -= 1;
+	if (pressedKeys.has('KeyS')) target.z += 1;
+	if (pressedKeys.has('KeyA')) target.x -= 1;
+	if (pressedKeys.has('KeyD')) target.x += 1;
+	if (target.lengthSq() > 0) target.normalize().applyAxisAngle(UP, yaw).multiplyScalar(speed);
 }
 
 export default function FirstPersonController({ collisionWorld, navigation, spawnPosition, spawnYaw = null, enabled, onPositionChange, playerState: playerStateRef, playerCommands: playerCommandsRef, onMovementChange, onGetUpIntent, onMoveIntent, onBlockedByObject }) {
@@ -58,7 +64,7 @@ export default function FirstPersonController({ collisionWorld, navigation, spaw
 	const jumpRequested = useRef(false);
 	const dip = useRef(0);
 	const dragging = useRef(false);
-	const embedded = useRef({ since: null, checkAt: 0, lastClear: null });
+	const [stuckCheck] = useState(createStuckCheck);
 	const blockingObjectId = useRef(null);
 	const callbacks = useRef({});
 	const flying = useRef(false);
@@ -150,13 +156,13 @@ export default function FirstPersonController({ collisionWorld, navigation, spaw
 				seat.current = null;
 				activity.current = { spotId: null, activityId: null };
 				airborne.current = flying.current ? null : { velocityY: 0 };
-				embedded.current = { since: null, checkAt: 0, lastClear: null };
+				stuckCheck.reset();
 				footPosition.current.set(position.x, position.y, position.z);
 				if (facing !== null) yaw.current = facing + Math.PI;
 			},
 		};
 		return () => { playerCommandsRef.current = null; };
-	}, [camera, collisionWorld, playerCommandsRef]);
+	}, [camera, collisionWorld, playerCommandsRef, stuckCheck]);
 
 	useEffect(() => {
 		const canvas = gl.domElement;
@@ -264,7 +270,8 @@ export default function FirstPersonController({ collisionWorld, navigation, spaw
 	const reportPosition = () => {
 		if (lastReportedFoot.current.distanceToSquared(footPosition.current) <= 0.05) return;
 		lastReportedFoot.current.copy(footPosition.current);
-		callbacks.current.onPositionChange?.([footPosition.current.x, footPosition.current.y, footPosition.current.z]);
+		const { x, y, z } = footPosition.current;
+		callbacks.current.onPositionChange({ x, y, z });
 	};
 
 	useFrame(({ camera: activeCamera }, delta) => {
@@ -282,8 +289,8 @@ export default function FirstPersonController({ collisionWorld, navigation, spaw
 				activeCamera.rotation.set(0, spawnYaw, 0, 'YXZ');
 			}
 			lastReportedFoot.current.copy(footPosition.current);
-			embedded.current.lastClear = null;
-			callbacks.current.onPositionChange?.([spawnPosition.x, spawnPosition.y, spawnPosition.z]);
+			stuckCheck.reset();
+			callbacks.current.onPositionChange({ x: spawnPosition.x, y: spawnPosition.y, z: spawnPosition.z });
 		}
 
 		const activeGlide = glide.current;
@@ -328,16 +335,11 @@ export default function FirstPersonController({ collisionWorld, navigation, spaw
 		};
 		if (flying.current) {
 			setMode('walking');
-			direction.current.set(0, 0, 0);
-			if (keys.current.has('KeyW')) direction.current.z -= 1;
-			if (keys.current.has('KeyS')) direction.current.z += 1;
-			if (keys.current.has('KeyA')) direction.current.x -= 1;
-			if (keys.current.has('KeyD')) direction.current.x += 1;
-			if (direction.current.lengthSq() > 0) direction.current.normalize().applyAxisAngle(UP, yaw.current).multiplyScalar(movementSpeed(runHeld.current ? 'running' : 'walking', fastWalk.current));
+			readDirection(direction.current, keys.current, yaw.current, movementSpeed(runHeld.current ? 'running' : 'walking', fastWalk.current));
 			const next = flyingStep(foot, direction.current, rising.current, descending.current, step);
 			foot.set(next.x, next.y, next.z);
 			jumpRequested.current = false;
-			embedded.current.since = null;
+			stuckCheck.pause();
 		} else if (!airborne.current) {
 			const nextMode = nextMovementMode({ current: mode.current, runHeld: runHeld.current, crouchToggled: crouchToggled.current, waterDepth, moving: keys.current.size > 0 });
 			if (nextMode === 'swimming') crouchToggled.current = false;
@@ -355,12 +357,7 @@ export default function FirstPersonController({ collisionWorld, navigation, spaw
 				}
 			}
 
-			direction.current.set(0, 0, 0);
-			if (keys.current.has('KeyW')) direction.current.z -= 1;
-			if (keys.current.has('KeyS')) direction.current.z += 1;
-			if (keys.current.has('KeyA')) direction.current.x -= 1;
-			if (keys.current.has('KeyD')) direction.current.x += 1;
-			if (direction.current.lengthSq() > 0) direction.current.normalize().applyAxisAngle(UP, yaw.current).multiplyScalar(movementSpeed(mode.current, fastWalk.current));
+			readDirection(direction.current, keys.current, yaw.current, movementSpeed(mode.current, fastWalk.current));
 
 			if (airborne.current) {
 				airborne.current.velocityY -= GRAVITY * step;
@@ -384,18 +381,10 @@ export default function FirstPersonController({ collisionWorld, navigation, spaw
 				blockingObjectId.current = null;
 			}
 
-			if (airborne.current || mode.current === 'swimming') embedded.current.since = null;
-			else if (elapsed.current >= embedded.current.checkAt) {
-				embedded.current.checkAt = elapsed.current + EMBEDDED_CHECK_SECONDS;
-				if (!collisionWorld.isBodyBlocked(foot)) {
-					embedded.current.since = null;
-					embedded.current.lastClear = (embedded.current.lastClear ?? new Vector3()).copy(foot);
-				} else if (embedded.current.since === null) embedded.current.since = elapsed.current;
-				else if (elapsed.current - embedded.current.since >= EMBEDDED_SECONDS) {
-					embedded.current.since = null;
-					const free = collisionWorld.freeBodyPosition(foot, navigation?.current, embedded.current.lastClear);
-					if (free) foot.copy(free);
-				}
+			if (airborne.current || mode.current === 'swimming') stuckCheck.pause();
+			else {
+				const free = stuckCheck.freePlace({ position: foot, now: elapsed.current, collisionWorld, navigation: navigation?.current });
+				if (free) foot.copy(free);
 			}
 		}
 

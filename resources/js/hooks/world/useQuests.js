@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useState } from 'react';
 import { route } from 'ziggy-js';
-import { api } from '../../utils/api.js';
+import { api, readJson } from '../../utils/api.js';
 import echo from '../../echo.js';
 
 function mergeRuns(current, changed) {
@@ -27,9 +27,7 @@ export default function useQuests(worldId, sessionId, addToast, onInventory) {
 		// Everything after this first load arrives over the channel below.
 		const load = async () => {
 			try {
-				const response = await api.get(route('worlds.sessions.quests.index', { world: worldId, session: sessionId }));
-				if (!response.ok) throw new Error();
-				const loaded = await response.json();
+				const loaded = await readJson(await api.get(route('worlds.sessions.quests.index', { world: worldId, session: sessionId })));
 				if (cancelled) return;
 				setRuns(loaded.runs);
 				setCampaigns(loaded.campaigns);
@@ -71,11 +69,18 @@ export default function useQuests(worldId, sessionId, addToast, onInventory) {
 	/** Queues the ending to be written again after it failed. */
 	const retryEnding = useCallback(async (runId) => {
 		try {
-			const response = await api.post(route('worlds.sessions.quest-runs.assess', { world: worldId, session: sessionId, questRun: runId }), {});
-			if (!response.ok) throw new Error((await response.json().catch(() => ({}))).message);
+			await readJson(await api.post(route('worlds.sessions.quest-runs.assess', { world: worldId, session: sessionId, questRun: runId }), {}));
 			setRuns((current) => current.map((run) => (run.id === runId ? { ...run, endingStatus: 'pending' } : run)));
 		} catch (error) { addToast(error.message || 'Unable to write the ending again', 'error'); }
 	}, [worldId, sessionId, addToast]);
 
-	return { runs, campaigns, notice: notices[0] ?? null, dismissNotice, ending: endings[0] ?? null, dismissEnding, showEnding, applyRun, retryEnding };
+	const abandon = useCallback(async (runId) => {
+		try {
+			applyRun(await readJson(await api.post(route('worlds.sessions.quest-runs.abandon', { world: worldId, session: sessionId, questRun: runId }), {})));
+		} catch (error) {
+			addToast(error.message || 'Unable to abandon the quest', 'error');
+		}
+	}, [worldId, sessionId, applyRun, addToast]);
+
+	return { runs, campaigns, notice: notices[0] ?? null, dismissNotice, ending: endings[0] ?? null, dismissEnding, showEnding, applyRun, retryEnding, abandon };
 }

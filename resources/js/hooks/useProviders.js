@@ -1,7 +1,8 @@
-import { useEffect, useState } from 'react';
+import { useCallback } from 'react';
 import { route } from 'ziggy-js';
 import { api, readJson } from '../utils/api.js';
 import { savePayload } from '../utils/providerPayloads.js';
+import useServerData from './useServerData.js';
 
 const formState = (record, collapsed) => ({ ...record, uid: crypto.randomUUID(), collapsed, saving: false });
 
@@ -13,26 +14,15 @@ const changed = (records, uid, changes) => records.map((record) => (record.uid =
  * @param {object} type - one of PROVIDER_TYPES
  */
 export default function useProviders(type, addToast) {
-	const [providers, setProviders] = useState([]);
-	const [isLoading, setIsLoading] = useState(true);
-
-	useEffect(() => {
-		const load = async () => {
-			try {
-				const loaded = await readJson(await api.get(route(`${type.providerRoute}.index`)));
-				setProviders(loaded.map((provider) => formState({
-					...provider,
-					api_key: '',
-					models: provider.models.map((model) => formState(model, true)),
-				}, true)));
-			} catch (error) {
-				addToast(error.message || `Failed to load ${type.providersName}`, 'error');
-			} finally {
-				setIsLoading(false);
-			}
-		};
-		void load();
-	}, [type, addToast]);
+	const load = useCallback(async () => {
+		const loaded = await readJson(await api.get(route(`${type.providerRoute}.index`)));
+		return loaded.map((provider) => formState({
+			...provider,
+			api_key: '',
+			models: provider.models.map((model) => formState(model, true)),
+		}, true));
+	}, [type]);
+	const { data: providers, setData: setProviders, isLoading } = useServerData(load, { initial: [], failure: `Failed to load ${type.providersName}`, addToast });
 
 	const updateProvider = (provider, changes) => setProviders((current) => changed(current, provider.uid, changes));
 

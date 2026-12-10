@@ -43,7 +43,7 @@ function VoiceMessagePlayer({ audioBase64, audioContentType }) {
 			audio.pause();
 			setIsPlaying(false);
 		} else {
-			audio.play().then(() => setIsPlaying(true)).catch(() => {});
+			audio.play().then(() => setIsPlaying(true)).catch((error) => console.error('[VoiceMessagePlayer] could not play a voice message', error));
 		}
 	}, [isPlaying]);
 

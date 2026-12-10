@@ -248,6 +248,15 @@ State lives in hooks and is passed down through props and the outlet context. Th
 
 A hook owns the API calls of its feature and returns the data with the functions that change it. `useConversationChat`, for example, sends messages for both `ChatPage` and `WorldChat`.
 
+### Requests
+
+`utils/api.js` sends every request. `readJson()` returns the body of a successful response, and `ensureOk()` is for responses without a JSON body. Both throw the server's reason when the request fails; the error carries the `status` and, for a validation failure, the `errors` by field.
+
+Two helpers show those failures to the user:
+
+- `useServerData(load)` loads something for a component, with its loading state.
+- `reportChange(addToast, messages, change)` runs a change the user asked for and shows how it went.
+
 ### Theme System
 
 `app/Enums/Theme.php` lists the themes. Each has a CSS file in `resources/css/themes/` that sets colors, fonts, radii and shadows under `[data-theme="<value>"]`. Spacing and layout are in `base.css`, so changing the theme never moves anything.
@@ -265,17 +274,13 @@ On the Voice page, picking a voice also selects its model. The voice is a text i
 
 ### Prompt Editing
 
-`PromptEditor` edits a prompt as a tree of sections. `PromptTreeEditor` adds a switch to paste the prompt as JSON. Three hooks keep the tree, with the same functions to change it:
+A prompt is a tree of sections. `promptTree.js` holds the functions that change the tree, such as adding or renaming a section. `usePromptTree` keeps a prompt while it is edited, in the form or as JSON, and saves it with the function it receives. Without one, the form that contains it sends the prompt, as when creating an assistant. `usePrompt` is the same for the assistant's own prompt, which it also loads and deletes.
 
-| Hook | Saves to | Used for |
-|---|---|---|
-| `usePrompt` | The assistant's prompt | `PromptPage` |
-| `useLocalPrompt` | Nothing; the form sends it | Creating an assistant |
-| `usePromptTree` | The function it receives | Voice, Discord and memory prompts |
+`PromptTreeEditor` shows the form (`PromptEditor`) or the JSON text.
 
 ### Archive Search
 
-`ArchivePage` filters in two steps. It matches titles, contents, keywords and tags in the browser on every keystroke. After 400 ms without typing, and from two characters on, it also asks the server for related entries and merges both lists by entry, with the entries found both ways first. Entries found only by the server carry a sparkle icon. If that request fails, the browser's matches stay.
+`useArchiveSearch` finds an archive's entries in two steps. It matches titles, contents, keywords and tags in the browser on every keystroke. After 400 ms without typing, and from two characters on, it also asks the server for related entries and merges both lists by entry, with the entries found both ways first. Entries found only by the server carry a sparkle icon. If that request fails, the browser's matches stay.
 
 ### Portrait
 
@@ -412,13 +417,13 @@ The bundle, the Silero models and the WASM files are copied from `node_modules` 
 
 ### Frontend: From Speech to Reply
 
-`useVoiceMode` starts and stops the microphone and calls `onSpeechEnd` with a WAV file each time the user stops speaking. `MicVAD` keeps the callback it was created with, so the hook passes it one that reads the current callback from a ref; otherwise later messages would use the state of the first one.
+`useVoiceMode` starts and stops the microphone. `MicVAD` keeps the callback it was created with, so the hook passes it one that reads the current callback from a ref; otherwise later messages would use the state of the first one.
 
-`ChatPage` and `WorldChat` then do the same three steps:
+Each time the user stops speaking:
 
-1. Send the audio to `/voice/transcribe`. `spokenWords()` removes the sound descriptions whisper adds for noise, such as `[BLANK_AUDIO]` or `(water splashing)`, and a transcript with nothing else is dropped.
-2. Send the words as a chat message with `voice_mode: true`.
-3. Send the reply to `/voice/synthesize` without its actions (`stripForSpeech()`) and play the audio. In a world, the voice comes from where the resident stands.
+1. `useVoiceMode` sends the audio to `/voice/transcribe` and calls `onWords` with the result. `spokenWords()` removes the sound descriptions whisper adds for noise, such as `[BLANK_AUDIO]` or `(water splashing)`, and a transcript with nothing else is dropped.
+2. `ChatPage` or `WorldChat` sends the words as a chat message with `voice_mode: true`.
+3. The same component sends the reply to `/voice/synthesize` without its actions (`stripForSpeech()`) and plays the audio. In a world, the voice comes from where the resident stands.
 
 ### Known Limitations
 
@@ -676,11 +681,14 @@ Credits, facts and quests changed this way are marked as the creator's in their 
 
 ### Runtime (3D Scene)
 
-- **`WorldScene`** loads the region's environment and places the user and the residents.
+- **`WorldPage`** puts the world together. `useCurrentWorld` loads the region and the session, `useWorldTravel` takes the user to other regions, and `useWorldSaving` saves everyone's position every 10 seconds and when the user leaves.
+- **`WorldScene`** is the canvas: the region's environment, the walkable grid, the floor maps, the camera's sound and the pause. `WorldPlayer` and `WorldResidents` draw the user's view and the residents in it.
+- **`useLiveWorld`** holds what moves between renders, in refs: where everyone is, the commands that move them and the spots they hold. The name tags, the map and the talk target read it on every frame, so moving doesn't render React again.
 - **`WorldCollision`** builds the geometry that stops the user. Every visible mesh is solid, except those marked `passable`, which are water. Meshes with "collision" in their name are solid and hidden, for simpler shapes than the visible ones. It also finds the nearest free position for the user and for residents whose saved position is inside something.
 - **`FirstPersonController`** moves the user. `move()` slides along walls and climbs steps up to 25 cm.
-- **`ResidentController`** runs one resident: their model, movement, posture and poses. It registers commands such as `goTo` and `use` that `executeAction()` calls. Positions are kept in a shared ref that the name tags, the map and the interaction check read on every frame, so moving doesn't render React again.
-- **`InteractionSystem`** offers the nearest resident within 4 m. `C` opens `WorldChat`. The conversation closes when the user is more than 12 m away, with a warning at 8 m, and continues the next time.
+- **`ResidentController`** runs one resident, frame by frame. `useResidentBody` loads their model, `useResidentClips` and `useResidentPoses` play their animations, and `useResidentCommands` registers what they can be told to do, such as `goTo` and `use`, which `executeAction()` calls. `routeFollowing.js`, `residentStance.js` and `residentLocomotion.js` hold the rules of movement, without React.
+- **`worldKeys.js`** lists the keys of a world. One key press does one thing: pause and the Creator menu hear it first, then an open panel, then the inspect card, then the world.
+- **`TalkTargetTracker`** offers the nearest resident within 4 m. `C` opens `WorldChat`. The conversation closes when the user is more than 12 m away, with a warning at 8 m, and continues the next time.
 - **`WorldChat`** uses the same `useConversationChat` hook as `ChatPage`. With each message it also sends where everyone is and what they are doing, so the server can describe it.
 
 **Distance.** A stationary resident's model loads within 30 m and unloads beyond 45 m; the others stay loaded. Beyond 30 m residents aren't animated.

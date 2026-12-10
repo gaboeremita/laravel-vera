@@ -1,41 +1,34 @@
 import { useEffect, useRef, useState } from 'react';
 import { route } from 'ziggy-js';
-import { api } from '../../../utils/api.js';
+import { api, readJson } from '../../../utils/api.js';
+import { timeAgo } from '../../../utils/timeAgo.js';
 import ItemThumb from '../inventory/ItemThumb.jsx';
 import MadeItemCard from './MadeItemCard.jsx';
 import { formatAmount } from '../inventory/inventoryChanges.js';
-import { isTypingTarget } from '../navigation/keyboardFocus.js';
+import { useModalKeys } from '../../../hooks/world/useWorldKeys.js';
 
 const COLUMNS = 4;
 const TABS = [{ id: 'items', label: 'ITEMS' }, { id: 'history', label: 'CREDIT HISTORY' }];
 
-function timeAgo(isoDate) {
-	const seconds = Math.max(0, Math.round((Date.now() - new Date(isoDate).getTime()) / 1000));
-	if (seconds < 60) return 'JUST NOW';
-	if (seconds < 3600) return `${Math.floor(seconds / 60)} MIN AGO`;
-	if (seconds < 86400) return `${Math.floor(seconds / 3600)} H AGO`;
-	return `${Math.floor(seconds / 86400)} D AGO`;
-}
-
 function CreditHistory({ worldId, sessionId }) {
 	const [entries, setEntries] = useState(null);
+	const [loadError, setLoadError] = useState(null);
 
 	useEffect(() => {
 		let active = true;
 		const load = async () => {
 			try {
-				const response = await api.get(route('worlds.sessions.credit-history.index', { world: worldId, session: sessionId }));
-				if (!response.ok) throw new Error();
-				const loaded = await response.json();
+				const loaded = await readJson(await api.get(route('worlds.sessions.credit-history.index', { world: worldId, session: sessionId })));
 				if (active) setEntries(loaded);
-			} catch {
-				if (active) setEntries([]);
+			} catch (error) {
+				if (active) setLoadError(error.message || 'Failed to load the credit history');
 			}
 		};
 		void load();
 		return () => { active = false; };
 	}, [worldId, sessionId]);
 
+	if (loadError) return <p className="py-10 text-center text-sm text-danger">{loadError}</p>;
 	if (entries === null) return <p className="world-hud-label py-10 text-center text-fg-3">LOADING...</p>;
 	if (entries.length === 0) return <p className="world-hud-label py-10 text-center italic text-fg-3">NO CREDITS HAVE CHANGED HANDS YET</p>;
 
@@ -76,35 +69,23 @@ export default function InventoryPanel({ worldId, sessionId, inventory, busyItem
 		setAttempting(false);
 	};
 
-	useEffect(() => {
-		const keyDown = (event) => {
-			if (event.code === 'KeyP') return;
-			if (isTypingTarget(event.target)) {
-				if (event.code === 'Escape') { event.preventDefault(); event.target.blur(); setAttempting(false); }
-				return;
-			}
-			event.stopImmediatePropagation();
-			if (viewing) {
-				if (!event.repeat && ['Enter', 'NumpadEnter', 'Escape'].includes(event.code)) { event.preventDefault(); setViewing(null); }
-				return;
-			}
-			if (event.code === 'Tab' || event.code === 'Escape') { event.preventDefault(); if (!event.repeat) onClose(); return; }
-			if (tab !== 'items' || items.length === 0) return;
-			const moves = { ArrowLeft: -1, ArrowRight: 1, ArrowUp: -COLUMNS, ArrowDown: COLUMNS };
-			if (moves[event.code] !== undefined) {
-				event.preventDefault();
-				setHighlighted(Math.min(items.length - 1, Math.max(0, index + moves[event.code])));
-			} else if (event.code === 'KeyX' && selected?.canExamine) {
-				onExamine(selected);
-			} else if ((event.code === 'Enter' || event.code === 'NumpadEnter') && selected?.canUse) {
-				event.preventDefault();
-				setAttempting(true);
-				setTimeout(() => attemptRef.current?.focus(), 0);
-			}
-		};
-		window.addEventListener('keydown', keyDown, true);
-		return () => window.removeEventListener('keydown', keyDown, true);
-	}, [tab, items.length, index, selected, viewing, onClose, onExamine]);
+	const startAttempt = () => {
+		setAttempting(true);
+		setTimeout(() => attemptRef.current?.focus(), 0);
+	};
+
+	const move = (step) => setHighlighted(Math.min(items.length - 1, Math.max(0, index + step)));
+	const choosing = tab === 'items' && items.length > 0;
+	useModalKeys({
+		close: onClose,
+		inventory: onClose,
+		left: choosing ? () => move(-1) : null,
+		right: choosing ? () => move(1) : null,
+		up: choosing ? () => move(-COLUMNS) : null,
+		down: choosing ? () => move(COLUMNS) : null,
+		examine: choosing && selected.canExamine ? () => onExamine(selected) : null,
+		confirm: choosing && selected.canUse ? startAttempt : null,
+	});
 
 	return (
 		<div className="world-pause-backdrop hud-enter-fade absolute inset-0 z-30 flex items-center justify-center p-8" onClick={onClose}>
@@ -189,6 +170,7 @@ export default function InventoryPanel({ worldId, sessionId, inventory, busyItem
 													ref={attemptRef}
 													value={attempt}
 													onChange={(event) => setAttempt(event.target.value)}
+													onKeyDown={(event) => { if (event.key === 'Escape') setAttempting(false); }}
 													placeholder="What do you do? (optional)"
 													className="w-full border border-accent/40 bg-bg-0/70 px-3 py-2 text-sm text-fg-1 outline-none focus:border-accent"
 												/>
@@ -197,7 +179,7 @@ export default function InventoryPanel({ worldId, sessionId, inventory, busyItem
 												</button>
 											</form>
 										) : (
-											<button type="button" disabled={busyItemId === selected.itemId} onClick={() => { setAttempting(true); setTimeout(() => attemptRef.current?.focus(), 0); }} className="world-hud-panel flex w-full items-center gap-3 px-4 py-2 text-left text-[0.7rem] hud-text tracking-[calc(var(--hud-label-tracking)*1)] text-fg-1 hover:text-accent cursor-pointer disabled:opacity-40">
+											<button type="button" disabled={busyItemId === selected.itemId} onClick={startAttempt} className="world-hud-panel flex w-full items-center gap-3 px-4 py-2 text-left text-[0.7rem] hud-text tracking-[calc(var(--hud-label-tracking)*1)] text-fg-1 hover:text-accent cursor-pointer disabled:opacity-40">
 												<span className="world-hud-key">ENTER</span><span>USE</span>
 											</button>
 										))}
@@ -213,7 +195,7 @@ export default function InventoryPanel({ worldId, sessionId, inventory, busyItem
 					<span className="flex items-center gap-1"><span className="world-hud-key">TAB</span><span className="world-hud-label">CLOSE</span></span>
 				</div>
 			</div>
-			{viewing && <MadeItemCard item={viewing} onKeep={() => setViewing(null)} captureKeys={false} />}
+			{viewing && <MadeItemCard item={viewing} onKeep={() => setViewing(null)} />}
 		</div>
 	);
 }

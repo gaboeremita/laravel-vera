@@ -7,7 +7,7 @@ export const HOVER_BOB_SECONDS = 4;
 
 const LEG_BONES = ['leftUpperLeg', 'leftLowerLeg', 'leftFoot', 'leftToes', 'rightUpperLeg', 'rightLowerLeg', 'rightFoot', 'rightToes'];
 
-/** How far above her rest height a hovering body drifts at a moment, bobbing slowly around its hover height. */
+/** How far above its rest height a hovering body drifts at a moment, bobbing slowly around that height. */
 export function hoverBob(elapsedSeconds) {
 	return Math.sin((elapsedSeconds / HOVER_BOB_SECONDS) * Math.PI * 2) * HOVER_BOB_HEIGHT;
 }

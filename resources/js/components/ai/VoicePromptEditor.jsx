@@ -4,7 +4,10 @@ import PromptTreeEditor from '../prompts/PromptTreeEditor.jsx';
 
 /** The prompt of a voice provider or a voice model, saved to its own address. */
 export default function VoicePromptEditor({ label, hint, prompt, url, addToast }) {
-	const promptTree = usePromptTree(prompt, async (sections) => readJson(await api.patch(url, { prompt: sections })), addToast);
+	const promptTree = usePromptTree(prompt, {
+		onSave: async (sections) => readJson(await api.patch(url, { prompt: sections })),
+		addToast,
+	});
 
 	return (
 		<div>

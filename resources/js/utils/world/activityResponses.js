@@ -4,7 +4,8 @@
  * show the price and what changes hands before the player commits.
  */
 
-function holdsItem(inventory, itemId, atLeast = 1) {
+/** Whether the player holds an item, in at least that quantity; a null quantity never runs out. */
+export function holdsItem(inventory, itemId, atLeast = 1) {
 	const held = (inventory?.items ?? []).find((item) => item.itemId === itemId);
 	return !!held && (held.quantity === null || held.quantity >= atLeast);
 }

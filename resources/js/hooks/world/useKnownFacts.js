@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useState } from 'react';
 import { route } from 'ziggy-js';
-import { api } from '../../utils/api.js';
+import { api, readJson } from '../../utils/api.js';
 
 /** The facts the player knows in a session. Any response carrying `learnedFacts` is passed to applyLearnedFacts, which toasts each new one. */
 export default function useKnownFacts(worldId, sessionId, addToast) {
@@ -11,9 +11,7 @@ export default function useKnownFacts(worldId, sessionId, addToast) {
 		let cancelled = false;
 		const load = async () => {
 			try {
-				const response = await api.get(route('worlds.sessions.known-facts.index', { world: worldId, session: sessionId }));
-				if (!response.ok) throw new Error();
-				const loaded = await response.json();
+				const loaded = await readJson(await api.get(route('worlds.sessions.known-facts.index', { world: worldId, session: sessionId })));
 				if (!cancelled) setKnownFacts(loaded);
 			} catch {
 				addToast('Failed to load what you have learned', 'error');

@@ -171,19 +171,3 @@ export function retargetBaseClip(base, vrm) {
 
 	return new AnimationClip('mixamoRetargeted', base.duration, tracks);
 }
-
-/**
- * Retargets a Mixamo FBX animation clip onto a VRM's normalized humanoid
- * bones. Returns null (rather than throwing) when the clip or hips-height
- * scaling can't be resolved, so a non-Mixamo .fbx fails as a load error
- * instead of crashing avatar rendering.
- *
- * @param {import('three').Group} fbxAsset - loaded FBX object containing the Mixamo animation
- * @param {import('@pixiv/three-vrm').VRM} vrm - target VRM
- * @param {string} clipName - animation clip name inside the FBX (Mixamo default: "mixamo.com")
- * @returns {import('three').AnimationClip | null}
- */
-export function retargetMixamoAnimation(fbxAsset, vrm, clipName = 'mixamo.com') {
-	const base = mixamoBaseClip(fbxAsset, clipName);
-	return base ? retargetBaseClip(base, vrm) : null;
-}

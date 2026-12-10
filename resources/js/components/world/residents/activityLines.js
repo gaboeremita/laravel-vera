@@ -39,7 +39,7 @@ export function getUpLine(object, offOf = null) {
 	return offOf ? `*gets up off ${offOf}*` : `*gets up from the ${object.name.toLowerCase()}*`;
 }
 
-/** The user's activity as seen by a resident who was not addressed, in her own voice. */
+/** The user's activity as seen by a resident who was not addressed, in their own voice. */
 export function observationLine({ activity, object = null, onTopOf = null }) {
 	return `*I see the user ${lowerFirst(activity.name)}${onTopSuffix(onTopOf)}${placeSuffix(activity, object)}*`;
 }

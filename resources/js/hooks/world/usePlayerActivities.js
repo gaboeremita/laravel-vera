@@ -1,499 +1,291 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { route } from 'ziggy-js';
-import { api } from '../../utils/api.js';
-import { isTypingTarget } from '../../components/world/navigation/keyboardFocus.js';
+import { api, readJson } from '../../utils/api.js';
+import { activityRows, objectCard, purchaseOf, zoneCard } from '../../components/world/activities/activityCard.js';
+import { activityKind, nearestFreeSpot, stepBeforeActivity } from '../../components/world/activities/playerActivities.js';
 import { actionLine, getUpLine, observationGetUpLine, observationLine } from '../../components/world/residents/activityLines.js';
 import { spotAvailability } from '../../components/world/navigation/objectFocus.js';
-import { selectOnlookers } from '../../components/world/residents/onlookers.js';
-import { activityKind, nearestFreeSpot } from '../../components/world/activities/playerActivities.js';
-import { claimSpot, holderUnder, releaseAllSpots, releaseSpot as releaseHeldSpot, stackTier } from '../../components/world/navigation/spotOccupancy.js';
-import { floorAt, zoneChain } from '../../components/world/navigation/worldLocation.js';
-import { formatAmount } from '../../components/world/inventory/inventoryChanges.js';
-import { givesItem, likelyResponse, openingActivityId, needsAttempt, requiredItemIds, responseGives, responsePrice, responseTakes } from '../../utils/world/activityResponses.js';
+import { claimSpot, holderUnder, releaseAllSpots, releaseSpot, stackTier } from '../../components/world/navigation/spotOccupancy.js';
+import { KEY_PRIORITY } from '../../components/world/navigation/worldKeys.js';
+import { openingActivityId } from '../../utils/world/activityResponses.js';
+import useOnlookers from './useOnlookers.js';
+import { useKeyShortcuts } from './useWorldKeys.js';
 
 const ACTIVITY_MS = 3000;
 const OCCUPANCY_REFRESH_MS = 500;
-const USER_EYE_FOR_SIGHT = 1.2;
 const VENDOR_REACH = 4;
+const NOTHING = [];
 
-function uniqueActivities(object) {
-	const seen = new Map();
-	for (const spot of object.spots) {
-		for (const activity of spot.activities) if (!seen.has(activity.id)) seen.set(activity.id, activity);
-	}
-	return [...seen.values()];
-}
+const cardOf = (kind, id) => ({ kind, id, highlightedIndex: 0, attemptId: null, purchase: null });
 
-function availabilityText({ free, total, takenBy }) {
-	if (total === 1) {
-		if (free === 1) return 'FREE';
-		return takenBy[0] === 'YOU' ? 'IN USE · YOU' : `TAKEN · ${takenBy[0].toUpperCase()}`;
-	}
-	if (free > 0) return `${free} OF ${total} FREE`;
-	return takenBy.includes('YOU') ? 'IN USE · YOU' : `ALL ${total} TAKEN`;
-}
-
-function holds(inventory, itemId, quantity = 1) {
-	const held = (inventory?.items ?? []).find((item) => item.itemId === itemId);
-	return !!held && (held.quantity === null || held.quantity >= quantity);
-}
-
-/** What the response the player is likely to get asks of them, shaped like a character's request. */
-function purchaseOf(object, row, inventory) {
-	const { terms, response } = row;
-	const credits = responsePrice(response);
-	const takes = responseTakes(terms, response);
+/** How the user and the residents around them read an activity; `action` is the narrator's own words for it, when there are any. */
+function linesFor(activity, object, action = null) {
+	if (action) return { line: () => `*${action}*`, observation: () => `*The user ${action}*` };
 	return {
-		id: `${object.id}:${row.id}`,
-		askedBy: object.name,
-		credits,
-		items: takes,
-		gives: responseGives(terms, response),
-		reason: row.name,
-		affordable: response !== null && (inventory?.credits === null || (inventory?.credits ?? 0) >= credits) && takes.every((entry) => holds(inventory, entry.itemId, entry.quantity)),
+		line: (onTopOf) => actionLine({ activity, object, onTopOf }),
+		observation: (onTopOf) => observationLine({ activity, object, onTopOf }),
 	};
 }
 
-/** A zone's ancestors, or the zone itself with them, then its floor, joined for a context line. */
-export function contextLineFor(layout, zone, { withFloor, includeZone = false }) {
-	if (!zone) return '';
-	const chain = zoneChain(layout, zone);
-	const parts = (includeZone ? chain : chain.slice(0, -1)).map((ancestor) => ancestor.name);
-	const floor = withFloor ? layout.floors?.find((candidate) => candidate.id === zone.floorId) : null;
-	if (floor) parts.push(floor.name);
-	return parts.join(' · ');
-}
-
 /**
- * The user's side of the world's activities: object and zone cards, starting
- * and leaving activities, and telling the residents who saw it.
+ * The user's side of the world's activities: the card of the object in front
+ * of them or the zone they are in, what an activity asks of them before it
+ * starts, and the activity they are doing.
  */
-export function usePlayerActivities({ world, worldId, sessionId, location, focusedObject, occupiedSpots: occupiedSpotsRef, playerState: playerStateRef, playerCommands: playerCommandsRef, residentPositions: residentPositionsRef, residentCommands: residentCommandsRef, collisionWorldRef, chatResident, actionSender: actionSenderRef, addToast, onInventory, onLearnedFacts, onNarration, inventory, onTalkToVendor, objectStates, onObjectState }) {
+export function usePlayerActivities({ world, worldId, sessionId, location, focusedObject, objectStates, residentNames, inventory, live, chat, onInventory, onLearnedFacts, onNarration, onObjectState, addToast }) {
+	const { playerState, playerCommands, residentPositions, occupiedSpots } = live;
 	const layout = world?.layout;
-	const withFloor = (layout?.floors?.length ?? 0) > 1;
 	const [card, setCard] = useState(null);
-	const [highlightedIndex, setHighlightedIndex] = useState(0);
-	const [cardChatResidentId, setCardChatResidentId] = useState(chatResident?.id ?? null);
-	if ((chatResident?.id ?? null) !== cardChatResidentId) {
-		setCardChatResidentId(chatResident?.id ?? null);
-		if (chatResident) setCard(null);
-	}
 	const [activity, setActivity] = useState(null);
 	const [hudEntries, setHudEntries] = useState([]);
 	const [occupancy, setOccupancy] = useState(() => new Map());
-	const gettingUp = useRef(false);
-	const [objectStock, setObjectStock] = useState(null);
+	const [stock, setStock] = useState(null);
 	const [stockVersion, setStockVersion] = useState(0);
-	const [attemptIndex, setAttemptIndex] = useState(null);
-	const [pendingPurchase, setPendingPurchase] = useState(null);
-	const [previousCardId, setPreviousCardId] = useState(null);
-	const cardObjectId = card?.kind === 'object' ? card.id : null;
-	const regionId = world?.regionId;
-	if (cardObjectId !== previousCardId) {
-		setPreviousCardId(cardObjectId);
-		setObjectStock(null);
-		setAttemptIndex(null);
-		setPendingPurchase(null);
-	}
-	const termsFor = (objectId, activityId) => (world?.activityTerms ?? []).find((terms) => terms.objectId === objectId && terms.activityId === activityId) ?? null;
+	const isGettingUp = useRef(false);
 
-	const cardZone = card?.kind === 'zone' ? layout?.zones?.find((zone) => zone.id === card.id) ?? null : null;
+	const chatResidentId = chat.resident?.id ?? null;
+	const [seenChatResidentId, setSeenChatResidentId] = useState(chatResidentId);
+	if (chatResidentId !== seenChatResidentId) {
+		setSeenChatResidentId(chatResidentId);
+		if (chatResidentId !== null) setCard(null);
+	}
 	const cardObject = card?.kind === 'object' ? layout?.objects?.find((object) => object.id === card.id) ?? null : null;
-	if (card?.kind === 'zone' && location?.zone?.id !== card.id) setCard(null);
+	const cardZone = card?.kind === 'zone' && location?.zone?.id === card.id ? location.zone : null;
+	if (card && !cardObject && !cardZone) setCard(null);
 
-	const residentNames = useMemo(() => new Map((world?.residents ?? []).map((resident) => [resident.id, resident.assistant.name])), [world]);
-	let cardView = null;
-	if (cardObject) {
-		const objectZone = layout.zones?.find((zone) => zone.id === cardObject.zoneId) ?? null;
-		cardView = {
-			kind: 'object',
-			title: cardObject.name,
-			contextLine: contextLineFor(layout, objectZone, { withFloor, includeZone: true }),
-			description: cardObject.description,
-			rows: [
-				...uniqueActivities(cardObject).map((candidate) => {
-					const availability = spotAvailability(cardObject, candidate.id, occupancy, residentNames);
-					const terms = termsFor(cardObject.id, candidate.id);
-					const response = terms ? likelyResponse(terms, { inventory, objectState: objectStates?.[cardObject.id] }) : null;
-					const price = responsePrice(response);
-					const requiredItemId = terms ? requiredItemIds(terms)[0] : undefined;
-					return {
-						id: candidate.id,
-						kind: 'activity',
-						name: candidate.name,
-						posture: candidate.posture ?? 'standing',
-						availability: availabilityText(availability),
-						taken: availability.free === 0 && !availability.takenBy.includes('YOU'),
-						terms,
-						response,
-						price: price > 0 ? `${price} CR` : null,
-						requires: requiredItemId !== undefined ? terms.items?.[requiredItemId]?.name ?? null : null,
-						needsAttempt: needsAttempt(terms),
-					};
-				}),
-				...(objectStock?.objectId === cardObject.id ? objectStock.takeable : []).map((item) => ({
-					id: `take:${item.itemId}`,
-					kind: 'take',
-					name: `Take ${item.name}`,
-					item,
-					availability: `×${formatAmount(item.quantity)}`,
-				})),
-			],
-		};
-	} else if (cardZone) {
-		cardView = {
-			kind: 'zone',
-			title: cardZone.name,
-			contextLine: contextLineFor(layout, cardZone, { withFloor }),
-			description: cardZone.description,
-			rows: (cardZone.activities ?? []).map((candidate) => ({ id: candidate.id, name: candidate.name, posture: candidate.posture ?? 'standing', availability: null })),
-		};
-	}
+	const tellOnlookers = useOnlookers({ world, worldId, sessionId, live, chat, residentNames, addToast });
 
+	const detailsOf = (object, heldInventory) => ({ activityTerms: world.activityTerms ?? NOTHING, inventory: heldInventory, objectState: objectStates[object.id], occupancy, residentNames });
+	const buildCard = () => {
+		if (cardObject) return objectCard(cardObject, { layout, takeable: stock?.objectId === cardObject.id ? stock.takeable : NOTHING, ...detailsOf(cardObject, inventory) });
+		return cardZone && zoneCard(cardZone, layout);
+	};
+	const cardView = buildCard();
+	const rowOf = (rowId) => cardView?.rows.find((row) => row.id === rowId) ?? null;
+	const purchasedRow = rowOf(card?.purchase?.id);
+
+	const closeCard = () => setCard(null);
+	const changeCard = (change) => setCard((current) => current && { ...current, ...change });
+	const openObjectCard = (objectId) => {
+		setOccupancy(new Map(occupiedSpots.current));
+		setCard(cardOf('object', objectId));
+	};
+
+	const cardObjectId = cardObject?.id ?? null;
+	const regionId = world?.regionId;
 	useEffect(() => {
 		if (!cardObjectId || !sessionId) return undefined;
-		let active = true;
-		const loadStock = async () => {
+		let cancelled = false;
+		const load = async () => {
 			try {
-				const response = await api.get(`${route('worlds.sessions.objects.show', { world: worldId, session: sessionId, object: cardObjectId })}?regionId=${regionId}`);
-				if (!response.ok) throw new Error();
-				const stock = await response.json();
-				if (active) setObjectStock({ objectId: cardObjectId, takeable: stock.takeable });
+				const { takeable } = await readJson(await api.get(`${route('worlds.sessions.objects.show', { world: worldId, session: sessionId, object: cardObjectId })}?regionId=${regionId}`));
+				if (!cancelled) setStock({ objectId: cardObjectId, takeable });
 			} catch {
-				if (active) addToast('Unable to see what is here to take', 'error');
+				if (!cancelled) addToast('Unable to see what is here to take', 'error');
 			}
 		};
-		void loadStock();
-		return () => { active = false; };
+		void load();
+		return () => {
+			cancelled = true;
+		};
 	}, [cardObjectId, sessionId, worldId, regionId, stockVersion, addToast]);
 
-	const takeItem = useCallback(async (item) => {
+	const isCardOpen = card !== null;
+	useEffect(() => {
+		if (!isCardOpen) return undefined;
+		const interval = setInterval(() => setOccupancy(new Map(occupiedSpots.current)), OCCUPANCY_REFRESH_MS);
+		return () => clearInterval(interval);
+	}, [isCardOpen, occupiedSpots]);
+
+	useEffect(() => {
+		const spots = occupiedSpots.current;
+		return () => releaseAllSpots(spots, 'user');
+	}, [occupiedSpots]);
+
+	const showEntry = (kind, text) => setHudEntries((entries) => [...entries, { id: crypto.randomUUID(), kind, text }]);
+	const deliver = (lines, partnerId = null) => {
+		showEntry('line', lines.line(residentNames.get(partnerId) ?? null));
+		tellOnlookers(lines, partnerId);
+	};
+
+	const takeItem = async (item) => {
 		try {
-			const response = await api.post(route('worlds.sessions.objects.take', { world: worldId, session: sessionId, object: cardObjectId }), { regionId, itemId: item.itemId });
-			const body = await response.json();
-			if (!response.ok) throw new Error(body.message);
-			onInventory?.(body.inventory);
+			onInventory((await readJson(await api.post(route('worlds.sessions.objects.take', { world: worldId, session: sessionId, object: cardObjectId }), { regionId, itemId: item.itemId }))).inventory);
 		} catch (error) {
 			addToast(error.message || `Unable to take ${item.name}`, 'error');
 		} finally {
 			setStockVersion((version) => version + 1);
 		}
-	}, [worldId, sessionId, cardObjectId, regionId, onInventory, addToast]);
+	};
 
-	/** Pays for and checks an activity's terms; resolves to whether the activity may start. */
-	const passTerms = useCallback(async (activityItem, attempt) => {
+	/** Has the server check and settle an activity's terms; resolves to its answer, or to null after showing why it failed. */
+	const settleTerms = async (object, { activity: wanted }, attempt = null) => {
 		try {
-			const response = await api.post(route('worlds.sessions.activity-uses.store', { world: worldId, session: sessionId }), { regionId, objectId: cardObjectId, activityId: activityItem.id, attempt });
-			const body = await response.json();
-			if (!response.ok) throw new Error(body.message);
-			onInventory?.(body.inventory);
-			onLearnedFacts?.(body.learnedFacts);
-			if (body.narration) onNarration?.(`${activityItem.name.toUpperCase()}`, { narration: body.narration, succeeded: body.allowed, changes: body.changes });
-			if (body.allowed) setStockVersion((version) => version + 1);
-			if (body.objectState) onObjectState?.(body.objectState);
-			return { allowed: body.allowed, action: body.action ?? null };
+			const answer = await readJson(await api.post(route('worlds.sessions.activity-uses.store', { world: worldId, session: sessionId }), { regionId, objectId: object.id, activityId: wanted.id, attempt }));
+			onInventory(answer.inventory);
+			onLearnedFacts(answer.learnedFacts);
+			if (answer.narration) onNarration(wanted.name.toUpperCase(), { narration: answer.narration, succeeded: answer.allowed, changes: answer.changes });
+			if (answer.allowed) setStockVersion((version) => version + 1);
+			if (answer.objectState) onObjectState(answer.objectState);
+			return answer;
 		} catch (error) {
-			addToast(error.message || `Unable to ${activityItem.name.toLowerCase()}`, 'error');
-			return { allowed: false, action: null };
+			addToast(error.message || `Unable to ${wanted.name.toLowerCase()}`, 'error');
+			return null;
 		}
-	}, [worldId, sessionId, cardObjectId, regionId, onInventory, onLearnedFacts, onNarration, onObjectState, addToast]);
+	};
 
-	useEffect(() => {
-		if (!card) return undefined;
-		const interval = setInterval(() => setOccupancy(new Map(occupiedSpotsRef.current)), OCCUPANCY_REFRESH_MS);
-		return () => clearInterval(interval);
-	}, [card, occupiedSpotsRef]);
+	const findVendor = (terms) => {
+		const vendor = world.residents.find((resident) => resident.id === terms.vendorResidentId);
+		const position = vendor && residentPositions.current.get(vendor.id);
+		const foot = playerState.current?.footPosition;
+		return position && foot && Math.hypot(position.x - foot.x, position.z - foot.z) <= VENDOR_REACH ? vendor : null;
+	};
 
-	const showEntry = useCallback((kind, text) => {
-		setHudEntries((entries) => [...entries, { id: crypto.randomUUID(), kind, text }]);
-	}, []);
-	const expireEntry = useCallback((id) => setHudEntries((entries) => entries.filter((entry) => entry.id !== id)), []);
-
-	/**
-	 * `line` and `observation` take who the user is on top of, as each
-	 * recipient should read it: her name, or for the one underneath "you" in
-	 * the user's action and "me" in her own observation.
-	 */
-	const deliver = useCallback(({ line, observation, partnerId = null }) => {
-		const partnerFor = (residentId, selfWord) => (partnerId === null ? null : partnerId === residentId ? selfWord : residentNames.get(partnerId) ?? 'someone');
-		showEntry('line', line(partnerFor(null, 'you')));
-		const foot = playerStateRef.current?.footPosition;
-		if (!foot) return;
-		const collisionWorld = collisionWorldRef.current;
-		const floorOf = (y) => floorAt(layout, y)?.id ?? null;
-		const onlookers = selectOnlookers({
-			residents: world.residents,
-			userEye: { x: foot.x, y: foot.y + USER_EYE_FOR_SIGHT, z: foot.z },
-			userFloorId: floorOf(foot.y),
-			floorOf,
-			residentPose: (residentId) => {
-				const position = residentPositionsRef.current.get(residentId);
-				const yaw = residentCommandsRef.current.get(residentId)?.state()?.rotation?.y;
-				return position && typeof yaw === 'number' ? { position, yaw } : null;
-			},
-			hasLineOfSight: (from, to) => (collisionWorld ? collisionWorld.hasLineOfSight(from, to) : true),
-		});
-		for (const resident of onlookers) {
-			if (resident.id === chatResident?.id) {
-				actionSenderRef.current?.(line(partnerFor(resident.id, 'you')));
-				continue;
-			}
-			if (!sessionId) continue;
-			const name = resident.assistant.name;
-			void (async () => {
-				try {
-					const response = await api.post(route('worlds.sessions.residents.observations.store', { world: worldId, session: sessionId, resident: resident.id }), { line: observation(partnerFor(resident.id, 'me')) });
-					if (!response.ok) throw new Error(`HTTP ${response.status}`);
-				} catch (error) {
-					console.error(`[usePlayerActivities] could not tell ${name} what the user did`, error);
-					addToast(`Could not tell ${name} what you did (${error.message})`, 'error');
-				}
-			})();
-		}
-	}, [showEntry, playerStateRef, collisionWorldRef, layout, world, residentPositionsRef, residentCommandsRef, chatResident, actionSenderRef, sessionId, worldId, addToast, residentNames]);
-
-	const residentUnderUser = useCallback((spotId) => holderUnder(occupiedSpotsRef.current, spotId, 'user'), [occupiedSpotsRef]);
-
-	const releaseSpot = useCallback((spotId) => {
-		if (spotId) releaseHeldSpot(occupiedSpotsRef.current, spotId, 'user');
-	}, [occupiedSpotsRef]);
-
-	const vendorNearby = useCallback((terms) => {
-		if (!terms?.vendorResidentId) return null;
-		const vendor = world?.residents?.find((resident) => resident.id === terms.vendorResidentId) ?? null;
-		const vendorPosition = vendor ? residentPositionsRef.current.get(vendor.id) : null;
-		const foot = playerStateRef.current?.footPosition;
-		if (!vendorPosition || !foot) return null;
-		return Math.hypot(vendorPosition.x - foot.x, vendorPosition.z - foot.z) <= VENDOR_REACH ? vendor : null;
-	}, [world, residentPositionsRef, playerStateRef]);
-
-	const start = useCallback(async (index, attempt, confirmed = false) => {
-		if (!cardView || !cardView.rows[index]) return;
-		if (cardView.rows[index].kind === 'take') {
-			await takeItem(cardView.rows[index].item);
-			return;
-		}
-		if (activity) {
-			showEntry('notice', activity.kind === 'resting' ? 'SPACE — GET UP FIRST' : 'FINISH WHAT YOU ARE DOING FIRST');
-			return;
-		}
-		const commands = playerCommandsRef.current;
+	const perform = async (chosen, object, spot, lines) => {
+		const commands = playerCommands.current;
 		if (!commands) return;
-		const row = cardView.rows[index];
+		const kind = activityKind(chosen, object === null);
+		const started = { key: crypto.randomUUID(), kind, activity: chosen, object, spot, lines, cancelled: false, settling: kind === 'resting' };
+		closeCard();
+		if (spot) claimSpot(occupiedSpots.current, spot, 'user');
+		commands.setActivity({ spotId: spot?.id, activityId: chosen.id });
+		setActivity(started);
+		if (kind === 'standing') void commands.faceToward(object.position);
+		if (kind !== 'resting') return;
+		await commands.settleOnSpot({ spot, posture: chosen.posture, getTier: () => stackTier(occupiedSpots.current, spot.id, 'user') });
+		setActivity((current) => (current?.key === started.key ? { ...current, settling: false } : current));
+		deliver(lines, holderUnder(occupiedSpots.current, spot.id, 'user'));
+	};
 
-		if (cardView.kind === 'zone') {
-			const zoneActivity = cardZone.activities.find((candidate) => candidate.id === row.id);
-			setCard(null);
-			commands.setActivity({ activityId: zoneActivity.id });
-			setActivity({ key: crypto.randomUUID(), kind: 'zone', activity: zoneActivity, object: null, spot: null, cancelled: false });
-			return;
-		}
-
-		const chosen = uniqueActivities(cardObject).find((candidate) => candidate.id === row.id);
-		const foot = playerStateRef.current?.footPosition ?? cardObject.position;
-		const spot = nearestFreeSpot(cardObject, chosen.id, occupiedSpotsRef.current, foot);
+	/** Starts an activity of an object, or the step it needs first. `heldInventory` is what the player holds now. */
+	const begin = async (object, activityId, { attempt, isConfirmed = false, heldInventory = inventory } = {}) => {
+		const rows = activityRows(object, detailsOf(object, heldInventory));
+		const row = rows.find((candidate) => candidate.id === activityId);
+		const spot = nearestFreeSpot(object, activityId, occupiedSpots.current, playerState.current?.footPosition ?? object.position);
 		if (!spot) {
-			const availability = spotAvailability(cardObject, chosen.id, occupiedSpotsRef.current, residentNames);
-			showEntry('notice', availability.total > 1 ? `NOTHING FREE — ALL ${availability.total} ARE TAKEN` : `TAKEN BY ${availability.takenBy[0]?.toUpperCase() ?? 'SOMEONE'}`);
+			const { total, takenBy } = spotAvailability(object, activityId, occupiedSpots.current, residentNames);
+			showEntry('notice', total > 1 ? `NOTHING FREE — ALL ${total} ARE TAKEN` : `TAKEN BY ${takenBy[0]?.toUpperCase() ?? 'SOMEONE'}`);
 			return;
 		}
-		let narratedAction = null;
-		if (row.terms && sessionId) {
-			const vendor = vendorNearby(row.terms);
-			if (vendor) {
-				setCard(null);
-				onTalkToVendor?.(vendor, actionLine({ activity: chosen, object: cardObject }));
-				return;
-			}
-			const missingItemId = requiredItemIds(row.terms).find((itemId) => !holds(inventory, itemId));
-			const supplierIndex = missingItemId !== undefined
-				? cardView.rows.findIndex((candidate) => candidate.kind === 'activity' && candidate.terms && givesItem(candidate.terms, missingItemId))
-				: -1;
-			if (supplierIndex >= 0) {
-				const supplierRow = cardView.rows[supplierIndex];
-				const supplierActivity = uniqueActivities(cardObject).find((candidate) => candidate.id === supplierRow.id);
-				const supplierVendor = vendorNearby(supplierRow.terms);
-				if (supplierVendor) {
-					setCard(null);
-					onTalkToVendor?.(supplierVendor, actionLine({ activity: supplierActivity, object: cardObject }));
-					return;
-				}
-				if (!confirmed) {
-					setPendingPurchase({ index: supplierIndex, attempt: null, then: index });
-					return;
-				}
-				setPendingPurchase(null);
-				if (!(await passTerms(supplierActivity, null)).allowed) return;
-			}
-			if (row.needsAttempt && attempt === undefined) {
-				setAttemptIndex(index);
-				return;
-			}
-			setAttemptIndex(null);
-			if (responsePrice(row.response) > 0 && !confirmed) {
-				setPendingPurchase({ index, attempt: attempt ?? null });
-				return;
-			}
-			setPendingPurchase(null);
-			const outcome = await passTerms(chosen, attempt ?? null);
-			if (!outcome.allowed) return;
-			narratedAction = outcome.action;
-		}
-		const spokenLine = narratedAction ? () => `*${narratedAction}*` : null;
-		const observedLine = narratedAction ? () => `*The user ${narratedAction}*` : null;
-		setCard(null);
-		claimSpot(occupiedSpotsRef.current, spot, 'user');
-		commands.setActivity({ spotId: spot.id, activityId: chosen.id });
-
-		if (activityKind(chosen, false) === 'resting') {
-			setActivity({ key: crypto.randomUUID(), kind: 'resting', activity: chosen, object: cardObject, spot, settling: true });
-			await commands.settleOnSpot({ spot, posture: chosen.posture, getTier: () => stackTier(occupiedSpotsRef.current, spot.id, 'user') });
-			setActivity((current) => (current?.spot?.id === spot.id ? { ...current, settling: false } : current));
-			deliver({
-				line: spokenLine ?? ((onTopOf) => actionLine({ activity: chosen, object: cardObject, onTopOf })),
-				observation: observedLine ?? ((onTopOf) => observationLine({ activity: chosen, object: cardObject, onTopOf })),
-				partnerId: residentUnderUser(spot.id),
-			});
+		if (!row.terms || !sessionId) {
+			await perform(row.activity, object, spot, linesFor(row.activity, object));
 			return;
 		}
 
-		setActivity({ key: crypto.randomUUID(), kind: 'standing', activity: chosen, object: cardObject, spot, cancelled: false, spokenLine, observedLine });
-		void commands.faceToward(cardObject.position);
-	}, [cardView, activity, playerCommandsRef, cardZone, cardObject, playerStateRef, occupiedSpotsRef, residentNames, showEntry, deliver, residentUnderUser, takeItem, passTerms, sessionId, vendorNearby, onTalkToVendor, inventory]);
-
-	const getUp = useCallback(async () => {
-		if (activity?.kind !== 'resting' || activity.settling || gettingUp.current) return;
-		gettingUp.current = true;
-		try {
-			const partnerId = residentUnderUser(activity.spot.id);
-			await playerCommandsRef.current?.getUp();
-			releaseSpot(activity.spot.id);
-			playerCommandsRef.current?.setActivity({});
-			setActivity(null);
-			deliver({
-				line: (offOf) => getUpLine(activity.object, offOf),
-				observation: (offOf) => observationGetUpLine(activity.object, offOf),
-				partnerId,
-			});
-		} finally {
-			gettingUp.current = false;
+		const step = stepBeforeActivity({ rows, row, inventory: heldInventory, findVendor, attempt, isConfirmed });
+		if (step.kind === 'talk') {
+			closeCard();
+			chat.openWithLine(step.vendor, actionLine({ activity: step.row.activity, object }));
+		} else if (step.kind === 'buy') {
+			changeCard({ purchase: { id: step.row.id, thenId: activityId } });
+		} else if (step.kind === 'attempt') {
+			changeCard({ attemptId: activityId });
+		} else if (step.kind === 'confirm') {
+			changeCard({ attemptId: null, purchase: { id: activityId, attempt } });
+		} else {
+			changeCard({ attemptId: null });
+			const answer = await settleTerms(object, row, attempt);
+			if (answer?.allowed) await perform(row.activity, object, spot, linesFor(row.activity, object, answer.action));
 		}
-	}, [activity, playerCommandsRef, releaseSpot, residentUnderUser, deliver]);
+	};
 
-	const cancel = useCallback(() => {
-		if (!activity || activity.kind === 'resting' || activity.cancelled) return;
-		releaseSpot(activity.spot?.id);
-		playerCommandsRef.current?.setActivity({});
-		setActivity({ ...activity, cancelled: true });
-	}, [activity, releaseSpot, playerCommandsRef]);
-
-	const complete = useCallback(() => {
-		if (!activity || activity.cancelled) return;
-		releaseSpot(activity.spot?.id);
-		playerCommandsRef.current?.setActivity({});
-		deliver({
-			line: activity.spokenLine ?? (() => actionLine({ activity: activity.activity, object: activity.object })),
-			observation: activity.observedLine ?? (() => observationLine({ activity: activity.activity, object: activity.object })),
-		});
-	}, [activity, releaseSpot, playerCommandsRef, deliver]);
-
-	const finish = useCallback(() => setActivity(null), []);
-
-	const openObjectCard = useCallback((objectId) => {
-		setOccupancy(new Map(occupiedSpotsRef.current));
-		setCard({ kind: 'object', id: objectId });
-		setHighlightedIndex(0);
-	}, [occupiedSpotsRef]);
-	const closeCard = useCallback(() => setCard(null), []);
-
-	const bumpChoice = useRef(null);
-	/** Walking into a blocking object chooses its opening activity, as if the player had opened its card and picked it. */
-	const bumpInto = useCallback((objectId) => {
-		const activityId = openingActivityId(world?.activityTerms, objectId);
-		if (!activityId) return;
-		bumpChoice.current = { objectId, activityId };
+	const isBusy = () => {
+		if (activity) showEntry('notice', activity.kind === 'resting' ? 'SPACE — GET UP FIRST' : 'FINISH WHAT YOU ARE DOING FIRST');
+		return activity !== null;
+	};
+	const chooseRow = async (index) => {
+		const row = cardView?.rows[index];
+		if (!row) return;
+		if (row.kind === 'take') await takeItem(row.item);
+		else if (isBusy()) return;
+		else if (cardObject) await begin(cardObject, row.id);
+		else await perform(row.activity, null, null, linesFor(row.activity, null));
+	};
+	/** Walking into a blocking object opens its card and starts the activity that clears the way. */
+	const bumpInto = (objectId) => {
+		const activityId = openingActivityId(world.activityTerms, objectId);
+		if (card || !activityId) return;
 		openObjectCard(objectId);
-	}, [world, openObjectCard]);
+		if (!isBusy()) void begin(layout.objects.find((object) => object.id === objectId), activityId);
+	};
 
-	useEffect(() => {
-		const choice = bumpChoice.current;
-		if (!choice || choice.objectId !== cardObjectId || !cardView) return;
-		bumpChoice.current = null;
-		const index = cardView.rows.findIndex((row) => row.kind === 'activity' && row.id === choice.activityId);
-		if (index >= 0) void start(index);
-	}, [cardObjectId, cardView, start]);
+	/** Pays for what the player agreed to; something bought for another activity goes on to that one, with the inventory as it is after buying. */
+	const confirmPurchase = async () => {
+		const { id, attempt, thenId } = card.purchase;
+		changeCard({ purchase: null });
+		if (!thenId) {
+			await begin(cardObject, id, { attempt, isConfirmed: true });
+			return;
+		}
+		const answer = await settleTerms(cardObject, purchasedRow);
+		if (answer?.allowed) await begin(cardObject, thenId, { heldInventory: answer.inventory ?? inventory });
+	};
 
-	useEffect(() => {
-		const rowCount = cardView?.rows.length ?? 0;
-		const keyDown = (event) => {
-			if (isTypingTarget(event.target) || pendingPurchase) return;
-			switch (event.code) {
-				case 'KeyE':
-					if (card?.kind === 'object') setCard(null);
-					else if (focusedObject) openObjectCard(focusedObject.id);
-					return;
-				case 'KeyG':
-					if (card?.kind === 'zone') setCard(null);
-					else if (location?.zone) {
-						setCard({ kind: 'zone', id: location.zone.id });
-						setHighlightedIndex(0);
-					}
-					return;
-				case 'Escape':
-					if (card) setCard(null);
-					return;
-				case 'ArrowDown':
-				case 'ArrowUp':
-					if (!card) return;
-					event.preventDefault();
-					if (rowCount > 0) setHighlightedIndex((index) => (index + (event.code === 'ArrowDown' ? 1 : -1) + rowCount) % rowCount);
-					return;
-				case 'Enter':
-				case 'NumpadEnter':
-					if (!card) return;
-					event.preventDefault();
-					if (rowCount > 0) void start(highlightedIndex);
-					return;
-				default:
-			}
-		};
-		window.addEventListener('keydown', keyDown, true);
-		return () => window.removeEventListener('keydown', keyDown, true);
-	}, [card, cardView?.rows.length, focusedObject, location, highlightedIndex, start, openObjectCard, pendingPurchase]);
+	const leaveSpot = () => {
+		if (activity.spot) releaseSpot(occupiedSpots.current, activity.spot.id, 'user');
+		playerCommands.current?.setActivity({});
+	};
+	const getUp = async () => {
+		if (activity?.kind !== 'resting' || activity.settling || isGettingUp.current) return;
+		isGettingUp.current = true;
+		try {
+			const partnerId = holderUnder(occupiedSpots.current, activity.spot.id, 'user');
+			await playerCommands.current?.getUp();
+			leaveSpot();
+			setActivity(null);
+			deliver({ line: (offOf) => getUpLine(activity.object, offOf), observation: (offOf) => observationGetUpLine(activity.object, offOf) }, partnerId);
+		} finally {
+			isGettingUp.current = false;
+		}
+	};
+	const cancel = () => {
+		if (!activity || activity.kind === 'resting' || activity.cancelled) return;
+		leaveSpot();
+		setActivity({ ...activity, cancelled: true });
+	};
+	const complete = () => {
+		if (!activity || activity.cancelled) return;
+		leaveSpot();
+		deliver(activity.lines);
+	};
 
-	const releaseAll = useCallback(() => {
-		releaseAllSpots(occupiedSpotsRef.current, 'user');
-	}, [occupiedSpotsRef]);
-
-	useEffect(() => releaseAll, [releaseAll]);
+	const highlight = (highlightedIndex) => changeCard({ highlightedIndex });
+	const moveHighlight = (step) => {
+		const { length } = cardView.rows;
+		if (length > 0) highlight((card.highlightedIndex + step + length) % length);
+	};
+	const toggleCard = (kind, open) => (card?.kind === kind ? closeCard : open);
+	useKeyShortcuts({
+		inspect: toggleCard('object', focusedObject && (() => openObjectCard(focusedObject.id))),
+		aboutPlace: toggleCard('zone', location?.zone && (() => setCard(cardOf('zone', location.zone.id)))),
+		close: card && closeCard,
+		up: card && (() => moveHighlight(-1)),
+		down: card && (() => moveHighlight(1)),
+		confirm: card && (() => void chooseRow(card.highlightedIndex)),
+	}, { priority: KEY_PRIORITY.card });
 
 	return {
 		cardView,
-		cardKey: card ? `${card.kind}:${card.id}` : null,
-		cardObjectId: card?.kind === 'object' ? card.id : null,
-		highlightedIndex,
-		setHighlightedIndex,
-		chooseRow: start,
-		attemptRow: attemptIndex !== null ? cardView?.rows[attemptIndex] ?? null : null,
-		purchase: pendingPurchase && cardObject && cardView?.rows[pendingPurchase.index]?.terms ? purchaseOf(cardObject, cardView.rows[pendingPurchase.index], inventory) : null,
-		confirmPurchase: () => {
-			if (!pendingPurchase) return;
-			if (pendingPurchase.then !== undefined) void start(pendingPurchase.then, undefined, true);
-			else void start(pendingPurchase.index, pendingPurchase.attempt, true);
-		},
-		cancelPurchase: () => setPendingPurchase(null),
-		submitAttempt: (text) => { if (attemptIndex !== null) void start(attemptIndex, text); },
-		cancelAttempt: () => setAttemptIndex(null),
+		cardKey: card && `${card.kind}:${card.id}`,
+		cardObjectId,
+		highlightedIndex: card?.highlightedIndex ?? 0,
+		highlight,
+		chooseRow,
 		closeCard,
 		bumpInto,
+		attemptRow: rowOf(card?.attemptId),
+		submitAttempt: (text) => begin(cardObject, card.attemptId, { attempt: text }),
+		cancelAttempt: () => changeCard({ attemptId: null }),
+		purchase: purchasedRow && purchaseOf(cardObject, purchasedRow, inventory),
+		confirmPurchase,
+		cancelPurchase: () => changeCard({ purchase: null }),
 		activity,
+		activityMs: ACTIVITY_MS,
 		getUp,
 		cancel,
 		complete,
-		finish,
+		finish: () => setActivity(null),
 		hudEntries,
-		expireEntry,
-		releaseAll,
-		activityMs: ACTIVITY_MS,
+		expireEntry: (id) => setHudEntries((entries) => entries.filter((entry) => entry.id !== id)),
 	};
 }

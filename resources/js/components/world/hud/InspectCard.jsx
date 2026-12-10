@@ -18,10 +18,6 @@ function PostureGlyph({ posture }) {
 	);
 }
 
-/**
- * The object or zone card. Pass `card` as null to close it: the last card
- * stays on screen while it animates out.
- */
 function AttemptForm({ row, onSubmit, onCancel }) {
 	const [text, setText] = useState('');
 
@@ -41,6 +37,10 @@ function AttemptForm({ row, onSubmit, onCancel }) {
 	);
 }
 
+/**
+ * The object or zone card. Pass `card` as null to close it: the last card
+ * stays on screen while it animates out.
+ */
 export default function InspectCard({ card, highlightedIndex, onHighlight, onChoose, attemptRow = null, onAttemptSubmit, onAttemptCancel }) {
 	const [shown, setShown] = useState(card);
 

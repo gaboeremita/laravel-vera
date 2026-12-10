@@ -1,8 +1,9 @@
 import { useCallback, useEffect, useState } from 'react';
 import { route } from 'ziggy-js';
-import { api } from '../../../utils/api.js';
+import { api, ensureOk, readJson } from '../../../utils/api.js';
+import { reportChange } from '../../../utils/reportChange.js';
 import Accordion from '../../common/Accordion.jsx';
-import ConfirmationModal from '../../common/ConfirmationModal.jsx';
+import { DeleteConfirmation } from '../../common/ConfirmationModal.jsx';
 import QuestEditor from './QuestEditor.jsx';
 import useQuestOptions from '../../../hooks/world/useQuestOptions.js';
 
@@ -14,15 +15,11 @@ function QuestRow({ worldId, quest, options, campaigns, onChanged, addToast }) {
 	const campaign = campaigns.find((candidate) => candidate.id === quest.campaignId);
 	const beatCount = quest.definition.beats?.length ?? 0;
 
-	const remove = async () => {
+	const remove = () => reportChange(addToast, { success: `${quest.title} deleted`, failure: 'Failed to delete the quest' }, async () => {
 		setConfirmingDelete(false);
-		try {
-			const response = await api.delete(route('worlds.quests.destroy', { world: worldId, quest: quest.id }));
-			if (!response.ok) throw new Error((await response.json().catch(() => ({}))).message);
-			addToast(`${quest.title} deleted`, 'success');
-			await onChanged();
-		} catch (error) { addToast(error.message || 'Failed to delete the quest', 'error'); }
-	};
+		await ensureOk(await api.delete(route('worlds.quests.destroy', { world: worldId, quest: quest.id })));
+		await onChanged();
+	});
 
 	return (
 		<Accordion
@@ -45,13 +42,13 @@ function QuestRow({ worldId, quest, options, campaigns, onChanged, addToast }) {
 			)}
 			<QuestEditor worldId={worldId} quest={quest} options={options} campaigns={campaigns} onSaved={onChanged} addToast={addToast} />
 			{confirmingDelete && (
-				<ConfirmationModal
+				<DeleteConfirmation
 					title="Delete quest"
 					message={quest.sessionCount > 0
 						? `Delete "${quest.title}"? It is in ${quest.sessionCount} session${quest.sessionCount === 1 ? '' : 's'}; its progress, log and endings there will be removed.`
 						: `Delete "${quest.title}"?`}
-					options={[{ label: 'DELETE', value: 'confirm', destructive: true }, { label: 'CANCEL', value: 'cancel', cancel: true }]}
-					onSelect={(selected) => { if (selected === 'confirm') void remove(); else setConfirmingDelete(false); }}
+					onConfirm={remove}
+					onCancel={() => setConfirmingDelete(false)}
 				/>
 			)}
 		</Accordion>
@@ -59,17 +56,13 @@ function QuestRow({ worldId, quest, options, campaigns, onChanged, addToast }) {
 }
 
 /** The world's quests: each opens in the quest editor, with the problems the world has since introduced. */
-export default function QuestsEditor({ worldId, campaigns = [], worldVersion = 0, onQuestsChange, addToast }) {
+export default function QuestsEditor({ worldId, campaigns, worldVersion, onQuestsChange, addToast }) {
 	const [collapsed, setCollapsed] = useState(true);
 	const [adding, setAdding] = useState(false);
 	const [quests, setQuests] = useState([]);
 	const { options, reload: reloadOptions } = useQuestOptions(worldId, addToast, worldVersion);
 
-	const fetchQuests = useCallback(async () => {
-		const response = await api.get(route('worlds.quests.index', { world: worldId }));
-		if (!response.ok) throw new Error();
-		return response.json();
-	}, [worldId]);
+	const fetchQuests = useCallback(async () => readJson(await api.get(route('worlds.quests.index', { world: worldId }))), [worldId]);
 
 	useEffect(() => {
 		let active = true;
@@ -77,23 +70,19 @@ export default function QuestsEditor({ worldId, campaigns = [], worldVersion = 0
 			try {
 				const loaded = await fetchQuests();
 				if (active) setQuests(loaded);
-			} catch {
-				addToast('Failed to load quests', 'error');
+			} catch (error) {
+				if (active) addToast(error.message || 'Failed to load quests', 'error');
 			}
 		};
 		void load();
 		return () => { active = false; };
 	}, [fetchQuests, campaigns, worldVersion, addToast]);
 
-	const reload = useCallback(async () => {
-		try {
-			setQuests(await fetchQuests());
-			await reloadOptions();
-			await onQuestsChange?.();
-		} catch {
-			addToast('Failed to load quests', 'error');
-		}
-	}, [fetchQuests, reloadOptions, onQuestsChange, addToast]);
+	const reload = () => reportChange(addToast, { failure: 'Failed to load quests' }, async () => {
+		setQuests(await fetchQuests());
+		await reloadOptions();
+		await onQuestsChange();
+	});
 
 	return (
 		<Accordion label="QUESTS" collapsed={collapsed} onToggle={() => setCollapsed((current) => !current)} actions={<span className="text-fg-3 text-xs">{quests.length} QUEST{quests.length === 1 ? '' : 'S'}</span>}>

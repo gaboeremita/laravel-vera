@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { route } from 'ziggy-js';
-import { api } from '../../../utils/api.js';
+import { api, readJson } from '../../../utils/api.js';
+import { FormActions } from '../../common/FormFields.jsx';
 import ConditionBuilder from './ConditionBuilder.jsx';
 import { EVERYWHERE_CONDITION_TYPES, OFFER_WHEN_CONDITION_TYPES } from '../../../utils/world/questConditionTypes.js';
 import QuestBeatEditor from './QuestBeatEditor.jsx';
@@ -237,20 +238,19 @@ export default function QuestEditor({ worldId, quest, options, campaigns = [], o
 		setIsSaving(true);
 		try {
 			const payload = { key: draft.key.trim(), title: draft.title.trim(), campaignId: draft.campaignId, definition: saving };
-			const response = quest
+			const body = await readJson(quest
 				? await api.patch(route('worlds.quests.update', { world: worldId, quest: quest.id }), payload)
-				: await api.post(route('worlds.quests.store', { world: worldId }), payload);
-			const body = await response.json();
-			if (response.status === 422) {
-				setErrors(body.errors ?? {});
-				throw new Error('The quest has problems; they are shown on the fields.');
-			}
-			if (!response.ok) throw new Error(body.message);
+				: await api.post(route('worlds.quests.store', { world: worldId }), payload));
 			setErrors({});
 			setWarnings(body.warnings ?? []);
 			addToast(`${body.quest.title} saved`, 'success');
 			await onSaved(body.quest);
-		} catch (error) { addToast(error.message || 'Failed to save the quest', 'error'); } finally { setIsSaving(false); }
+		} catch (error) {
+			setErrors(error.errors ?? {});
+			addToast(error.errors ? 'The quest has problems; they are shown on the fields.' : error.message || 'Failed to save the quest', 'error');
+		} finally {
+			setIsSaving(false);
+		}
 	};
 
 	const canSave = draft.key.trim() !== '' && draft.title.trim() !== '' && !isSaving;
@@ -383,12 +383,7 @@ export default function QuestEditor({ worldId, quest, options, campaigns = [], o
 				</div>
 			)}
 
-			<div className="flex justify-end gap-3">
-				{onCancel && <button type="button" onClick={onCancel} className="text-fg-3 text-[0.7rem] tracking-[0.1em] px-4 py-1.5 cursor-pointer hover:text-fg-1 transition-colors">CANCEL</button>}
-				<button type="button" onClick={save} disabled={!canSave} className={`text-[0.7rem] tracking-[0.1em] px-4 py-1.5 transition-colors ${canSave ? 'button-success cursor-pointer' : 'bg-bg-3 text-fg-3 cursor-default'}`}>
-					{isSaving ? 'SAVING...' : quest ? 'SAVE QUEST' : 'CREATE QUEST'}
-				</button>
-			</div>
+			<FormActions saveLabel={isSaving ? 'SAVING...' : quest ? 'SAVE QUEST' : 'CREATE QUEST'} canSave={canSave} onSave={save} onCancel={onCancel} />
 		</div>
 	);
 }

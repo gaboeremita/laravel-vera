@@ -76,9 +76,27 @@ export function validationMessages(errorBody) {
     return messages.length > 0 ? messages.join(' ') : errorBody?.message;
 }
 
-/** The body of a successful response. A failed one throws the server's reason. */
-export async function readJson(response) {
-    if (!response.ok) throw new Error(validationMessages(await response.json().catch(() => null)));
+/** Throws the server's reason for a failed response. The error carries the response's `status`, and its `errors` by field when validation failed. */
+export async function ensureOk(response) {
+    if (response.ok) return;
 
-    return response.json();
+    const body = await response.json().catch(() => null);
+    throw Object.assign(new Error(validationMessages(body)), { status: response.status, errors: body?.errors ?? null });
+}
+
+/** The body of a successful response, or an empty object when it has none. A failed one throws as ensureOk does. */
+export async function readJson(response) {
+    await ensureOk(response);
+
+    return response.status === 204 ? {} : response.json();
+}
+
+/** A form body with the given fields, for sending files; a field without a value is left out. */
+export function toFormData(fields) {
+    const formData = new FormData();
+    Object.entries(fields).forEach(([name, value]) => {
+        if (value !== null && value !== undefined) formData.append(name, value);
+    });
+
+    return formData;
 }

@@ -1,7 +1,8 @@
 import { useState } from 'react';
 import { useNavigate, useOutletContext } from 'react-router-dom';
 import { route } from 'ziggy-js';
-import { api } from '../../utils/api.js';
+import { api, readJson } from '../../utils/api.js';
+import { reportChange } from '../../utils/reportChange.js';
 import Header from '../../components/Header.jsx';
 import WorldForm from '../../components/world/WorldForm.jsx';
 import { toSentimentPayload } from '../../utils/sentiments.js';
@@ -12,15 +13,11 @@ export default function CreateWorldPage() {
 	const [value, setValue] = useState({ name: '', slug: '', description: '', assistantContextPrompt: '', npcContextPrompt: '', sentimentDefinitions: [] });
 	const [isSaving, setIsSaving] = useState(false);
 
-	const save = async () => {
-		setIsSaving(true);
-		try {
-			const response = await api.post(route('worlds.store'), { ...value, creatorPassword: value.creatorPassword || null, sentimentDefinitions: toSentimentPayload(value.sentimentDefinitions) });
-			const world = await response.json();
-			if (!response.ok) throw new Error(world.message);
-			navigate(`/worlds/${world.id}/edit`);
-		} catch (error) { addToast(error.message || 'Failed to create world', 'error'); } finally { setIsSaving(false); }
-	};
+	const save = () => reportChange(addToast, { failure: 'Failed to create world', setIsBusy: setIsSaving }, async () => {
+		const payload = { ...value, creatorPassword: value.creatorPassword || null, sentimentDefinitions: toSentimentPayload(value.sentimentDefinitions) };
+		const world = await readJson(await api.post(route('worlds.store'), payload));
+		navigate(`/worlds/${world.id}/edit`);
+	});
 
 	return (
 		<>

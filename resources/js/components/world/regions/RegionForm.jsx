@@ -1,36 +1,25 @@
 import { useState } from 'react';
 import Accordion from '../../common/Accordion.jsx';
-import { FIELD_LABEL, FIELD_INPUT } from '../../../utils/formFieldStyles.js';
+import { FIELD_LABEL } from '../../../utils/formFieldStyles.js';
+import { SelectField, TextAreaField, TextField } from '../../common/FormFields.jsx';
 
-export default function RegionForm({ value, onChange, environmentFile, onEnvironmentChange, isSaving, submitLabel, imagesEditor, trackEditor, children }) {
-	const update = (field, fieldValue) => onChange({ ...value, [field]: fieldValue });
+export default function RegionForm({ value, onChange, environmentFile, onEnvironmentChange, isSaving, onSubmit, imagesEditor, trackEditor, children }) {
+	const set = (field) => (fieldValue) => onChange({ ...value, [field]: fieldValue });
 	const [sections, setSections] = useState({ details: false, environment: false, context: false });
 	const toggle = (section) => setSections((current) => ({ ...current, [section]: !current[section] }));
 
 	return (
-		<form onSubmit={(event) => { event.preventDefault(); submitLabel(); }} className="space-y-5">
+		<form onSubmit={(event) => { event.preventDefault(); onSubmit(); }} className="space-y-5">
 			<Accordion label="DETAILS" collapsed={sections.details} onToggle={() => toggle('details')}>
-				<div>
-					<label className={FIELD_LABEL}>Name</label>
-					<input value={value.name} onChange={(event) => update('name', event.target.value)} className={FIELD_INPUT} required />
-				</div>
-				<div>
-					<label className={FIELD_LABEL}>Slug</label>
-					<input value={value.slug} onChange={(event) => update('slug', event.target.value)} className={FIELD_INPUT} required />
-				</div>
-				<div>
-					<label className={FIELD_LABEL}>Description</label>
-					<textarea value={value.description} onChange={(event) => update('description', event.target.value)} rows={3} className={`${FIELD_INPUT} resize-none`} required />
-				</div>
-				<div>
-					<label className={FIELD_LABEL}>Theme</label>
-					<select value={value.settings?.theme ?? 'default'} onChange={(event) => update('settings', { ...value.settings, theme: event.target.value })} className={FIELD_INPUT} required>
-						<option value="default">Default</option>
-						<option value="terminal">Terminal</option>
-						<option value="slate">Slate</option>
-						<option value="grimoire">Grimoire</option>
-					</select>
-				</div>
+				<TextField label="Name" value={value.name} onChange={set('name')} required />
+				<TextField label="Slug" value={value.slug} onChange={set('slug')} required />
+				<TextAreaField label="Description" value={value.description} onChange={set('description')} required />
+				<SelectField label="Theme" value={value.settings.theme} onChange={(theme) => set('settings')({ ...value.settings, theme })}>
+					<option value="default">Default</option>
+					<option value="terminal">Terminal</option>
+					<option value="slate">Slate</option>
+					<option value="grimoire">Grimoire</option>
+				</SelectField>
 				{imagesEditor}
 				{trackEditor}
 			</Accordion>
@@ -49,14 +38,8 @@ export default function RegionForm({ value, onChange, environmentFile, onEnviron
 				</div>
 			</Accordion>
 			<Accordion label="CONVERSATION CONTEXT" collapsed={sections.context} onToggle={() => toggle('context')}>
-				<div>
-					<label className={FIELD_LABEL}>Companion Assistant World Context</label>
-					<textarea value={value.assistantContextPrompt} onChange={(event) => update('assistantContextPrompt', event.target.value)} rows={4} className={`${FIELD_INPUT} resize-none`} required />
-				</div>
-				<div>
-					<label className={FIELD_LABEL}>NPC World Context</label>
-					<textarea value={value.npcContextPrompt} onChange={(event) => update('npcContextPrompt', event.target.value)} rows={4} className={`${FIELD_INPUT} resize-none`} required />
-				</div>
+				<TextAreaField label="Companion Assistant World Context" value={value.assistantContextPrompt} onChange={set('assistantContextPrompt')} rows={4} required />
+				<TextAreaField label="NPC World Context" value={value.npcContextPrompt} onChange={set('npcContextPrompt')} rows={4} required />
 			</Accordion>
 			{children}
 			<div className="flex justify-end pt-2 pb-4">

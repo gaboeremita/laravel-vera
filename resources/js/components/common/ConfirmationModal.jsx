@@ -66,3 +66,18 @@ export default function ConfirmationModal({ title, message, options, onSelect })
 		</div>
 	);
 }
+
+/** Asks before something is deleted. */
+export function DeleteConfirmation({ title, message, onConfirm, onCancel }) {
+	return (
+		<ConfirmationModal
+			title={title}
+			message={message}
+			options={[
+				{ label: 'DELETE', value: 'confirm', destructive: true },
+				{ label: 'CANCEL', value: 'cancel', cancel: true },
+			]}
+			onSelect={(value) => (value === 'confirm' ? onConfirm() : onCancel())}
+		/>
+	);
+}

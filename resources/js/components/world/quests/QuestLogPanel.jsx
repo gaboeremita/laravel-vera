@@ -1,5 +1,5 @@
-import { useEffect, useState } from 'react';
-import { isTypingTarget } from '../navigation/keyboardFocus.js';
+import { useState } from 'react';
+import { useModalKeys } from '../../../hooks/world/useWorldKeys.js';
 import { totalScore } from '../../../utils/world/endingScore.js';
 import { rewardSummary } from '../../../utils/world/questReward.js';
 
@@ -64,21 +64,17 @@ export default function QuestLogPanel({ runs, campaigns, onAbandon, onRetry, onS
 	const index = Math.min(highlighted, Math.max(0, entries.length - 1));
 	const selected = entries[index] ?? null;
 
-	useEffect(() => {
-		const keyDown = (event) => {
-			if (event.code === 'KeyP' || isTypingTarget(event.target)) return;
-			event.stopImmediatePropagation();
-			if (event.code === 'KeyK' || event.code === 'Escape') { event.preventDefault(); if (!event.repeat) onClose(); return; }
-			const moves = { ArrowUp: -1, ArrowDown: 1 };
-			if (moves[event.code] !== undefined && entries.length > 0) {
-				event.preventDefault();
-				setConfirmingAbandon(false);
-				setHighlighted(Math.min(entries.length - 1, Math.max(0, index + moves[event.code])));
-			}
-		};
-		window.addEventListener('keydown', keyDown, true);
-		return () => window.removeEventListener('keydown', keyDown, true);
-	}, [entries.length, index, onClose]);
+	const move = (step) => {
+		setConfirmingAbandon(false);
+		setHighlighted(Math.min(entries.length - 1, Math.max(0, index + step)));
+	};
+	const hasEntries = entries.length > 0;
+	useModalKeys({
+		close: onClose,
+		questLog: onClose,
+		up: hasEntries ? () => move(-1) : null,
+		down: hasEntries ? () => move(1) : null,
+	});
 
 	const select = (entry) => {
 		setConfirmingAbandon(false);

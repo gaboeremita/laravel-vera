@@ -1,8 +1,10 @@
 import { useState } from 'react';
 import { ArrowDown, ArrowUp, X } from 'lucide-react';
 import { route } from 'ziggy-js';
-import { api } from '../../../utils/api.js';
+import { api, ensureOk } from '../../../utils/api.js';
+import { reportChange } from '../../../utils/reportChange.js';
 import Accordion from '../../common/Accordion.jsx';
+import { FormActions } from '../../common/FormFields.jsx';
 import ConditionBuilder from '../quests/ConditionBuilder.jsx';
 import FactSelect from '../facts/FactSelect.jsx';
 import ItemListField from '../inventory/ItemListField.jsx';
@@ -142,27 +144,22 @@ export default function ActivityTermsEditor({ worldId, regionId, objectId, activ
 	const save = async () => {
 		setIsSaving(true);
 		try {
-			const response = await api.put(route('worlds.regions.activity-terms.update', params), draft);
-			const body = await response.json();
-			if (response.status === 422) {
-				setErrors(body.errors ?? {});
-				throw new Error(body.message);
-			}
-			if (!response.ok) throw new Error(body.message);
+			await ensureOk(await api.put(route('worlds.regions.activity-terms.update', params), draft));
 			setErrors({});
 			addToast(`${activity.name} saved`, 'success');
 			await onSaved();
-		} catch (error) { addToast(error.message || 'Unable to save the responses', 'error'); } finally { setIsSaving(false); }
+		} catch (error) {
+			setErrors(error.errors ?? {});
+			addToast(error.message || 'Unable to save the responses', 'error');
+		} finally {
+			setIsSaving(false);
+		}
 	};
 
-	const clear = async () => {
-		try {
-			const response = await api.delete(route('worlds.regions.activity-terms.destroy', params));
-			if (!response.ok) throw new Error();
-			addToast(`${activity.name} is free again`, 'success');
-			await onSaved();
-		} catch { addToast('Unable to clear the responses', 'error'); }
-	};
+	const clear = () => reportChange(addToast, { success: `${activity.name} is free again`, failure: 'Unable to clear the responses' }, async () => {
+		await ensureOk(await api.delete(route('worlds.regions.activity-terms.destroy', params)));
+		await onSaved();
+	});
 
 	return (
 		<Accordion
@@ -205,9 +202,7 @@ export default function ActivityTermsEditor({ worldId, regionId, objectId, activ
 			</div>
 			<div className="flex justify-end gap-3">
 				{terms && <button type="button" onClick={clear} className="text-danger text-[0.7rem] tracking-[0.1em] px-4 py-1.5 cursor-pointer hover:text-danger transition-colors">CLEAR</button>}
-				<button type="button" onClick={save} disabled={!dirty || isSaving} className={`text-[0.7rem] tracking-[0.1em] px-4 py-1.5 transition-colors ${!dirty || isSaving ? 'bg-bg-3 text-fg-3 cursor-default' : 'button-success cursor-pointer'}`}>
-					{isSaving ? 'SAVING...' : 'SAVE'}
-				</button>
+				<FormActions saveLabel={isSaving ? 'SAVING...' : 'SAVE'} canSave={dirty && !isSaving} onSave={save} />
 			</div>
 		</Accordion>
 	);

@@ -1,3 +1,4 @@
+import { angleBetween } from './angles.js';
 import { STACK_HEIGHT } from './spotOccupancy.js';
 
 const DEGREE = Math.PI / 180;
@@ -44,7 +45,7 @@ export function postureView({ spot, posture, tier = 0 }) {
 }
 
 export function clampLook({ yaw, pitch }, view) {
-	const offset = Math.atan2(Math.sin(yaw - view.yaw), Math.cos(yaw - view.yaw));
+	const offset = angleBetween(view.yaw, yaw);
 	return {
 		yaw: view.yaw + Math.max(-view.yawRange, Math.min(view.yawRange, offset)),
 		pitch: Math.max(view.pitchMin, Math.min(view.pitchMax, pitch)),

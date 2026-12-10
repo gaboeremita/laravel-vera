@@ -1,224 +1,106 @@
 import { useState } from 'react';
-import { motion, AnimatePresence } from 'framer-motion';
-import SchemaEditor from './SchemaEditor.jsx';
+import { ExpandableContent, ExpandArrow } from '../common/Expandable.jsx';
+import { SelectField, TextField } from '../common/FormFields.jsx';
 import Toggle from '../common/Toggle.jsx';
+import { FIELD_INPUT, FIELD_LABEL } from '../../utils/formFieldStyles.js';
+import SchemaEditor from './SchemaEditor.jsx';
 
 const TYPES = ['string', 'integer', 'float', 'boolean', 'enum', 'object'];
 const SECTIONS = ['primary', 'advanced'];
 
-export default function SchemaFieldEditor({ field, onChange, onRemove, showSection }) {
-	const [collapsed, setCollapsed] = useState(true);
-	const update = (key, value) => onChange({ ...field, [key]: value });
+const optionsOf = (values) => values.map((value) => <option key={value} value={value}>{value}</option>);
+const numberFrom = (text) => (text === '' ? undefined : Number(text));
 
-	const handleOptionKeyDown = (e) => {
-		if (e.key === 'Enter' && e.target.value.trim()) {
-			const val = e.target.value.trim();
-			const current = field.options ?? [];
-			if (!current.includes(val)) {
-				update('options', [...current, val]);
-			}
-			e.target.value = '';
-			e.preventDefault();
-		}
-	};
-
-	const removeOption = (opt) => {
-		update('options', (field.options ?? []).filter((o) => o !== opt));
+/** The values an enum field can take; Enter adds the typed one. */
+function EnumOptions({ options, onChange }) {
+	const addTyped = (event) => {
+		const option = event.target.value.trim();
+		if (event.key !== 'Enter' || !option) return;
+		event.preventDefault();
+		event.target.value = '';
+		if (!options.includes(option)) onChange([...options, option]);
 	};
 
 	return (
+		<div>
+			<p className={FIELD_LABEL}>Options</p>
+			<div className="flex flex-wrap gap-1 mb-2 min-h-[1.5rem]">
+				{options.map((option) => (
+					<span key={option} className="flex items-center gap-1 bg-accent/10 border border-accent/30 text-accent text-[0.65rem] tracking-[0.05em] px-2 py-1">
+						{option}
+						<button type="button" aria-label={`Remove ${option}`} onClick={() => onChange(options.filter((candidate) => candidate !== option))} className="text-danger cursor-pointer hover:text-danger/70 transition-colors leading-none ml-1">
+							✕
+						</button>
+					</span>
+				))}
+			</div>
+			<input type="text" aria-label="New option" onKeyDown={addTyped} className={FIELD_INPUT} placeholder="Type a value and press Enter to add" />
+		</div>
+	);
+}
+
+export default function SchemaFieldEditor({ field, onChange, onRemove, showSection }) {
+	const [isOpen, setIsOpen] = useState(false);
+	const set = (key) => (value) => onChange({ ...field, [key]: value });
+	const isNumber = field.type === 'integer' || field.type === 'float';
+	const isRequired = field.required ?? false;
+
+	return (
 		<div className="border border-line-1">
-			{/* Header */}
-			<div
-				onClick={() => setCollapsed(!collapsed)}
-				className="w-full px-4 py-3 flex items-center justify-between cursor-pointer hover:bg-bg-1 transition-colors"
-			>
+			<div onClick={() => setIsOpen(!isOpen)} className="w-full px-4 py-3 flex items-center justify-between cursor-pointer hover:bg-bg-1 transition-colors">
 				<div className="flex items-center gap-3">
-					<motion.span
-						animate={{ rotate: collapsed ? 0 : 90 }}
-						transition={{ duration: 0.2 }}
-						className="text-fg-3 text-xs"
-					>
-						▶
-					</motion.span>
-					<span className="text-accent text-sm truncate max-w-xs">
-						{field.name || 'Untitled'}
-					</span>
-					<span className="text-fg-3 text-[0.6rem] tracking-[0.15em] uppercase">
-						{field.type ?? 'string'}
-					</span>
-					{field.required && (
-						<span className="text-warning text-[0.6rem] tracking-[0.1em] uppercase">required</span>
-					)}
+					<ExpandArrow isOpen={isOpen} />
+					<span className="text-accent text-sm truncate max-w-xs">{field.name || 'Untitled'}</span>
+					<span className="text-fg-3 text-[0.6rem] tracking-[0.15em] uppercase">{field.type ?? 'string'}</span>
+					{isRequired && <span className="text-warning text-[0.6rem] tracking-[0.1em] uppercase">required</span>}
 				</div>
-				<div onClick={(e) => e.stopPropagation()}>
-					<button
-						onClick={onRemove}
-						className="text-danger text-[0.7rem] tracking-[0.1em] cursor-pointer hover:text-danger/70 transition-colors"
-					>
-						DELETE
-					</button>
-				</div>
+				<button
+					type="button"
+					onClick={(event) => {
+						event.stopPropagation();
+						onRemove();
+					}}
+					className="text-danger text-[0.7rem] tracking-[0.1em] cursor-pointer hover:text-danger/70 transition-colors"
+				>
+					DELETE
+				</button>
 			</div>
 
-			{/* Body */}
-			<AnimatePresence initial={false}>
-				{!collapsed && (
-					<motion.div
-						initial={{ height: 0, opacity: 0 }}
-						animate={{ height: 'auto', opacity: 1 }}
-						exit={{ height: 0, opacity: 0 }}
-						transition={{ duration: 0.2, ease: 'easeOut' }}
-						style={{ overflow: 'hidden' }}
-					>
-						<div className="pl-8 pr-4 pb-4 space-y-3">
-							{/* Name */}
-							<div>
-								<label className="text-fg-3 text-[0.65rem] tracking-[0.1em] uppercase block mb-1">Name</label>
-								<input
-									type="text"
-									value={field.name ?? ''}
-									onChange={(e) => update('name', e.target.value)}
-									className="w-full bg-bg-1 border border-line-1 text-accent text-sm px-3 py-2 outline-none focus:border-accent/50 transition-colors"
-									placeholder="e.g. max_tokens"
-								/>
-							</div>
+			<ExpandableContent isOpen={isOpen} className="pl-8 pr-4 pb-4 space-y-3">
+				<TextField label="Name" value={field.name} onChange={set('name')} placeholder="e.g. max_tokens" />
 
-							{/* Type + Section */}
-							<div className="flex gap-3">
-								<div className="flex-1">
-									<label className="text-fg-3 text-[0.65rem] tracking-[0.1em] uppercase block mb-1">Type</label>
-									<select
-										value={field.type ?? 'string'}
-										onChange={(e) => update('type', e.target.value)}
-										className="w-full bg-bg-1 border border-line-1 text-accent text-sm px-3 py-2 outline-none focus:border-accent/50 transition-colors"
-									>
-										{TYPES.map((t) => (
-											<option key={t} value={t}>{t}</option>
-										))}
-									</select>
-								</div>
-								{showSection && (
-									<div className="flex-1">
-										<label className="text-fg-3 text-[0.65rem] tracking-[0.1em] uppercase block mb-1">Section</label>
-										<select
-											value={field.section ?? 'primary'}
-											onChange={(e) => update('section', e.target.value)}
-											className="w-full bg-bg-1 border border-line-1 text-accent text-sm px-3 py-2 outline-none focus:border-accent/50 transition-colors"
-										>
-											{SECTIONS.map((s) => (
-												<option key={s} value={s}>{s}</option>
-											))}
-										</select>
-									</div>
-								)}
-							</div>
+				<div className="flex gap-3 *:flex-1">
+					<SelectField label="Type" value={field.type ?? 'string'} onChange={set('type')}>{optionsOf(TYPES)}</SelectField>
+					{showSection && <SelectField label="Section" value={field.section ?? 'primary'} onChange={set('section')}>{optionsOf(SECTIONS)}</SelectField>}
+				</div>
 
-							{/* Default + Required */}
-							<div className="flex gap-3">
-								<div className="flex-1">
-									<label className="text-fg-3 text-[0.65rem] tracking-[0.1em] uppercase block mb-1">
-										Default
-										<span className="text-fg-3 ml-2 normal-case">optional</span>
-									</label>
-									<input
-										type="text"
-										value={field.default ?? ''}
-										onChange={(e) => update('default', e.target.value)}
-										className="w-full bg-bg-1 border border-line-1 text-accent text-sm px-3 py-2 outline-none focus:border-accent/50 transition-colors"
-										placeholder="leave blank for none"
-									/>
-								</div>
-								<div className="flex-1">
-									<label className="text-fg-3 text-[0.65rem] tracking-[0.1em] uppercase block mb-1">Required?</label>
-									<div className="flex items-center gap-3 h-[38px]">
-										<Toggle
-											checked={field.required ?? false}
-											onChange={() => update('required', !(field.required ?? false))}
-										/>
-										<span className={`text-[0.65rem] tracking-[0.1em] uppercase ${field.required ? 'text-accent' : 'text-fg-3'}`}>
-											{field.required ? 'Yes' : 'No'}
-										</span>
-									</div>
-								</div>
-							</div>
-
-							{/* Min/Max — integer and float only */}
-							{(field.type === 'integer' || field.type === 'float') && (
-								<div className="flex gap-3">
-									<div className="flex-1">
-										<label className="text-fg-3 text-[0.65rem] tracking-[0.1em] uppercase block mb-1">
-											Min
-											<span className="text-fg-3 ml-2 normal-case">optional</span>
-										</label>
-										<input
-											type="number"
-											value={field.min ?? ''}
-											onChange={(e) => update('min', e.target.value === '' ? undefined : Number(e.target.value))}
-											className="w-full bg-bg-1 border border-line-1 text-accent text-sm px-3 py-2 outline-none focus:border-accent/50 transition-colors"
-											placeholder="no minimum"
-										/>
-									</div>
-									<div className="flex-1">
-										<label className="text-fg-3 text-[0.65rem] tracking-[0.1em] uppercase block mb-1">
-											Max
-											<span className="text-fg-3 ml-2 normal-case">optional</span>
-										</label>
-										<input
-											type="number"
-											value={field.max ?? ''}
-											onChange={(e) => update('max', e.target.value === '' ? undefined : Number(e.target.value))}
-											className="w-full bg-bg-1 border border-line-1 text-accent text-sm px-3 py-2 outline-none focus:border-accent/50 transition-colors"
-											placeholder="no maximum"
-										/>
-									</div>
-								</div>
-							)}
-
-							{/* Options — enum only */}
-							{field.type === 'enum' && (
-								<div>
-									<label className="text-fg-3 text-[0.65rem] tracking-[0.1em] uppercase block mb-1">Options</label>
-									<div className="flex flex-wrap gap-1 mb-2 min-h-[1.5rem]">
-										{(field.options ?? []).map((opt) => (
-											<span
-												key={opt}
-												className="flex items-center gap-1 bg-accent/10 border border-accent/30 text-accent text-[0.65rem] tracking-[0.05em] px-2 py-1"
-											>
-												{opt}
-												<button
-													onClick={() => removeOption(opt)}
-													className="text-danger cursor-pointer hover:text-danger/70 transition-colors leading-none ml-1"
-												>
-													✕
-												</button>
-											</span>
-										))}
-									</div>
-									<input
-										type="text"
-										onKeyDown={handleOptionKeyDown}
-										className="w-full bg-bg-1 border border-line-1 text-accent text-sm px-3 py-2 outline-none focus:border-accent/50 transition-colors"
-										placeholder="Type a value and press Enter to add"
-									/>
-								</div>
-							)}
-
-							{/* Children — object only */}
-							{field.type === 'object' && (
-								<div className="border-l-2 border-line-1 pl-3">
-									<label className="text-fg-3 text-[0.65rem] tracking-[0.1em] uppercase block mb-2">Children</label>
-									<SchemaEditor
-										schema={field.children ?? []}
-										onChange={(children) => update('children', children)}
-										nested
-									/>
-								</div>
-							)}
+				<div className="flex gap-3 *:flex-1">
+					<TextField label="Default" hint="optional" value={field.default} onChange={set('default')} placeholder="leave blank for none" />
+					<div>
+						<p className={FIELD_LABEL}>Required?</p>
+						<div className="flex items-center gap-3 h-[38px]">
+							<Toggle checked={isRequired} onChange={() => set('required')(!isRequired)} />
+							<span className={`text-[0.65rem] tracking-[0.1em] uppercase ${isRequired ? 'text-accent' : 'text-fg-3'}`}>{isRequired ? 'Yes' : 'No'}</span>
 						</div>
-					</motion.div>
+					</div>
+				</div>
+
+				{isNumber && (
+					<div className="flex gap-3 *:flex-1">
+						<TextField type="number" label="Min" hint="optional" value={field.min} onChange={(text) => set('min')(numberFrom(text))} placeholder="no minimum" />
+						<TextField type="number" label="Max" hint="optional" value={field.max} onChange={(text) => set('max')(numberFrom(text))} placeholder="no maximum" />
+					</div>
 				)}
-			</AnimatePresence>
+
+				{field.type === 'enum' && <EnumOptions options={field.options ?? []} onChange={set('options')} />}
+
+				{field.type === 'object' && (
+					<div className="border-l-2 border-line-1 pl-3">
+						<p className={FIELD_LABEL}>Children</p>
+						<SchemaEditor schema={field.children ?? []} onChange={set('children')} nested />
+					</div>
+				)}
+			</ExpandableContent>
 		</div>
 	);
 }

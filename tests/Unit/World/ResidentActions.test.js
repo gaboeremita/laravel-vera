@@ -51,7 +51,7 @@ test('a plan stops at the first step that fails and says which one', async () =>
 	assert.deepEqual(commands.calls.map(([name]) => name), ['goTo']);
 });
 
-test('a narrated step plays its pose, or holds while her narration carries it', async () => {
+test('a narrated step plays its pose, or holds while their narration carries it', async () => {
 	const withPose = fakeCommands();
 	await executeAction({ verb: 'do', description: 'sings a song', pose: 'sing' }, { commands: withPose, layout });
 	assert.deepEqual(withPose.calls.map(([name]) => name), ['pose']);
@@ -121,7 +121,7 @@ test('someone right above on another floor is not within reach', async () => {
 	assert.equal(commands.calls.filter(([name]) => name === 'approach').length, 3);
 });
 
-test('she follows someone who moved while she walked over', async () => {
+test('a resident follows someone who moved while they walked over', async () => {
 	const commands = talkingCommands({ x: 0, y: 0, z: 0 });
 	const spots = [{ x: 10, y: 0, z: 0 }, { x: 20, y: 0, z: 0 }, { x: 20, y: 0, z: 0 }];
 	let seen = 0;
@@ -136,7 +136,7 @@ test('she follows someone who moved while she walked over', async () => {
 	assert.deepEqual(commands.calls.filter(([name]) => name === 'approach').map(([, point]) => point.x), [10, 20]);
 });
 
-test('talking fails when what she says cannot be delivered', async () => {
+test('talking fails when what the resident says cannot be delivered', async () => {
 	const result = await executeAction({ verb: 'talk_to', target: 'user', line: 'Hey.' }, {
 		commands: talkingCommands({ x: 0, y: 0, z: 0 }),
 		layout,
@@ -153,7 +153,7 @@ test('talking to someone who cannot be found fails', async () => {
 	assert.equal(result.outcome, 'failed');
 });
 
-test('she stays away while another resident has claimed the user', async () => {
+test('a resident stays away while another resident has claimed the user', async () => {
 	const commands = talkingCommands({ x: 0, y: 0, z: 0 });
 	const result = await executeAction({ verb: 'talk_to', target: 'user', line: 'Hey.' }, {
 		commands,
@@ -167,7 +167,7 @@ test('she stays away while another resident has claimed the user', async () => {
 	assert.deepEqual(commands.calls, []);
 });
 
-test('she lets go of the user when she cannot reach them', async () => {
+test('a resident lets go of the user when they cannot reach them', async () => {
 	let released = 0;
 	const result = await executeAction({ verb: 'talk_to', target: 'user', line: 'Hey.' }, {
 		commands: talkingCommands({ x: 0, y: 0, z: 0 }, { arriveAt: () => ({ x: 0, y: 0, z: 0 }) }),
@@ -182,7 +182,7 @@ test('she lets go of the user when she cannot reach them', async () => {
 	assert.equal(released, 1);
 });
 
-test('she keeps her claim on the user once she has spoken', async () => {
+test('a resident keeps their claim on the user once they have spoken', async () => {
 	let released = 0;
 	const result = await executeAction({ verb: 'talk_to', target: 'user', line: 'Hey.' }, {
 		commands: talkingCommands({ x: 0, y: 0, z: 0 }),
@@ -197,7 +197,7 @@ test('she keeps her claim on the user once she has spoken', async () => {
 	assert.equal(released, 0);
 });
 
-test('she leaves a resident alone who is already busy', async () => {
+test('a resident leaves another alone who is already busy', async () => {
 	const commands = talkingCommands({ x: 0, y: 0, z: 0 });
 	const claimed = [];
 	const result = await executeAction({ verb: 'talk_to', target: '7', line: 'Vera?' }, {
@@ -213,7 +213,7 @@ test('she leaves a resident alone who is already busy', async () => {
 	assert.deepEqual(commands.calls, []);
 });
 
-test('she lets go of a resident once their conversation has started', async () => {
+test('a resident lets go of another once their conversation has started', async () => {
 	const released = [];
 	const result = await executeAction({ verb: 'talk_to', target: '7', line: 'Vera!' }, {
 		commands: talkingCommands({ x: 0, y: 0, z: 0 }),
@@ -239,7 +239,7 @@ test('a resident who turns out busy on arrival fails with the reason given', asy
 	assert.deepEqual(result, { outcome: 'failed', reason: 'they are busy' });
 });
 
-test('she keeps out of a private place on her own unless it is open to her, and goes in when the user asks', async () => {
+test('a resident keeps out of a private place on their own unless it is open to them, and goes in when the user asks', async () => {
 	const privateLayout = {
 		zones: [{ id: 'hideout', entry: { x: 4, y: 0, z: 4 }, parentId: null, private: true, accessTags: ['deprecated'], activities: [] }],
 		objects: [],

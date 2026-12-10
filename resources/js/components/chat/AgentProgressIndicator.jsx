@@ -1,14 +1,12 @@
 import { useEffect, useState } from 'react';
 import { route } from 'ziggy-js';
-import { api } from '../../utils/api.js';
+import { api, readJson } from '../../utils/api.js';
 
 const POLL_INTERVAL_MS = 2000;
 
 export default function AgentProgressIndicator({ assistantId, conversationId, active }) {
 	const [status, setStatus] = useState(null);
 
-	// active turning false clears status before the next paint, computed here
-	// instead of in the effect below (Constitution Principle VIII).
 	const [wasActive, setWasActive] = useState(active);
 	if (active !== wasActive) {
 		setWasActive(active);
@@ -22,16 +20,10 @@ export default function AgentProgressIndicator({ assistantId, conversationId, ac
 
 		const poll = async () => {
 			try {
-				const res = await api.get(
-					route('conversations.agent-progress', { assistant: assistantId, conversation: conversationId })
-				);
-				if (!res.ok || cancelled) return;
-				const data = await res.json();
+				const data = await readJson(await api.get(route('conversations.agent-progress', { assistant: assistantId, conversation: conversationId })));
 				if (!cancelled) setStatus(data.status);
-			} catch (err) {
-				// The next tick still retries, but the failure itself must be visible —
-				// an empty catch here would hide real bugs (Constitution Principle V).
-				console.error('[AgentProgressIndicator] poll failed', err);
+			} catch (error) {
+				console.error('[AgentProgressIndicator] poll failed', error);
 			}
 		};
 

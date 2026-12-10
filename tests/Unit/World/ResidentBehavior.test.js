@@ -66,7 +66,7 @@ test('a route walks to points, takes spots for their activity, walks to places, 
 	assert.equal(nextStopIndex(2, [{}, {}, {}]), 0);
 });
 
-test('a resident with her own pace decides within it, wherever she is', () => {
+test('a resident with their own pace decides within it, wherever they are', () => {
 	const pace = { min: 30, max: 60 };
 	assert.equal(idleWait('standing', () => 0, pace), 30000);
 	assert.equal(idleWait('sitting', () => 1, pace), 60000);
@@ -80,7 +80,7 @@ test('an area covers its zones and the zones inside them, and an empty area cove
 	assert.equal(withinArea(layout, 'pipe-street', []), true);
 });
 
-test('a resident who keeps to an area stays inside it on her own and follows the user only when told to', async () => {
+test('a resident who keeps to an area stays inside it on their own and follows the user only when told to', async () => {
 	const context = (commands, fromUser = false) => ({ commands, layout, fromUser, area: ['fork-yard'], getFollowTarget: () => ({ x: -10, y: 0, z: 5 }) });
 
 	const commands = fakeCommands();

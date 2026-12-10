@@ -1,8 +1,4 @@
-import { useEffect, useState } from 'react';
-import { route } from 'ziggy-js';
-import { api } from '../../../utils/api.js';
-import Accordion from '../../common/Accordion.jsx';
-import { FIELD_INPUT, FIELD_LABEL } from '../../../utils/formFieldStyles.js';
+import SessionLog from '../sessions/SessionLog.jsx';
 
 const ENDINGS = ['completed', 'failed', 'abandoned', 'ending_written', 'ending_failed', 'reward_given'];
 
@@ -17,7 +13,7 @@ function payloadSummary(payload) {
 		.join(' · ');
 }
 
-function EventRow({ event }) {
+function EventRow({ entry: event }) {
 	const summary = payloadSummary(event.payload);
 	const failed = event.type === 'failed' || event.type === 'ending_failed' || (event.type === 'question_judged' && event.payload?.met === false);
 
@@ -50,50 +46,15 @@ function EventRow({ event }) {
 }
 
 /** Every quest event of one session, for understanding an ending or debugging a quest. */
-export default function QuestEventLog({ worldId, sessions, addToast }) {
-	const [collapsed, setCollapsed] = useState(true);
-	const [sessionId, setSessionId] = useState(null);
-	const [events, setEvents] = useState(null);
-	const selectedId = sessionId ?? sessions[0]?.id ?? null;
-
-	useEffect(() => {
-		if (collapsed || selectedId === null) return undefined;
-		let active = true;
-		const load = async () => {
-			try {
-				const response = await api.get(route('worlds.sessions.quest-events.index', { world: worldId, session: selectedId }));
-				if (!response.ok) throw new Error();
-				const loaded = await response.json();
-				if (active) setEvents(loaded);
-			} catch {
-				if (active) addToast('Failed to load the quest log', 'error');
-			}
-		};
-		void load();
-		return () => { active = false; };
-	}, [collapsed, worldId, selectedId, addToast]);
-
-	if (sessions.length === 0) return null;
-
+export default function QuestEventLog(props) {
 	return (
-		<div className="px-4 pb-6">
-			<Accordion label="QUEST LOG" collapsed={collapsed} onToggle={() => setCollapsed((current) => !current)}>
-				<div className="max-w-sm">
-					<label className={FIELD_LABEL}>Session</label>
-					<select value={selectedId ?? ''} onChange={(event) => { setEvents(null); setSessionId(Number(event.target.value)); }} className={FIELD_INPUT}>
-						{sessions.map((session) => <option key={session.id} value={session.id}>{session.title || `Session ${session.id}`}</option>)}
-					</select>
-				</div>
-				{events === null ? (
-					<p className="text-fg-3 text-xs">Loading...</p>
-				) : events.length === 0 ? (
-					<p className="text-fg-3 text-xs border border-dashed border-line-1 px-3 py-3">Nothing has happened in this session's quests yet.</p>
-				) : (
-					<div className="space-y-2">
-						{events.map((event) => <EventRow key={event.id} event={event} />)}
-					</div>
-				)}
-			</Accordion>
-		</div>
+		<SessionLog
+			label="QUEST LOG"
+			routeName="worlds.sessions.quest-events.index"
+			emptyMessage="Nothing has happened in this session's quests yet."
+			failure="Failed to load the quest log"
+			Row={EventRow}
+			{...props}
+		/>
 	);
 }

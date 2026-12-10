@@ -1,9 +1,9 @@
 import { facingAngleForMovement } from './residentMotion.js';
 
 /**
- * Where a resident with a home spot starts a session she has no saved state
+ * Where a resident with a home spot starts a session they have no saved state
  * for: on that spot, in its activity's posture, facing the way the spot
- * faces. Null when she has no home spot or the world no longer has it.
+ * faces. Null when they have no home spot or the world no longer has it.
  */
 export function homeState(resident, layout) {
 	const home = resident.behaviorSettings?.homeSpot;

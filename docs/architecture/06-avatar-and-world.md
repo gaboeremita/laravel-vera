@@ -68,7 +68,7 @@ sequenceDiagram
     participant Scene as WorldScene
     participant Env as WorldEnvironment
     participant Collision as WorldCollision
-    participant Resident as ResidentController
+    participant Resident as WorldResidents
     participant Chat as WorldChat
 
     User->>Page: Open world with a session

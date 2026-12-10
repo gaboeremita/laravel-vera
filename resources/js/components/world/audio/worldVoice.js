@@ -1,6 +1,6 @@
 const VOICE_STORAGE_KEY = 'worldVoiceEnabled';
 
-/** How close the user has to be to a resident to hear her line voiced. */
+/** How close the user has to be to a resident to hear their line voiced. */
 export const EARSHOT = 12;
 
 /** Whether the user turned world voices on; off until they do, since every voiced line costs credits. */
@@ -63,9 +63,9 @@ export function createLineCache(limit = CACHED_LINES) {
 /**
  * Says a line: voiced when it can be, otherwise talked for its reading time.
  * The gesture starts together with the voice, once the audio has arrived, so
- * it plays while she speaks.
+ * it plays while they speak.
  *
- * @returns {Promise<number>} how long she speaks, in seconds
+ * @returns {Promise<number>} how long they speak, in seconds
  */
 export async function deliverLine({ voiced, synthesize, play, gesture, estimate, talk, onError = () => {} }) {
 	let gestured = false;

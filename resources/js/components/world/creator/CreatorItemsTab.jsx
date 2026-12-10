@@ -1,6 +1,5 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
-import { route } from 'ziggy-js';
-import { api } from '../../../utils/api.js';
+import { api, readJson } from '../../../utils/api.js';
 import ItemThumb from '../inventory/ItemThumb.jsx';
 import { HudButton, HudCounter } from '../hud/HudControls.jsx';
 
@@ -56,16 +55,15 @@ export default function CreatorItemsTab({ overview, creator, context, itemsHolde
 	const [customCredits, setCustomCredits] = useState('');
 	const flight = useRef(null);
 	const from = holderFromKey(fromKey);
+	const creatorRoute = creator.route;
 
 	useEffect(() => {
 		let cancelled = false;
 		const load = async () => {
 			try {
 				const entries = await Promise.all([fromKey, 'player'].map(async (key) => {
-					const response = await api.get(route('worlds.sessions.creator.inventories.show', { world: context.worldId, session: context.sessionId, holder: holderFromKey(key) }));
-					const body = await response.json();
-					if (!response.ok) throw new Error(body.message || 'Unable to open that inventory');
-					return [key, body.items];
+					const { items } = await readJson(await api.get(creatorRoute('inventories.show', { holder: holderFromKey(key) })));
+					return [key, items];
 				}));
 				if (!cancelled) setInventories(Object.fromEntries(entries));
 			} catch (error) {
@@ -75,7 +73,7 @@ export default function CreatorItemsTab({ overview, creator, context, itemsHolde
 		};
 		void load();
 		return () => { cancelled = true; };
-	}, [fromKey, reloadKey, context.worldId, context.sessionId]);
+	}, [fromKey, reloadKey, creatorRoute]);
 
 	useLayoutEffect(() => {
 		const pending = flight.current;
@@ -98,15 +96,15 @@ export default function CreatorItemsTab({ overview, creator, context, itemsHolde
 	};
 	const move = async (item, element, source, target, toKey) => {
 		const rect = element.getBoundingClientRect();
-		const body = await creator.run(`moved one ${item.name}`, () => api.post(context.route('inventories.move'), { from: source, to: target, itemId: item.itemId, quantity: 1 }));
+		const body = await creator.run(`moved one ${item.name}`, () => api.post(creator.route('inventories.move'), { from: source, to: target, itemId: item.itemId, quantity: 1 }));
 		if (body) flight.current = { to: toKey, itemId: item.itemId, rect };
 		return afterChange(body);
 	};
-	const changeCredits = async (amount) => afterChange(await creator.run(`${amount > 0 ? 'added' : 'took'} ${Math.abs(amount)} credits`, () => api.post(context.route('credits.store'), { amount })));
+	const changeCredits = async (amount) => afterChange(await creator.run(`${amount > 0 ? 'added' : 'took'} ${Math.abs(amount)} credits`, () => api.post(creator.route('credits.store'), { amount })));
 	const grab = async (holder, label) => {
 		const item = overview.items.find((candidate) => candidate.id === Number(itemId));
 		if (!item) return false;
-		return afterChange(await creator.run(`gave ${label} ${quantity} ${item.name}`, () => api.post(context.route('inventories.grant'), { holder, itemId: item.id, quantity: Number(quantity) })));
+		return afterChange(await creator.run(`gave ${label} ${quantity} ${item.name}`, () => api.post(creator.route('inventories.grant'), { holder, itemId: item.id, quantity: Number(quantity) })));
 	};
 	const holderOptions = [
 		...overview.residents.map((resident) => ({ key: holderKey({ type: 'resident', residentId: resident.id }), label: resident.name })),

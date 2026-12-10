@@ -12,18 +12,18 @@ export default function CreatorWorldTab({ overview, creator, context }) {
 	const blockers = overview.regions.flatMap((candidate) => candidate.objects.filter((object) => object.blocks).map((object) => ({ ...object, region: candidate })));
 
 	const setPassable = async (object, passable) => {
-		const body = await creator.run(`${passable ? 'opened' : 'closed'} ${object.name}`, () => api.put(context.route('objects.passable.update'), { regionId: object.region.id, objectId: object.id, passable }));
+		const body = await creator.run(`${passable ? 'opened' : 'closed'} ${object.name}`, () => api.put(creator.route('objects.passable.update'), { regionId: object.region.id, objectId: object.id, passable }));
 		if (body?.objectState) context.applyObjectState(body.objectState);
 		return body;
 	};
 	const setKnown = async (fact, known) => {
-		const body = await creator.run(`${known ? 'revealed' : 'forgot'} ${fact.label}`, () => api.put(context.route('facts.update', { fact: fact.id }), { known }));
+		const body = await creator.run(`${known ? 'revealed' : 'forgot'} ${fact.label}`, () => api.put(creator.route('facts.update', { fact: fact.id }), { known }));
 		if (body?.learnedFact) context.applyLearnedFacts([body.learnedFact]);
 		if (body && !known) context.forgetFact(fact.id);
 		return body;
 	};
 	const runActivity = async (object, activity, response) => {
-		const body = await creator.run(`used ${activity.name} at ${object.name}`, () => api.post(context.route('activity-uses.store'), { regionId: region.id, objectId: object.id, activityId: activity.id, response }));
+		const body = await creator.run(`used ${activity.name} at ${object.name}`, () => api.post(creator.route('activity-uses.store'), { regionId: region.id, objectId: object.id, activityId: activity.id, response }));
 		if (!body) return false;
 		context.applyInventory(body.inventory);
 		if (body.learnedFacts?.length) context.applyLearnedFacts(body.learnedFacts);

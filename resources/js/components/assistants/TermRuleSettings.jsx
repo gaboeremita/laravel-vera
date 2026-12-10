@@ -1,3 +1,5 @@
+import { SelectField } from '../common/FormFields.jsx';
+
 const CHECKBOXES = [
 	{ key: 'markTerms', label: 'Mark matched terms in my message' },
 	{ key: 'swapInvariant', label: 'Swap invariant terms back exactly' },
@@ -11,19 +13,10 @@ export default function TermRuleSettings({ sections, value, onChange }) {
 
 	return (
 		<div className="space-y-2">
-			<label className="text-fg-3 text-[0.65rem] tracking-[0.1em] uppercase block mb-1">
-				Term rules section
-			</label>
-			<select
-				value={value.section ?? ''}
-				onChange={(e) => onChange({ ...value, section: e.target.value || null })}
-				className="w-full bg-bg-1 border border-line-1 text-accent text-sm px-3 py-2 outline-none focus:border-accent/50 transition-colors"
-			>
+			<SelectField label="Term rules section" value={value.section} onChange={(section) => onChange({ ...value, section: section || null })}>
 				<option value="">— None —</option>
-				{textSections.map((key) => (
-					<option key={key} value={key}>{key}</option>
-				))}
-			</select>
+				{textSections.map((key) => <option key={key} value={key}>{key}</option>)}
+			</SelectField>
 			{CHECKBOXES.map(({ key, label }) => (
 				<label key={key} className="flex items-center gap-2 text-fg-2 text-sm cursor-pointer">
 					<input

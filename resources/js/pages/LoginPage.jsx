@@ -18,7 +18,7 @@ export default function LoginPage() {
 	useEffect(() => {
 		api.get(route('user.show')).then((res) => {
 			if (res.ok) redirectHome();
-		}).catch(() => {});
+		}).catch((error) => console.error('Failed to check whether the user is logged in', error));
 	}, []);
 
 	useEffect(() => {

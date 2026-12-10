@@ -1,423 +1,227 @@
-import { useState, useEffect } from 'react';
+import { useCallback, useState } from 'react';
 import { useNavigate, useOutletContext } from 'react-router-dom';
 import { route } from 'ziggy-js';
 import { Search, X } from 'lucide-react';
-import { api } from '../utils/api.js';
-import Header from '../components/Header.jsx';
 import { AnimatePresence } from 'framer-motion';
-import EntryAccordion from "../components/archives/EntryAccordion.jsx";
-import ConfirmationModal from "../components/common/ConfirmationModal.jsx";
+import EntryAccordion from '../components/archives/EntryAccordion.jsx';
+import { DeleteConfirmation } from '../components/common/ConfirmationModal.jsx';
+import { SaveButton, TextAreaField, TextField } from '../components/common/FormFields.jsx';
+import Header from '../components/Header.jsx';
+import useArchiveSearch from '../hooks/useArchiveSearch.js';
+import useServerData from '../hooks/useServerData.js';
+import { api, ensureOk, readJson } from '../utils/api.js';
 import { getAssistantMenuItems } from '../utils/assistantMenu.jsx';
+import { pageStatus } from '../utils/pageStatus.js';
+import { reportChange } from '../utils/reportChange.js';
 
-export default function ArchivePage() {
+const splitList = (text) => text.split(',').map((part) => part.trim()).filter(Boolean);
+
+const toRows = (entries) => entries.map((entry) => ({
+	id: entry.id,
+	uid: crypto.randomUUID(),
+	title: entry.title,
+	content: entry.content,
+	keywords: (entry.keywords ?? []).join(', '),
+	tags: (entry.tags ?? []).map((tag) => tag.name).join(', '),
+	collapsed: true,
+}));
+
+const toPayload = ({ name, description, entries }) => ({
+	name,
+	description,
+	entries: entries.map(({ id, title, content, keywords, tags }) => ({ ...(id && { id }), title, content, keywords: splitList(keywords), tags: splitList(tags) })),
+});
+
+function ArchiveHeader({ status, counter }) {
 	const navigate = useNavigate();
-	const { addToast, assistantId, archiveId } = useOutletContext();
+	const { assistantId } = useOutletContext();
 
-	const [name, setName] = useState('');
-	const [description, setDescription] = useState('');
-	const [entries, setEntries] = useState([]);
-	const [isLoading, setIsLoading] = useState(true);
+	return (
+		<Header settingsPath={`/assistants/${assistantId}/settings`} menuItems={getAssistantMenuItems(assistantId)} status={status} counter={counter} onBack={() => navigate(-1)}>
+			<span className="text-fg-2 text-sm tracking-[0.05em]">Archive</span>
+		</Header>
+	);
+}
+
+function SearchField({ query, onChange, isSearching }) {
+	return (
+		<div className="relative">
+			<Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-fg-3" />
+			<input
+				type="text"
+				name="search"
+				value={query}
+				onChange={(event) => onChange(event.target.value)}
+				className="w-full bg-bg-1 border border-line-1 text-accent text-sm pl-9 pr-9 py-2 outline-none focus:border-accent/50 transition-colors"
+				placeholder="Search entries..."
+				aria-label="Search entries"
+			/>
+			{isSearching && <span className="absolute right-9 top-1/2 -translate-y-1/2 w-1.5 h-1.5 rounded-full bg-accent animate-pulse" />}
+			{query && (
+				<button type="button" onClick={() => onChange('')} aria-label="Clear search" className="absolute right-3 top-1/2 -translate-y-1/2 text-fg-3 hover:text-accent transition-colors cursor-pointer">
+					<X className="w-4 h-4" />
+				</button>
+			)}
+		</div>
+	);
+}
+
+/** The name a file is sent under, or `fallback` when the response gives none. */
+function sentFilename(response, fallback) {
+	return response.headers.get('Content-Disposition')?.match(/filename="?([^"]+)"?/)?.[1] ?? fallback;
+}
+
+function saveToDisk(blob, filename) {
+	const url = URL.createObjectURL(blob);
+	const link = document.createElement('a');
+	link.href = url;
+	link.download = filename;
+	link.click();
+	URL.revokeObjectURL(url);
+}
+
+function ArchiveEditor({ archiveId, archive, setArchive, addToast }) {
+	const { name, description, entries } = archive;
+	const [query, setQuery] = useState('');
+	const { matches, isSemanticMatch, isSearching } = useArchiveSearch(archiveId, entries, query);
+	const [deleteTarget, setDeleteTarget] = useState(null);
 	const [isSaving, setIsSaving] = useState(false);
 	const [isExporting, setIsExporting] = useState(false);
-	const [deleteIndex, setDeleteIndex] = useState(null);
-	const [searchQuery, setSearchQuery] = useState('');
-	const [vectorResults, setVectorResults] = useState(null);
-	const [isSearching, setIsSearching] = useState(false);
-	const allCollapsed = entries.every((e) => e.collapsed);
+	const allCollapsed = entries.every((entry) => entry.collapsed);
 
-	const normalizedQuery = searchQuery.trim().toLowerCase();
-	const instantMatches = normalizedQuery
-		? entries.filter((entry) =>
-			[entry.title, entry.content, entry.keywords, entry.tags].some((field) =>
-				(field ?? '').toLowerCase().includes(normalizedQuery),
-			),
-		)
-		: entries;
-	const instantMatchIds = new Set(instantMatches.map((entry) => entry.id));
-	const vectorRank = new Map((vectorResults ?? []).map((result, index) => [result.id, index]));
+	const change = (changes) => setArchive((current) => ({ ...current, ...changes }));
+	const changeEntries = (update) => setArchive((current) => ({ ...current, entries: update(current.entries) }));
+	const updateEntry = (uid, changes) => changeEntries((current) => current.map((entry) => (entry.uid === uid ? { ...entry, ...changes } : entry)));
+	const addEntry = () => changeEntries((current) => [...current, { uid: crypto.randomUUID(), title: '', content: '', keywords: '', tags: '', collapsed: false }]);
 
-	const bothMatched = entries
-		.filter((entry) => instantMatchIds.has(entry.id) && vectorRank.has(entry.id))
-		.sort((a, b) => vectorRank.get(a.id) - vectorRank.get(b.id));
-	const instantOnly = instantMatches.filter((entry) => !vectorRank.has(entry.id));
-	const semanticOnly = entries
-		.filter((entry) => vectorRank.has(entry.id) && !instantMatchIds.has(entry.id))
-		.sort((a, b) => vectorRank.get(a.id) - vectorRank.get(b.id));
-
-	const visibleEntries = normalizedQuery ? [...bothMatched, ...instantOnly, ...semanticOnly] : entries;
-	const semanticOnlyIds = new Set(semanticOnly.map((entry) => entry.id));
-
-	const isQueryEligible = searchQuery.trim().length >= 2;
-	const [wasQueryEligible, setWasQueryEligible] = useState(isQueryEligible);
-	if (isQueryEligible !== wasQueryEligible) {
-		setWasQueryEligible(isQueryEligible);
-		if (!isQueryEligible) {
-			setVectorResults(null);
-			setIsSearching(false);
-		}
-	}
-
-	useEffect(() => {
-		if (!isQueryEligible) {
-			return;
-		}
-
-		const timer = setTimeout(async () => {
-			setIsSearching(true);
-
-			try {
-				const res = await api.get(route('archives.search', { archive: archiveId, q: searchQuery }));
-
-				if (!res.ok) throw new Error('Search failed');
-
-				const data = await res.json();
-				setVectorResults(data.results);
-			} catch (error) {
-				console.error(error);
-				setVectorResults(null);
-			} finally {
-				setIsSearching(false);
-			}
-		}, 400);
-
-		return () => clearTimeout(timer);
-	}, [searchQuery, archiveId, isQueryEligible]);
-
-	useEffect(() => {
-		const load = async () => {
-			if (!archiveId) {
-				setIsLoading(false);
-				return;
-			}
-
-			try {
-				const res = await api.get(route('archives.show', { archive: archiveId }));
-
-				if (!res.ok) throw new Error('Failed to load archive');
-
-				const data = await res.json();
-				setName(data.name ?? '');
-				setDescription(data.description ?? '');
-				setEntries(data.entries.map((entry) => ({
-					id: entry.id,
-					title: entry.title,
-					content: entry.content,
-					keywords: (entry.keywords ?? []).join(', '),
-					tags: (entry.tags ?? []).map((t) => t.name).join(', '),
-					collapsed: true,
-				})));
-			} catch(e) {
-				console.log(e);
-				addToast('Failed to load archive', 'error');
-			} finally {
-				setIsLoading(false);
-			}
-		};
-		load();
-	}, [archiveId, addToast]);
-
-	const addEntry = () => {
-		setEntries((prev) => [
-			...prev,
-			{ uid: crypto.randomUUID(), title: '', content: '', keywords: '', tags: '', collapsed: false },
-		]);
+	const confirmDelete = () => {
+		changeEntries((current) => current.filter(({ uid }) => uid !== deleteTarget.uid));
+		setDeleteTarget(null);
 	};
 
-	const removeEntry = (index) => {
-		setEntries((prev) => prev.filter((_, i) => i !== index));
-	};
+	const save = () => reportChange(addToast, { success: 'Archive saved', failure: 'Failed to save archive', setIsBusy: setIsSaving }, async () => {
+		const saved = await readJson(await api.put(route('archives.update', { archive: archiveId }), toPayload(archive)));
+		change({ entries: toRows(saved.entries) });
+	});
 
-	const updateEntry = (index, field, value) => {
-		setEntries((prev) =>
-			prev.map((entry, i) =>
-				i === index ? { ...entry, [field]: value } : entry,
-			),
-		);
-	};
-
-	const save = async () => {
-		setIsSaving(true);
-
-		try {
-			const payload = {
-				name,
-				description,
-				entries: entries.map((entry) => ({
-					...(entry.id && { id: entry.id }),
-					title: entry.title,
-					content: entry.content,
-					keywords: entry.keywords
-						? entry.keywords.split(',').map((k) => k.trim()).filter(Boolean)
-						: [],
-					tags: entry.tags
-						? entry.tags.split(',').map((t) => t.trim()).filter(Boolean)
-						: [],
-				})),
-			};
-
-			const res = await api.put(route('archives.update', { archive: archiveId }), payload);
-
-			if (!res.ok) {
-				const error = await res.json().catch(() => ({}));
-				throw new Error(error.message || 'Save failed');
-			}
-
-			const data = await res.json();
-
-			setEntries(data.entries.map((entry) => ({
-				id: entry.id,
-				title: entry.title,
-				content: entry.content,
-				keywords: (entry.keywords ?? []).join(', '),
-				tags: (entry.tags ?? []).map((t) => t.name).join(', '),
-				collapsed: true,
-			})));
-
-			addToast('Archive saved', 'success');
-		} catch (error) {
-			addToast(error.message || 'Failed to save archive', 'error');
-		} finally {
-			setIsSaving(false);
-		}
-	};
-
-	const exportArchive = async () => {
-		setIsExporting(true);
-
-		try {
-			const res = await api.get(route('archives.export', { archive: archiveId }));
-
-			if (!res.ok) throw new Error('Export failed');
-
-			const blob = await res.blob();
-			const disposition = res.headers.get('Content-Disposition') || '';
-			const match = disposition.match(/filename="?([^"]+)"?/);
-			const filename = match ? match[1] : `${name || 'archive'}.md`;
-
-			const url = window.URL.createObjectURL(blob);
-			const link = document.createElement('a');
-			link.href = url;
-			link.download = filename;
-			document.body.appendChild(link);
-			link.click();
-			link.remove();
-			window.URL.revokeObjectURL(url);
-		} catch (error) {
-			addToast(error.message || 'Failed to export archive', 'error');
-		} finally {
-			setIsExporting(false);
-		}
-	};
-
-	if (isLoading) {
-		return (
-			<>
-				<Header
-					settingsPath={`/assistants/${assistantId}/settings`}
-					menuItems={getAssistantMenuItems(assistantId)}
-					status={{ label: 'LOADING', color: 'text-warning', dot: '●', blink: true }}
-					onBack={() => navigate(-1)}
-				>
-					<span className="text-fg-2 text-sm tracking-[0.05em]">Archive</span>
-				</Header>
-				<div className="flex-1 p-5">
-					<span className="text-fg-3 text-sm cursor-effect">Loading...</span>
-				</div>
-			</>
-		);
-	}
-
-	if (!archiveId) {
-		return (
-			<>
-				<Header
-					settingsPath={`/assistants/${assistantId}/settings`}
-					menuItems={getAssistantMenuItems(assistantId)}
-					status={{ label: 'WAITING', color: 'text-info', dot: '●', blink: false }}
-					onBack={() => navigate(-1)}
-				>
-					<span className="text-fg-2 text-sm tracking-[0.05em]">Archive</span>
-				</Header>
-				<div className="flex-1 flex items-center justify-center p-5">
-					<div className="text-center space-y-2">
-						<p className="text-fg-3 text-sm tracking-[0.05em]">There's no archive for this assistant.</p>
-						<p className="text-fg-3 text-[0.7rem] tracking-[0.05em]">
-							Assign one from the assistant's edit page.
-						</p>
-					</div>
-				</div>
-			</>
-		);
-	}
+	const exportArchive = () => reportChange(addToast, { failure: 'Failed to export archive', setIsBusy: setIsExporting }, async () => {
+		const response = await api.get(route('archives.export', { archive: archiveId }));
+		await ensureOk(response);
+		saveToDisk(await response.blob(), sentFilename(response, `${name || 'archive'}.md`));
+	});
 
 	return (
 		<>
-			<Header
-				settingsPath={`/assistants/${assistantId}/settings`}
-				menuItems={getAssistantMenuItems(assistantId)}
-				status={{ label: 'WAITING', color: 'text-info', dot: '●', blink: false }}
-				counter={`ENTRIES: ${entries.length}`}
-				onBack={() => navigate(-1)}
-			>
-				<span className="text-fg-2 text-sm tracking-[0.05em]">Archive</span>
-			</Header>
-
 			<div className="flex-1 overflow-y-auto p-5 custom-scrollbar space-y-6">
-				{/* Archive metadata */}
 				<div className="space-y-3">
-					<div>
-						<label className="text-fg-3 text-[0.7rem] tracking-[0.15em] uppercase block mb-1">
-							Name
-						</label>
-						<div className="flex gap-3">
-							<input
-								type="text"
-								value={name}
-								onChange={(e) => setName(e.target.value)}
-								maxLength={100}
-								className="flex-1 bg-bg-1 border border-line-1 text-accent text-sm px-3 py-2 outline-none focus:border-accent/50 transition-colors"
-								placeholder="e.g. The Bridge Universe"
-							/>
-							<button
-								onClick={exportArchive}
-								disabled={isExporting}
-								className="button-primary shrink-0"
-							>
-								{isExporting ? 'EXPORTING...' : 'EXPORT ARCHIVE'}
-							</button>
+					<div className="flex items-end gap-3">
+						<div className="flex-1">
+							<TextField label="Name" value={name} onChange={(value) => change({ name: value })} maxLength={100} placeholder="e.g. The Bridge Universe" />
 						</div>
+						<button type="button" onClick={exportArchive} disabled={isExporting} className="button-primary shrink-0">
+							{isExporting ? 'EXPORTING...' : 'EXPORT ARCHIVE'}
+						</button>
 					</div>
-					<div>
-						<label className="text-fg-3 text-[0.7rem] tracking-[0.15em] uppercase block mb-1">
-							Description
-						</label>
-						<textarea
-							value={description}
-							onChange={(e) => setDescription(e.target.value)}
-							rows={3}
-							className="w-full bg-bg-1 border border-line-1 text-accent text-sm px-3 py-2 outline-none focus:border-accent/50 transition-colors resize-none"
-							placeholder="Describe this archive..."
-						/>
-					</div>
+					<TextAreaField label="Description" value={description} onChange={(value) => change({ description: value })} placeholder="Describe this archive..." />
 				</div>
 
 				<hr className="border-t border-line-1" />
 
-				{/* Search */}
-				<div className="relative">
-					<Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-fg-3" />
-					<input
-						type="text"
-						name="search"
-						value={searchQuery}
-						onChange={(e) => setSearchQuery(e.target.value)}
-						className="w-full bg-bg-1 border border-line-1 text-accent text-sm pl-9 pr-9 py-2 outline-none focus:border-accent/50 transition-colors"
-						placeholder="Search entries..."
-						aria-label="Search entries"
-					/>
-					{isSearching && (
-						<span className="absolute right-9 top-1/2 -translate-y-1/2 w-1.5 h-1.5 rounded-full bg-accent animate-pulse" />
-					)}
-					{searchQuery && (
-						<button
-							onClick={() => setSearchQuery('')}
-							aria-label="Clear search"
-							className="absolute right-3 top-1/2 -translate-y-1/2 text-fg-3 hover:text-accent transition-colors cursor-pointer"
-						>
-							<X className="w-4 h-4" />
-						</button>
-					)}
-				</div>
+				<SearchField query={query} onChange={setQuery} isSearching={isSearching} />
 
-				{/* Entries */}
 				<div>
 					<div className="flex items-center justify-between mb-3">
-						<span className="text-fg-3 text-[0.7rem] tracking-[0.15em] uppercase">
-							Entries ({visibleEntries.length})
-						</span>
+						<span className="text-fg-3 text-[0.7rem] tracking-[0.15em] uppercase">Entries ({matches.length})</span>
 						{entries.length > 0 && (
-							<button
-								onClick={() => {
-									const newState = !allCollapsed;
-									setEntries((prev) => prev.map((e) => ({ ...e, collapsed: newState })));
-								}}
-								className="button-primary"
-							>
+							<button type="button" onClick={() => changeEntries((current) => current.map((entry) => ({ ...entry, collapsed: !allCollapsed })))} className="button-primary">
 								{allCollapsed ? 'EXPAND ALL' : 'COLLAPSE ALL'}
 							</button>
 						)}
 					</div>
 
 					<AnimatePresence initial={false}>
-						{visibleEntries.map((entry) => {
-							const index = entries.indexOf(entry);
-
-							return (
-								<EntryAccordion
-									key={entry.id ?? entry.uid}
-									entry={entry}
-									index={index}
-									isSemanticMatch={semanticOnlyIds.has(entry.id)}
-									onUpdate={(field, value) => updateEntry(index, field, value)}
-									onDelete={() => setDeleteIndex(index)}
-								/>
-							);
-						})}
-
-						{entries.length === 0 && (
-							<div key="empty-archive" className="text-fg-3 text-sm text-center py-8">
-								No entries yet.
-							</div>
-						)}
-
-						{entries.length > 0 && visibleEntries.length === 0 && (
-							<div key="no-search-match" className="text-fg-3 text-sm text-center py-8">
-								No entries match your search.
-							</div>
-						)}
-
-						<button
-							key="add-entry-button"
-							onClick={addEntry}
-							className="w-full border border-dashed border-line-1 text-success text-[0.75rem] tracking-[0.1em] cursor-pointer hover:border-success/50 hover:bg-green-400/5 transition-colors py-3 mt-4"
-						>
-							+ ADD ENTRY
-						</button>
+						{matches.map((entry) => (
+							<EntryAccordion
+								key={entry.uid}
+								entry={entry}
+								index={entries.indexOf(entry)}
+								isSemanticMatch={isSemanticMatch(entry)}
+								onUpdate={(changes) => updateEntry(entry.uid, changes)}
+								onDelete={() => setDeleteTarget(entry)}
+							/>
+						))}
 					</AnimatePresence>
+
+					{matches.length === 0 && (
+						<p className="text-fg-3 text-sm text-center py-8">{entries.length === 0 ? 'No entries yet.' : 'No entries match your search.'}</p>
+					)}
+
+					<button
+						type="button"
+						onClick={addEntry}
+						className="w-full border border-dashed border-line-1 text-success text-[0.75rem] tracking-[0.1em] cursor-pointer hover:border-success/50 hover:bg-green-400/5 transition-colors py-3 mt-4"
+					>
+						+ ADD ENTRY
+					</button>
 				</div>
 			</div>
 
-			{/* Save button */}
 			<div className="px-5 py-3 border-t border-line-1 shrink-0">
-				<button
-					onClick={save}
-					disabled={isSaving || !name.trim() || !description.trim()}
-					className={`w-full button-success ${
-						isSaving || !name.trim() || !description.trim()
-							? 'bg-[#1a1a2e] text-fg-3 cursor-default'
-							: 'bg-accent/10 border border-accent text-accent hover:bg-accent/20 cursor-pointer'
-					}`}
-				>
+				<SaveButton onClick={save} disabled={isSaving || !name.trim() || !description.trim()} className="w-full">
 					{isSaving ? 'SAVING...' : 'SAVE ARCHIVE'}
-				</button>
+				</SaveButton>
 			</div>
 
-			{deleteIndex !== null && (
-				<ConfirmationModal
+			{deleteTarget && (
+				<DeleteConfirmation
 					title="Delete entry"
-					message={`Delete entry "${entries[deleteIndex]?.title || `Entry ${deleteIndex + 1}`}"?`}
-					options={[
-						{ label: 'DELETE', value: 'confirm', destructive: true },
-						{ label: 'CANCEL', value: 'cancel', cancel: true },
-					]}
-					onSelect={(value) => {
-						if (value === 'confirm') {
-							removeEntry(deleteIndex);
-						}
-						setDeleteIndex(null);
-					}}
+					message={`Delete entry "${deleteTarget.title || `Entry ${entries.indexOf(deleteTarget) + 1}`}"?`}
+					onConfirm={confirmDelete}
+					onCancel={() => setDeleteTarget(null)}
 				/>
 			)}
+		</>
+	);
+}
+
+function ArchiveLoader({ archiveId }) {
+	const { addToast } = useOutletContext();
+	const load = useCallback(async () => {
+		const { name, description, entries } = await readJson(await api.get(route('archives.show', { archive: archiveId })));
+		return { name: name ?? '', description: description ?? '', entries: toRows(entries) };
+	}, [archiveId]);
+	const { data: archive, setData: setArchive, isLoading } = useServerData(load, { initial: null, failure: 'Failed to load archive', addToast });
+
+	return (
+		<>
+			<ArchiveHeader status={pageStatus({ isLoading })} counter={archive ? `ENTRIES: ${archive.entries.length}` : null} />
+			{archive ? (
+				<ArchiveEditor archiveId={archiveId} archive={archive} setArchive={setArchive} addToast={addToast} />
+			) : (
+				<div className="flex-1 p-5">
+					{isLoading
+						? <span className="text-fg-3 text-sm cursor-effect">Loading...</span>
+						: <p className="text-danger text-sm">The archive couldn't be loaded. Reload the page to try again.</p>}
+				</div>
+			)}
+		</>
+	);
+}
+
+export default function ArchivePage() {
+	const { archiveId } = useOutletContext();
+
+	if (archiveId) return <ArchiveLoader key={archiveId} archiveId={archiveId} />;
+
+	return (
+		<>
+			<ArchiveHeader status={pageStatus()} />
+			<div className="flex-1 flex items-center justify-center p-5">
+				<div className="text-center space-y-2">
+					<p className="text-fg-3 text-sm tracking-[0.05em]">There's no archive for this assistant.</p>
+					<p className="text-fg-3 text-[0.7rem] tracking-[0.05em]">Assign one from the assistant's edit page.</p>
+				</div>
+			</div>
 		</>
 	);
 }

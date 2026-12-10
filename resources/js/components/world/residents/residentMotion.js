@@ -1,23 +1,18 @@
+import { angleBetween } from '../navigation/angles.js';
+import { RESTING_POSTURES } from '../navigation/playerPostures.js';
+
 /**
- * The turn that makes a VRM model face -Z inside her body: VRM 0.x files
+ * The turn that makes a VRM model face -Z inside the resident's body: VRM 0.x files
  * already face -Z, VRM 1.0 files face +Z.
  */
 export function modelYaw(metaVersion) {
 	return metaVersion === '0' ? 0 : Math.PI;
 }
 
-/**
- * The left upper arm's z rotation that lowers a T-posed arm to a relaxed stance; the right arm takes the negative. VRM
- * 0.x and VRM 1.0 normalized arms turn opposite ways about z, so the sign follows the file's version.
- */
-export function relaxedArmAngle(metaVersion) {
-	return metaVersion === '0' ? 1.2 : -1.2;
-}
-
 const ANGLE_EPSILON = 1e-9;
 
 /**
- * A resident's body faces local -Z once modelYaw() has turned her model. This
+ * A resident's body faces local -Z once modelYaw() has turned the model. This
  * converts horizontal travel into the rotation that puts that front in the
  * travel direction; it deliberately has no camera dependency.
  */
@@ -32,8 +27,7 @@ export function facingAngleForMovement(dx, dz) {
 }
 
 export function turnTowardsAngle(currentAngle, targetAngle, maxTurn) {
-	const difference = Math.atan2(Math.sin(targetAngle - currentAngle), Math.cos(targetAngle - currentAngle));
-	return currentAngle + Math.max(-maxTurn, Math.min(maxTurn, difference));
+	return currentAngle + Math.max(-maxTurn, Math.min(maxTurn, angleBetween(currentAngle, targetAngle)));
 }
 
 /**
@@ -48,18 +42,10 @@ export function makeClipInPlace(clip) {
 }
 
 /**
- * A resident may have many one-shot conversation poses. Only an explicitly
- * named walk/walking pose is eligible as its locomotion loop.
- */
-export function findWalkPose(poses = []) {
-	return poses.find(({ name }) => /^walking?(?:[\s_-].*)?$/iu.test(name?.trim() ?? '')) ?? null;
-}
-
-/**
  * A resident turns to the user when asked to (as a conversation opens, and
- * as she strikes a pose in it), once she is still: not walking a route, not
- * being placed, and not holding a seat, bed or lounger, whose direction she
- * keeps.
+ * as they strike a pose in it), once they are still: not walking a route, not
+ * being placed, and not holding a seat, bed or lounger, whose direction they
+ * keep.
  */
 export function shouldFaceUser({ requested, inConversation, routing = false, placing = false, restingOnSpot = false, wandering = false }) {
 	return requested && inConversation && !routing && !placing && !restingOnSpot && !wandering;
@@ -81,7 +67,7 @@ export function speakingSeconds(text) {
 }
 
 /**
- * Whether a one-off pose fades out the clip she idles in while it plays, so
+ * Whether a one-off pose fades out the resident's idle clip while it plays, so
  * the two never average and the pose shows at full strength.
  */
 export function fadesIdleForPose({ idle, pose }) {
@@ -90,12 +76,11 @@ export function fadesIdleForPose({ idle, pose }) {
 
 const MIN_IDLE_MS = 10000;
 const MAX_IDLE_MS = 30000;
-const RESTING_POSTURES = ['sitting', 'reclining', 'lying'];
 
 /**
- * How long she waits before deciding her next step; resting on something she
- * settles in, so she decides half as often. A resident with her own pace,
- * { min, max } in seconds, waits within it wherever she is.
+ * How long a resident waits before deciding their next step; resting on
+ * something they settle in, so they decide half as often. A resident with
+ * their own pace, { min, max } in seconds, waits within it wherever they are.
  */
 export function idleWait(posture = 'standing', random = Math.random, pace = null) {
 	if (pace) return (pace.min + random() * (pace.max - pace.min)) * 1000;

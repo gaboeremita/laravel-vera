@@ -11,10 +11,10 @@ export const WORLD_MOTION_POSES = [
 	{ key: 'walk', name: 'walk', posture: 'standing', label: 'Walk', description: 'Loops while the resident walks forward.' },
 	{ key: 'walkStop', name: 'walk-stop', posture: 'standing', label: 'Walk Stop', description: 'Plays once when the resident comes to a stop.' },
 	{ key: 'greeting', name: 'greeting', posture: 'standing', label: 'Greeting', description: 'Plays once when the player starts a conversation.' },
-	{ key: 'talk', name: 'talk', posture: 'standing', label: 'Talk', description: 'Loops while the resident speaks standing, and holds for as long as she talks.' },
-	{ key: 'talkSitting', name: 'talk', posture: 'sitting', label: 'Talk', description: 'Loops while the resident speaks seated, and holds for as long as she talks.' },
+	{ key: 'talk', name: 'talk', posture: 'standing', label: 'Talk', description: 'Loops while the resident speaks standing, and holds for as long as they talk.' },
+	{ key: 'talkSitting', name: 'talk', posture: 'sitting', label: 'Talk', description: 'Loops while the resident speaks seated, and holds for as long as they talk.' },
 	{ key: 'swim', name: 'swim', posture: 'swimming', label: 'Swim', description: 'Loops while the resident swims through deep water.' },
-	{ key: 'swimToEdge', name: 'swim-to-edge', posture: 'swimming', label: 'Swim To Edge', description: 'Plays once when the resident stops at the side of the pool, and holds while she rests there.' },
+	{ key: 'swimToEdge', name: 'swim-to-edge', posture: 'swimming', label: 'Swim To Edge', description: 'Plays once when the resident stops at the side of the pool, and holds while they rest there.' },
 ];
 
 const MOTION_POSE_NAMES = {
@@ -42,8 +42,8 @@ export function isWorldMotionPose(pose) {
 }
 
 /**
- * The version of a pose to play in a posture; a pose never changes her
- * posture, so with no version for it she stays as she is.
+ * The version of a pose to play in a posture; a pose never changes the
+ * resident's posture, so with no version for it they stay as they are.
  *
  * @returns {object | null}
  */
@@ -52,11 +52,37 @@ export function resolvePose(poses = [], name, posture = 'standing') {
 }
 
 /**
- * The pose she holds while resting in a posture; a posture without its own
+ * The pose a resident holds while resting in a posture; a posture without its own
  * default falls back to the standing default.
  */
 export function defaultPoseFor(poses = [], posture = 'standing') {
 	return poses.find((pose) => postureOf(pose) === posture && sameName(pose.name, 'default'))
 		?? poses.find((pose) => postureOf(pose) === 'standing' && sameName(pose.name, 'default'))
 		?? null;
+}
+
+/**
+ * The clips a resident's body keeps ready, by what they are for: standing
+ * still and each resting posture under the posture's name, and the world
+ * motion poses under their key. Standing clips are moved by the world, so
+ * they play in place; a resting posture keeps its clip's own height, which is
+ * what lowers the body onto a seat or a bed.
+ */
+export function residentClips(poses) {
+	const motion = (key, traits) => ({ name: key, url: findWorldMotionPose(poses, key)?.animationUrl, loops: false, staysInPlace: true, isStanding: true, ...traits });
+	const resting = (posture) => {
+		const pose = defaultPoseFor(poses, posture);
+		return { name: posture, url: pose?.posture === posture ? pose.animationUrl : null, loops: true, staysInPlace: false, isStanding: false };
+	};
+	return [
+		{ name: 'standing', url: defaultPoseFor(poses, 'standing')?.animationUrl, loops: true, staysInPlace: true, isStanding: true },
+		motion('walkStart'),
+		motion('walk', { loops: true }),
+		motion('walkStop'),
+		motion('talk', { loops: true }),
+		motion('talkSitting', { loops: true, staysInPlace: false, isStanding: false }),
+		motion('swim', { loops: true, isStanding: false }),
+		motion('swimToEdge', { isStanding: false, holdsEnd: true }),
+		...POSTURES.filter(({ key }) => key !== 'standing').map(({ key }) => resting(key)),
+	].filter(({ url }) => url);
 }

@@ -1,6 +1,10 @@
-import { useEffect, useState } from 'react';
+import { useCallback } from 'react';
 import { route } from 'ziggy-js';
-import { api, readJson } from '../utils/api.js';
+import { api, ensureOk, readJson } from '../utils/api.js';
+import { reportChange } from '../utils/reportChange.js';
+import useServerData from './useServerData.js';
+
+const NO_MODEL = { id: null, voice: null };
 
 /**
  * The model of one provider type an assistant uses, with its voice for the
@@ -9,34 +13,18 @@ import { api, readJson } from '../utils/api.js';
  * @param {object} type - one of PROVIDER_TYPES
  */
 export default function useActiveModel(type, assistantId, addToast) {
-	const [activeModel, setActiveModel] = useState({ id: null, voice: null });
-	const [isLoading, setIsLoading] = useState(true);
+	const load = useCallback(async () => {
+		const settings = await readJson(await api.get(route('settings.show', { assistant: assistantId })));
+		return { id: settings[type.modelSetting] ?? null, voice: settings[type.voiceSetting] ?? null };
+	}, [type, assistantId]);
+	const { data: activeModel, setData: setActiveModel, isLoading } = useServerData(load, { initial: NO_MODEL, failure: 'Failed to load the active model', addToast });
 
-	useEffect(() => {
-		const load = async () => {
-			try {
-				const settings = await readJson(await api.get(route('settings.show', { assistant: assistantId })));
-				setActiveModel({ id: settings[type.modelSetting] ?? null, voice: settings[type.voiceSetting] ?? null });
-			} catch (error) {
-				addToast(error.message || 'Failed to load the active model', 'error');
-			} finally {
-				setIsLoading(false);
-			}
-		};
-		void load();
-	}, [type, assistantId, addToast]);
-
-	const save = async (id, voice, message) => {
+	const save = (id, voice, success) => reportChange(addToast, { success, failure: 'Failed to change the active model' }, async () => {
 		const settings = { [type.modelSetting]: id };
 		if (type.voiceSetting) settings[type.voiceSetting] = voice;
-		try {
-			await readJson(await api.put(route('settings.update', { assistant: assistantId }), settings));
-			setActiveModel({ id, voice });
-			addToast(message, 'success');
-		} catch (error) {
-			addToast(error.message || 'Failed to change the active model', 'error');
-		}
-	};
+		await ensureOk(await api.put(route('settings.update', { assistant: assistantId }), settings));
+		setActiveModel({ id, voice });
+	});
 
 	return {
 		activeModel,

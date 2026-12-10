@@ -24,8 +24,8 @@ export default function AuthenticatedLayout() {
 	const [hidePortrait, setHidePortrait] = useState(false);
 	const [worldPortraitUrl, setWorldPortraitUrl] = useState(null);
 
-	const { emotionNames, poses, fetchEmotions, getImageUrl, getVideoUrl, getVrmBlendshapes, getPoseBlendshapes, getPoseAnimationUrl, unlocked, portraitType, vrmUrl, hovers, shimmers } = useEmotions();
 	const { toasts, addToast, removeToast } = useToast();
+	const { emotionNames, poses, fetchEmotions, getImageUrl, getVideoUrl, getVrmBlendshapes, getPoseBlendshapes, getPoseAnimationUrl, portraitType, vrmUrl, hovers, shimmers } = useEmotions(addToast);
 	useVideoGenerationNotices(userId, addToast, navigate);
 
 	useEffect(() => {
@@ -39,7 +39,10 @@ export default function AuthenticatedLayout() {
 					setAuthState('unauthenticated');
 				}
 			})
-			.catch(() => setAuthState('unauthenticated'));
+			.catch((error) => {
+				console.error('Failed to check whether the user is logged in', error);
+				setAuthState('unauthenticated');
+			});
 	}, []);
 
 	const bootComplete = useCallback(() => {
@@ -96,7 +99,6 @@ export default function AuthenticatedLayout() {
 						poseNames,
 						portraitType,
 						fetchEmotions,
-						unlocked,
 						addToast,
 						activeAssistantId,
 						setActiveAssistantId,

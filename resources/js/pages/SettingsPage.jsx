@@ -2,27 +2,24 @@ import { useState } from 'react';
 import { useNavigate, useOutletContext } from 'react-router-dom';
 import { route } from 'ziggy-js';
 import { useTheme } from '../hooks/useTheme.js';
-import { api } from '../utils/api.js';
+import { api, ensureOk } from '../utils/api.js';
+import { reportChange } from '../utils/reportChange.js';
 import Header from '../components/Header.jsx';
 import { getAssistantMenuItems } from '../utils/assistantMenu.jsx';
 
 export default function SettingsPage() {
 	const { theme, setTheme, availableThemes } = useTheme();
-	const { assistantId } = useOutletContext();
+	const { assistantId, addToast } = useOutletContext();
 	const [selectedTheme, setSelectedTheme] = useState(theme);
 	const [isSaving, setIsSaving] = useState(false);
 	const navigate = useNavigate();
 
 	const hasChanges = selectedTheme !== theme;
 
-	const handleSave = async () => {
-		setIsSaving(true);
-		await api.put(route('settings.update', { assistant: assistantId }), {
-			theme: selectedTheme,
-		});
+	const save = () => reportChange(addToast, { failure: 'Failed to save the theme', setIsBusy: setIsSaving }, async () => {
+		await ensureOk(await api.put(route('settings.update', { assistant: assistantId }), { theme: selectedTheme }));
 		setTheme(selectedTheme);
-		setIsSaving(false);
-	};
+	});
 
 	return (
 		<>
@@ -56,7 +53,7 @@ export default function SettingsPage() {
 
 			<div className="px-5 py-3 border-t border-line-1 shrink-0">
 				<button
-					onClick={handleSave}
+					onClick={save}
 					disabled={!hasChanges || isSaving}
 					className={`w-full text-[0.75rem] tracking-[0.1em] py-2 transition-colors ${
 						hasChanges && !isSaving

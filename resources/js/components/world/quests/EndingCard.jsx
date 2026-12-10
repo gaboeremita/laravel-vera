@@ -1,5 +1,5 @@
-import { useEffect, useState } from 'react';
-import { isTypingTarget } from '../navigation/keyboardFocus.js';
+import { useState } from 'react';
+import { useModalKeys } from '../../../hooks/world/useWorldKeys.js';
 import { totalScore } from '../../../utils/world/endingScore.js';
 import { rewardSummary } from '../../../utils/world/questReward.js';
 
@@ -30,15 +30,7 @@ export default function EndingCard({ ending, reward, onRetry, onClose }) {
 	const written = ending.endingStatus === 'written' && ending.ending;
 	const total = written ? totalScore(ending.ending.scores) : null;
 
-	useEffect(() => {
-		const keyDown = (event) => {
-			if (isTypingTarget(event.target) || event.code === 'KeyP') return;
-			event.stopImmediatePropagation();
-			if (event.code === 'Escape' && !event.repeat) onClose();
-		};
-		window.addEventListener('keydown', keyDown, true);
-		return () => window.removeEventListener('keydown', keyDown, true);
-	}, [onClose]);
+	useModalKeys({ close: onClose });
 
 	return (
 		<div className="world-pause-backdrop hud-enter-fade absolute inset-0 z-40 flex items-center justify-center p-8" onClick={onClose}>

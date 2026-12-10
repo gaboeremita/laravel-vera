@@ -70,8 +70,8 @@ function makeBubbleTexture(text, variant) {
 
 /**
  * A line above each resident's head: by default the reason-and-action line of
- * her self-chosen step while it runs, or with the speech variant what she
- * says out loud.
+ * their self-chosen step while it runs, or with the speech variant what they
+ * say out loud.
  */
 export default function ThoughtBubble({ thoughts, residentPositions, variant = 'thought' }) {
 	const { camera, scene } = useThree();

@@ -5,22 +5,15 @@ import Accordion from '../common/Accordion.jsx';
 import DiscordChannelAccordion from './DiscordChannelAccordion.jsx';
 import PromptTreeEditor from '../prompts/PromptTreeEditor.jsx';
 import usePromptTree from '../../hooks/usePromptTree.js';
-import { api } from '../../utils/api.js';
+import { api, readJson } from '../../utils/api.js';
 
 export default function DiscordServerAccordion({ guild, collapsed, onToggle, onTriggerModeChange, assistantId, addToast }) {
 	const [collapsedChannels, setCollapsedChannels] = useState({});
 
-	const promptTree = usePromptTree(
-		guild.prompt,
-		async (sections) => {
-			const res = await api.put(
-				route('discord.servers.updatePrompt', { assistant: assistantId, guildId: guild.id }),
-				{ prompt: sections }
-			);
-			if (!res.ok) throw new Error('Failed to save prompt');
-		},
-		addToast
-	);
+	const promptTree = usePromptTree(guild.prompt, {
+		onSave: async (sections) => readJson(await api.put(route('discord.servers.updatePrompt', { assistant: assistantId, guildId: guild.id }), { prompt: sections })),
+		addToast,
+	});
 
 	return (
 		<Accordion

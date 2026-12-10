@@ -1,8 +1,18 @@
-import { useEffect, useId, useState } from 'react';
+import { useId, useState } from 'react';
 import { route } from 'ziggy-js';
+import useServerData from '../../hooks/useServerData.js';
 import { api, readJson } from '../../utils/api.js';
 import { TextField } from '../common/FormFields.jsx';
 import ModelSelect from './ModelSelect.jsx';
+
+const NO_PROVIDERS = { ai: [], imageGen: [], voice: [] };
+
+const loadProviders = async () => {
+	const [ai, imageGen, voice] = await Promise.all(
+		['ai-providers', 'image-gen-providers', 'voice-providers'].map(async (name) => readJson(await api.get(route(`${name}.index`)))),
+	);
+	return { ai, imageGen, voice };
+};
 
 /**
  * LLM model, image model, voice model and voice for a character, chosen from
@@ -14,9 +24,7 @@ import ModelSelect from './ModelSelect.jsx';
  */
 export default function ModelVoiceFields({ value, onChange, addToast }) {
 	const voiceListId = useId();
-	const [aiProviders, setAiProviders] = useState([]);
-	const [imageGenProviders, setImageGenProviders] = useState([]);
-	const [voiceProviders, setVoiceProviders] = useState([]);
+	const { data: providers } = useServerData(loadProviders, { initial: NO_PROVIDERS, failure: 'Failed to load models', addToast });
 	const [voiceDraft, setVoiceDraft] = useState(value.ttsVoice ?? '');
 	const [syncedVoice, setSyncedVoice] = useState(value.ttsVoice);
 
@@ -25,23 +33,7 @@ export default function ModelVoiceFields({ value, onChange, addToast }) {
 		setVoiceDraft(value.ttsVoice ?? '');
 	}
 
-	useEffect(() => {
-		const load = async () => {
-			try {
-				const [ai, imageGen, voice] = await Promise.all(
-					['ai-providers', 'image-gen-providers', 'voice-providers'].map(async (name) => readJson(await api.get(route(`${name}.index`)))),
-				);
-				setAiProviders(ai);
-				setImageGenProviders(imageGen);
-				setVoiceProviders(voice);
-			} catch (error) {
-				addToast(error.message || 'Failed to load models', 'error');
-			}
-		};
-		void load();
-	}, [addToast]);
-
-	const voiceModel = voiceProviders.flatMap((provider) => provider.models).find((model) => model.id === value.ttsModelId);
+	const voiceModel = providers.voice.flatMap((provider) => provider.models).find((model) => model.id === value.ttsModelId);
 	const voices = voiceModel?.voices ?? [];
 	const commitVoice = () => {
 		const voice = voiceDraft.trim() || null;
@@ -54,7 +46,7 @@ export default function ModelVoiceFields({ value, onChange, addToast }) {
 				label="LLM Model"
 				hint="(living in a world needs a model that supports tool calling)"
 				emptyLabel="— Default model —"
-				providers={aiProviders}
+				providers={providers.ai}
 				value={value.aiModelId}
 				onChange={(aiModelId) => onChange({ aiModelId })}
 				describe={(model) => (model.supports_tools ? ' · tools' : '')}
@@ -62,14 +54,14 @@ export default function ModelVoiceFields({ value, onChange, addToast }) {
 			<ModelSelect
 				label="Image Model"
 				emptyLabel="— Default image model —"
-				providers={imageGenProviders}
+				providers={providers.imageGen}
 				value={value.imageGenModelId}
 				onChange={(imageGenModelId) => onChange({ imageGenModelId })}
 			/>
 			<ModelSelect
 				label="Voice Model"
 				emptyLabel="— Default voice —"
-				providers={voiceProviders}
+				providers={providers.voice}
 				value={value.ttsModelId}
 				onChange={(ttsModelId) => onChange({ ttsModelId, ttsVoice: null })}
 			/>

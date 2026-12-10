@@ -6,9 +6,10 @@ import NarratorModelSelect from './narration/NarratorModelSelect.jsx';
 import Toggle from '../common/Toggle.jsx';
 import SentimentsEditor from '../assistants/SentimentsEditor.jsx';
 import { FIELD_LABEL, FIELD_INPUT } from '../../utils/formFieldStyles.js';
+import { TextAreaField, TextField } from '../common/FormFields.jsx';
 
 export default function WorldForm({ value, onChange, regions = null, imagesEditor = null, itemsEditor = null, playerInventoryEditor = null, isSaving, onSubmit }) {
-	const update = (field, fieldValue) => onChange({ ...value, [field]: fieldValue });
+	const set = (field) => (fieldValue) => onChange({ ...value, [field]: fieldValue });
 	const [sections, setSections] = useState({ details: false, prompts: false, sentiments: true, creator: true, start: false });
 	const [passwordRevealed, setPasswordRevealed] = useState(false);
 	const creatorPassword = value.creatorPassword ?? '';
@@ -19,39 +20,24 @@ export default function WorldForm({ value, onChange, regions = null, imagesEdito
 	return (
 		<form onSubmit={(event) => { event.preventDefault(); onSubmit(); }} className="space-y-5">
 			<Accordion label="DETAILS" collapsed={sections.details} onToggle={() => toggle('details')}>
-				<div>
-					<label className={FIELD_LABEL}>Name</label>
-					<input value={value.name} onChange={(event) => update('name', event.target.value)} className={FIELD_INPUT} required />
-				</div>
-				<div>
-					<label className={FIELD_LABEL}>Slug</label>
-					<input value={value.slug} onChange={(event) => update('slug', event.target.value)} className={FIELD_INPUT} required />
-				</div>
-				<div>
-					<label className={FIELD_LABEL}>Description</label>
-					<textarea value={value.description} onChange={(event) => update('description', event.target.value)} rows={3} className={`${FIELD_INPUT} resize-none`} required />
-				</div>
+				<TextField label="Name" value={value.name} onChange={set('name')} required />
+				<TextField label="Slug" value={value.slug} onChange={set('slug')} required />
+				<TextAreaField label="Description" value={value.description} onChange={set('description')} required />
 				{imagesEditor}
 			</Accordion>
 			<Accordion label="WORLD PROMPTS" collapsed={sections.prompts} onToggle={() => toggle('prompts')}>
-				<div>
-					<label className={FIELD_LABEL}>Companion Assistant World Context</label>
-					<textarea value={value.assistantContextPrompt} onChange={(event) => update('assistantContextPrompt', event.target.value)} rows={4} className={`${FIELD_INPUT} resize-none`} required />
-				</div>
-				<div>
-					<label className={FIELD_LABEL}>NPC World Context</label>
-					<textarea value={value.npcContextPrompt} onChange={(event) => update('npcContextPrompt', event.target.value)} rows={4} className={`${FIELD_INPUT} resize-none`} required />
-				</div>
-				{regions && <NarratorModelSelect value={value.narratorModelId ?? null} onChange={(modelId) => update('narratorModelId', modelId)} />}
+				<TextAreaField label="Companion Assistant World Context" value={value.assistantContextPrompt} onChange={set('assistantContextPrompt')} rows={4} required />
+				<TextAreaField label="NPC World Context" value={value.npcContextPrompt} onChange={set('npcContextPrompt')} rows={4} required />
+				{regions && <NarratorModelSelect value={value.narratorModelId ?? null} onChange={set('narratorModelId')} />}
 				{regions && (
 					<div className="flex items-center gap-3">
-						<Toggle checked={value.reviewReveals ?? true} onChange={() => update('reviewReveals', !(value.reviewReveals ?? true))} />
+						<Toggle checked={value.reviewReveals ?? true} onChange={() => set('reviewReveals')(!(value.reviewReveals ?? true))} />
 						<span className="text-fg-2 text-sm">Review reveals <span className="text-fg-3 text-xs">— the narrator model checks that the moment fits before a character shares a secret</span></span>
 					</div>
 				)}
 			</Accordion>
 			<Accordion label="SENTIMENTS" collapsed={sections.sentiments} onToggle={() => toggle('sentiments')}>
-				<SentimentsEditor value={value.sentimentDefinitions ?? []} onChange={(definitions) => update('sentimentDefinitions', definitions)} hint="How residents feel about the player, each from -10 to 10 per session, starting at 0." />
+				<SentimentsEditor value={value.sentimentDefinitions ?? []} onChange={set('sentimentDefinitions')} hint="How residents feel about the player, each from -10 to 10 per session, starting at 0." />
 			</Accordion>
 			<Accordion label="CREATOR MODE" collapsed={sections.creator} onToggle={() => toggle('creator')}>
 				<div className="flex items-center justify-between gap-4">

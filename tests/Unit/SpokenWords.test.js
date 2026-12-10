@@ -8,7 +8,7 @@ test('a transcript of only sounds is nothing to send', () => {
 	}
 });
 
-test('what she hears is the words, without the sounds around them', () => {
+test('what the assistant hears is the words, without the sounds around them', () => {
 	assert.equal(spokenWords('(coughing) Hey, come here'), 'Hey, come here');
 	assert.equal(spokenWords('Are you there? [door closes]'), 'Are you there?');
 	assert.equal(spokenWords('Swim to the edge'), 'Swim to the edge');

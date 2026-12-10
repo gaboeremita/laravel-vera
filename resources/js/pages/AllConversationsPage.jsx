@@ -1,10 +1,49 @@
-import { useEffect, useState } from 'react';
+import { useCallback } from 'react';
 import { useNavigate, useOutletContext, useParams } from 'react-router-dom';
 import { route } from 'ziggy-js';
 import Header from '../components/Header.jsx';
-import { api } from '../utils/api.js';
+import useServerData from '../hooks/useServerData.js';
+import { api, readJson } from '../utils/api.js';
+import { pageStatus } from '../utils/pageStatus.js';
 
 const partyNames = (conversation) => [conversation.owner?.name, conversation.counterpart?.name].filter(Boolean).join(' & ');
+
+const loadConversations = async () => (await readJson(await api.get(route('conversation-browser.index')))).data;
+
+function Placeholder({ children }) {
+	return <div className="flex flex-1 items-center justify-center text-fg-3 text-sm tracking-[0.1em]">{children}</div>;
+}
+
+function Transcript({ conversationId, addToast }) {
+	const navigate = useNavigate();
+	const load = useCallback(async () => (await readJson(await api.get(route('conversation-browser.show', { conversation: conversationId })))).data, [conversationId]);
+	const { data: conversation, isLoading } = useServerData(load, { initial: null, failure: 'Could not load the conversation', addToast });
+
+	if (isLoading) return <Placeholder>LOADING…</Placeholder>;
+	if (!conversation) return <Placeholder>PICK A CONVERSATION</Placeholder>;
+
+	const { owner, counterpart } = conversation;
+	const userChatAssistant = owner?.type === 'user' ? counterpart : counterpart?.type === 'user' ? owner : null;
+
+	return (
+		<>
+			<div className="flex items-center justify-between gap-3 border-b border-line-1 px-5 py-3">
+				<p className="truncate text-fg-1 text-sm">{partyNames(conversation)}</p>
+				{userChatAssistant && (
+					<button type="button" onClick={() => navigate(`/assistants/${userChatAssistant.id}/conversations/${conversation.id}`)} className="text-fg-3 text-[0.7rem] tracking-[0.1em] hover:text-fg-1 cursor-pointer">OPEN CHAT</button>
+				)}
+			</div>
+			<div className="flex-1 space-y-3 overflow-y-auto p-5 custom-scrollbar">
+				{conversation.messages.map((message) => (
+					<div key={message.id}>
+						<p className="text-accent text-[0.65rem] tracking-[0.1em]">{(message.speaker?.name ?? 'Someone').toUpperCase()}&gt;</p>
+						<p className="whitespace-pre-wrap text-fg-1 text-sm">{message.content}</p>
+					</div>
+				))}
+			</div>
+		</>
+	);
+}
 
 /**
  * Every conversation the user can see: their own chats and the ones their
@@ -14,49 +53,11 @@ export default function AllConversationsPage() {
 	const { conversationId } = useParams();
 	const navigate = useNavigate();
 	const { addToast } = useOutletContext();
-	const [conversations, setConversations] = useState([]);
-	const [isLoading, setIsLoading] = useState(true);
-	const [selected, setSelected] = useState(null);
-
-	useEffect(() => {
-		let cancelled = false;
-		void (async () => {
-			try {
-				const response = await api.get(route('conversation-browser.index'));
-				if (!response.ok) throw new Error(`HTTP ${response.status}`);
-				const { data } = await response.json();
-				if (!cancelled) setConversations(data);
-			} catch (error) {
-				addToast(`Could not load conversations (${error.message})`, 'error');
-			} finally {
-				if (!cancelled) setIsLoading(false);
-			}
-		})();
-		return () => { cancelled = true; };
-	}, [addToast]);
-
-	useEffect(() => {
-		if (!conversationId) return undefined;
-		let cancelled = false;
-		void (async () => {
-			try {
-				const response = await api.get(route('conversation-browser.show', { conversation: conversationId }));
-				if (!response.ok) throw new Error(`HTTP ${response.status}`);
-				const { data } = await response.json();
-				if (!cancelled) setSelected(data);
-			} catch (error) {
-				addToast(`Could not load the conversation (${error.message})`, 'error');
-			}
-		})();
-		return () => { cancelled = true; };
-	}, [conversationId, addToast]);
-
-	const shown = conversationId && selected && String(selected.id) === String(conversationId) ? selected : null;
-	const userChatAssistant = shown && (shown.owner?.type === 'user' ? shown.counterpart : shown.counterpart?.type === 'user' ? shown.owner : null);
+	const { data: conversations, isLoading } = useServerData(loadConversations, { initial: [], failure: 'Could not load the conversations', addToast });
 
 	return (
 		<>
-			<Header hideSettings onBack={() => navigate('/')} status={{ label: isLoading ? 'LOADING' : 'WAITING', color: isLoading ? 'text-warning' : 'text-info', dot: '●', blink: isLoading }} counter={!isLoading ? `CONVERSATIONS: ${conversations.length}` : null}>
+			<Header hideSettings onBack={() => navigate('/')} status={pageStatus({ isLoading })} counter={!isLoading ? `CONVERSATIONS: ${conversations.length}` : null}>
 				<span className="text-fg-2 text-lg tracking-[0.05em]">Conversations</span>
 			</Header>
 			<div className="flex flex-1 min-h-0">
@@ -66,7 +67,7 @@ export default function AllConversationsPage() {
 							key={conversation.id}
 							type="button"
 							onClick={() => navigate(`/conversations/${conversation.id}`)}
-							className={`block w-full border-b border-line-1 px-4 py-3 text-left transition-colors hover:bg-bg-1 cursor-pointer ${String(conversation.id) === String(conversationId) ? 'bg-bg-1' : ''}`}
+							className={`block w-full border-b border-line-1 px-4 py-3 text-left transition-colors hover:bg-bg-1 cursor-pointer ${String(conversation.id) === conversationId ? 'bg-bg-1' : ''}`}
 						>
 							<p className="truncate text-accent text-sm tracking-[0.05em]">{partyNames(conversation)}</p>
 							<p className="mt-1 truncate text-fg-3 text-[0.65rem] tracking-[0.1em]">
@@ -76,26 +77,7 @@ export default function AllConversationsPage() {
 					))}
 				</div>
 				<div className="flex flex-1 min-w-0 flex-col">
-					{shown ? (
-						<>
-							<div className="flex items-center justify-between gap-3 border-b border-line-1 px-5 py-3">
-								<p className="truncate text-fg-1 text-sm">{partyNames(shown)}</p>
-								{userChatAssistant && (
-									<button type="button" onClick={() => navigate(`/assistants/${userChatAssistant.id}/conversations/${shown.id}`)} className="text-fg-3 text-[0.7rem] tracking-[0.1em] hover:text-fg-1 cursor-pointer">OPEN CHAT</button>
-								)}
-							</div>
-							<div className="flex-1 space-y-3 overflow-y-auto p-5 custom-scrollbar">
-								{shown.messages.map((message) => (
-									<div key={message.id}>
-										<p className="text-accent text-[0.65rem] tracking-[0.1em]">{(message.speaker?.name ?? 'Someone').toUpperCase()}&gt;</p>
-										<p className="whitespace-pre-wrap text-fg-1 text-sm">{message.content}</p>
-									</div>
-								))}
-							</div>
-						</>
-					) : (
-						<div className="flex flex-1 items-center justify-center text-fg-3 text-sm tracking-[0.1em]">{conversationId ? 'LOADING…' : 'PICK A CONVERSATION'}</div>
-					)}
+					{conversationId ? <Transcript key={conversationId} conversationId={conversationId} addToast={addToast} /> : <Placeholder>PICK A CONVERSATION</Placeholder>}
 				</div>
 			</div>
 		</>

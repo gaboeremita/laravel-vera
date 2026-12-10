@@ -1,22 +1,14 @@
 import { useCallback, useEffect, useState } from 'react';
 import { route } from 'ziggy-js';
-import { api } from '../../utils/api.js';
+import { api, readJson } from '../../utils/api.js';
 
 const LOG_LENGTH = 20;
-
-async function readBody(response) {
-	if (response.status === 204) return {};
-	try {
-		return await response.json();
-	} catch {
-		return {};
-	}
-}
 
 /**
  * The Creator menu's state in a world session: whether it is open and
  * unlocked, the overview of the world it shows, and the log of changes made
- * from it. `run` sends one change, logs it and refreshes the overview;
+ * from it. `route` names one of the menu's own endpoints in this session;
+ * `run` sends one change, logs it and refreshes the overview;
  * `openResident` opens the menu on the Residents tab with that resident selected.
  */
 export default function useCreatorMenu({ worldId, sessionId, initiallyUnlocked, addToast }) {
@@ -27,25 +19,24 @@ export default function useCreatorMenu({ worldId, sessionId, initiallyUnlocked, 
 	const [log, setLog] = useState([]);
 	const [focusedResidentId, setFocusedResidentId] = useState(null);
 	const unlocked = initiallyUnlocked || unlockedHere;
+	const creatorRoute = useCallback((name, params = {}) => route(`worlds.sessions.creator.${name}`, { world: worldId, session: sessionId, ...params }), [worldId, sessionId]);
 
 	useEffect(() => {
 		if (!open || !unlocked || !sessionId) return undefined;
 		let cancelled = false;
 		const load = async () => {
 			try {
-				const response = await api.get(route('worlds.sessions.creator.show', { world: worldId, session: sessionId }));
-				const body = await readBody(response);
-				if (!response.ok) throw new Error(body.message || 'Unable to load the Creator menu');
-				if (!cancelled) setOverview(body);
+				const loaded = await readJson(await api.get(creatorRoute('show')));
+				if (!cancelled) setOverview(loaded);
 			} catch (error) {
-				if (!cancelled) addToast(error.message, 'error');
+				if (!cancelled) addToast(error.message || 'Unable to load the Creator menu', 'error');
 			}
 		};
 		void load();
 		return () => {
 			cancelled = true;
 		};
-	}, [open, unlocked, refreshKey, worldId, sessionId, addToast]);
+	}, [open, unlocked, refreshKey, sessionId, creatorRoute, addToast]);
 
 	const toggle = useCallback(() => {
 		setFocusedResidentId(null);
@@ -62,12 +53,14 @@ export default function useCreatorMenu({ worldId, sessionId, initiallyUnlocked, 
 	const refresh = useCallback(() => setRefreshKey((current) => current + 1), []);
 
 	const unlock = useCallback(async (password) => {
-		const response = await api.post(route('worlds.sessions.creator.unlock', { world: worldId, session: sessionId }), { password });
-		const body = await readBody(response);
-		if (!response.ok) return { ok: false, message: body.message || body.errors?.password?.[0] || 'Unable to unlock the Creator menu' };
-		setUnlockedHere(true);
-		return { ok: true, message: null };
-	}, [worldId, sessionId]);
+		try {
+			await readJson(await api.post(creatorRoute('unlock'), { password }));
+			setUnlockedHere(true);
+			return { ok: true, message: null };
+		} catch (error) {
+			return { ok: false, message: error.message || 'Unable to unlock the Creator menu' };
+		}
+	}, [creatorRoute]);
 
 	const addLogLine = useCallback((text) => {
 		setLog((current) => [{ id: `${Date.now()}-${Math.random()}`, text }, ...current].slice(0, LOG_LENGTH));
@@ -76,17 +69,15 @@ export default function useCreatorMenu({ worldId, sessionId, initiallyUnlocked, 
 	/** Sends a change; resolves to the response body, or to false after toasting why it failed. */
 	const run = useCallback(async (text, sendRequest) => {
 		try {
-			const response = await sendRequest();
-			const body = await readBody(response);
-			if (!response.ok) throw new Error(body.message || `Couldn't finish "${text}" (HTTP ${response.status})`);
+			const body = await readJson(await sendRequest());
 			addLogLine(text);
 			refresh();
 			return body;
 		} catch (error) {
-			addToast(error.message, 'error');
+			addToast(error.message || `Couldn't finish "${text}"`, 'error');
 			return false;
 		}
 	}, [addLogLine, refresh, addToast]);
 
-	return { open, toggle, close, openResident, focusedResidentId, unlocked, unlock, overview, refresh, log, addLogLine, run };
+	return { open, toggle, close, openResident, focusedResidentId, unlocked, unlock, overview, log, addLogLine, run, route: creatorRoute };
 }

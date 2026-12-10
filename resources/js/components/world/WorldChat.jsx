@@ -1,85 +1,200 @@
-import { useEffect, useEffectEvent, useRef, useState } from 'react';
+import { useCallback, useEffect, useEffectEvent, useRef, useState } from 'react';
 import { Gift, Mic, MicOff } from 'lucide-react';
 import { route } from 'ziggy-js';
-import { api } from '../../utils/api.js';
-import { useEmotions } from '../../hooks/useEmotions.js';
+import { api, readJson } from '../../utils/api.js';
+import { speaks } from '../../utils/assistantBody.js';
+import { stripForSpeech } from '../../utils/parsers.js';
+import { synthesizeSpeech } from '../../utils/speech.js';
 import { useConversationChat } from '../../hooks/useConversationChat.js';
-import { useVoiceMode } from '../../hooks/useVoiceMode.js';
-import { spokenWords, stripForSpeech } from '../../utils/parsers.js';
-import { isTypingTarget } from './navigation/keyboardFocus.js';
-import { joinLines } from './residents/activityLines.js';
+import useDraft from '../../hooks/useDraft.js';
+import useServerData from '../../hooks/useServerData.js';
 import { useTheme } from '../../hooks/useTheme.js';
+import { useVoiceMode } from '../../hooks/useVoiceMode.js';
+import { useKeyShortcuts } from '../../hooks/world/useWorldKeys.js';
 import ChatMessage from '../chat/ChatMessage.jsx';
+import { AttachImageButton, AttachedImage } from '../chat/ImageAttachment.jsx';
 import GivePanel from './inventory/GivePanel.jsx';
 import GoodsStrip from './inventory/GoodsStrip.jsx';
 import { askForLine } from './inventory/inventoryChanges.js';
-import { speaks } from '../../utils/assistantBody.js';
+import { joinLines } from './residents/activityLines.js';
+import { speakingSeconds } from './residents/residentMotion.js';
 
-export default function WorldChat({ world, resident, onClose, addToast, onPoseTrigger, worldSessionId, getPositions, getResidentPosture, getResidentState, getUserState, getOccupiedSpots, getStackedSpots, onVoiceAudio, onSilentReply, onAction, actionSender: actionSenderRef, inventory, onInventory, onLearnedFacts, onHandoverRequest, questOffer = null, onQuestOffer, onOpenQuestOffer, openingLine = null }) {
-	const [conversationId, setConversationId] = useState(null);
-	const draftKey = `worldChatDraft:${worldSessionId}:${resident.id}`;
-	const [input, setInput] = useState(() => localStorage.getItem(draftKey) || '');
-	const [pendingImage, setPendingImage] = useState(null);
-	const fileInputRef = useRef(null);
-	const [isTranscribing, setIsTranscribing] = useState(false);
-	const [isResidentSpeaking, setIsResidentSpeaking] = useState(false);
-	const scrollRef = useRef(null);
-	const inputRef = useRef(null);
-	const speakingTimeoutRef = useRef(null);
-	const queuedLines = useRef([]);
-	const [queueVersion, setQueueVersion] = useState(0);
-	const { portraitType, fetchEmotions } = useEmotions();
-	const poseNames = [...new Set((resident.assistant.poses ?? []).map((pose) => pose.name))];
+/** Dresses the app in the world's theme while the chat is open. */
+function useWorldTheme(worldTheme) {
 	const { theme, setTheme } = useTheme();
-	const [isGiveOpen, setIsGiveOpen] = useState(false);
-	const [isGiving, setIsGiving] = useState(false);
-	const [goods, setGoods] = useState([]);
-	const [goodsVersion, setGoodsVersion] = useState(0);
-	const conversationIdRef = useRef(null);
-	const sentOpeningKeyRef = useRef(null);
-	const queueLine = (line) => {
-		queuedLines.current.push(line);
-		setQueueVersion((version) => version + 1);
-	};
+	const readTheme = useEffectEvent(() => theme);
 
 	useEffect(() => {
-		conversationIdRef.current = conversationId;
-	}, [conversationId]);
+		const previousTheme = readTheme();
+		if (!worldTheme || worldTheme === previousTheme) return undefined;
+		setTheme(worldTheme);
+		return () => setTheme(previousTheme);
+	}, [worldTheme, setTheme]);
+}
 
-	const worldId = world.id;
-	useEffect(() => () => {
-		if (!conversationIdRef.current) return;
-		void api.post(route('worlds.sessions.conversations.handover-requests.cancel', { world: worldId, session: worldSessionId, conversation: conversationIdRef.current }))
-			.then((response) => { if (!response.ok) throw new Error(); })
-			.catch(() => addToast('Unable to withdraw the unanswered request', 'error'));
-		void api.post(route('worlds.sessions.conversations.quest-offers.withdraw', { world: worldId, session: worldSessionId, conversation: conversationIdRef.current }))
-			.then((response) => { if (!response.ok) throw new Error(); })
-			.catch(() => addToast('Unable to withdraw the unanswered offer', 'error'));
-	}, [worldId, worldSessionId, addToast]);
+/** What the resident has for sale, and a function that asks the server again. */
+function useGoods({ worldId, sessionId, resident, addToast }) {
+	const load = useCallback(async () => readJson(await api.get(route('worlds.sessions.residents.goods.index', { world: worldId, session: sessionId, resident: resident.id }))), [worldId, sessionId, resident.id]);
+	const { data: goods, reload } = useServerData(load, { initial: [], failure: `Unable to see what ${resident.assistant.name} sells`, addToast });
+
+	return [goods, reload];
+}
+
+/**
+ * The conversation with the resident this session talks to, opened when the
+ * chat opens. Leaving the chat withdraws what the resident asked for or
+ * offered and got no answer to.
+ */
+function useWorldConversation({ worldId, sessionId, residentId, onError, addToast }) {
+	const [conversationId, setConversationId] = useState(null);
+	const reportError = useEffectEvent((error) => onError(error));
 
 	useEffect(() => {
-		let active = true;
-		const loadGoods = async () => {
+		let cancelled = false;
+		const start = async () => {
 			try {
-				const response = await api.get(route('worlds.sessions.residents.goods.index', { world: world.id, session: worldSessionId, resident: resident.id }));
-				if (!response.ok) throw new Error();
-				const loaded = await response.json();
-				if (active) setGoods(loaded);
-			} catch {
-				if (active) addToast(`Unable to see what ${resident.assistant.name} sells`, 'error');
+				const { id } = await readJson(await api.post(route('worlds.sessions.residents.chat.store', { world: worldId, session: sessionId, resident: residentId })));
+				if (!cancelled) setConversationId(id);
+			} catch (error) {
+				if (!cancelled) reportError(error);
 			}
 		};
-		void loadGoods();
-		return () => { active = false; };
-	}, [world.id, worldSessionId, resident.id, resident.assistant.name, goodsVersion, addToast]);
+		void start();
+		return () => {
+			cancelled = true;
+		};
+	}, [worldId, sessionId, residentId]);
+
+	useEffect(() => {
+		if (!conversationId) return undefined;
+		const withdraw = async (endpoint, what) => {
+			try {
+				await readJson(await api.post(route(`worlds.sessions.conversations.${endpoint}`, { world: worldId, session: sessionId, conversation: conversationId })));
+			} catch {
+				addToast(`Unable to withdraw the unanswered ${what}`, 'error');
+			}
+		};
+		return () => {
+			void withdraw('handover-requests.cancel', 'request');
+			void withdraw('quest-offers.withdraw', 'offer');
+		};
+	}, [worldId, sessionId, conversationId, addToast]);
+
+	return conversationId;
+}
+
+function voiceStatus({ voice, isLoading, isResidentSpeaking }) {
+	if (!voice.isListening) return null;
+	if (voice.isSpeaking) return 'HEARING YOU';
+	if (voice.isTranscribing || isLoading) return 'PROCESSING';
+	return isResidentSpeaking ? 'SPEAKING' : 'LISTENING';
+}
+
+/**
+ * The chat with the resident the user talks to. `chat` is what
+ * useResidentChat returns; `onPlayVoice(residentId, audio)` plays a reply and
+ * resolves to how many seconds it lasts.
+ */
+export default function WorldChat({ world, sessionId, live, chat, inventory, onInventory, onLearnedFacts, onAction, onPlayVoice, addToast }) {
+	const { resident, openingLine, questOffer, actionSender: actionSenderRef, close } = chat;
+	const { assistant } = resident;
+	const [input, setInput] = useDraft(`worldChatDraft:${sessionId}:${resident.id}`);
+	const [image, setImage] = useState(null);
+	const [queuedLines, setQueuedLines] = useState([]);
+	const [queuedOpeningKey, setQueuedOpeningKey] = useState(null);
+	const [isResidentSpeaking, setIsResidentSpeaking] = useState(false);
+	const [isGiveOpen, setIsGiveOpen] = useState(false);
+	const [isGiving, setIsGiving] = useState(false);
+	const scrollRef = useRef(null);
+	const inputRef = useRef(null);
+	const speakingTimer = useRef(null);
+	const [goods, refreshGoods] = useGoods({ worldId: world.id, sessionId, resident, addToast });
+	useWorldTheme(world.settings?.theme);
+
+	const closeAfter = (message) => {
+		addToast(message, 'error');
+		close();
+	};
+	const conversationId = useWorldConversation({
+		worldId: world.id,
+		sessionId,
+		residentId: resident.id,
+		onError: (error) => closeAfter(error.message || 'Unable to start a conversation'),
+		addToast,
+	});
+
+	const residentCommands = () => live.residentCommands.current.get(resident.id);
+	const speak = async (text, ttsInstructions) => {
+		try {
+			const seconds = await onPlayVoice(resident.id, await synthesizeSpeech(assistant.id, text, ttsInstructions));
+			clearTimeout(speakingTimer.current);
+			setIsResidentSpeaking(true);
+			speakingTimer.current = setTimeout(() => setIsResidentSpeaking(false), seconds * 1000);
+		} catch (error) {
+			addToast(error.message || 'Failed to play voice response', 'error');
+		}
+	};
+	useEffect(() => () => clearTimeout(speakingTimer.current), []);
+
+	const { messages, isLoaded, isLoading, sendMessage } = useConversationChat({
+		assistantId: assistant.id,
+		conversationId,
+		sendUrl: route('worlds.sessions.residents.chat.messages.store', { world: world.id, session: sessionId, resident: resident.id }),
+		getContext: () => ({ regionId: world.regionId, ...live.describeFor(resident.id) }),
+		portraitType: 'avatar3d',
+		poseNames: (assistant.poses ?? []).map((pose) => pose.name),
+		onPose: (name) => void residentCommands()?.react(name),
+		onReply: (reply, { voiceMode, ttsInstructions }) => {
+			const text = stripForSpeech(reply);
+			if (voiceMode && text && speaks(assistant.body)) void speak(text, ttsInstructions);
+			else residentCommands()?.talk(speakingSeconds(text));
+		},
+		onAction,
+		onResponse: (data) => {
+			onInventory(data.inventory);
+			onLearnedFacts(data.learnedFacts);
+			if (data.handoverRequest) chat.setHandoverRequest(data.handoverRequest);
+			if (data.questOffer) chat.setQuestOffer(data.questOffer);
+			if (goods.length > 0 || data.changes?.items?.length) refreshGoods();
+		},
+		onLoadError: () => closeAfter('Unable to load this conversation'),
+		addToast,
+	});
+	const isReady = isLoaded && !isLoading;
+	const canSend = isReady && (input.trim() !== '' || image !== null);
+
+	useEffect(() => {
+		scrollRef.current.scrollTop = scrollRef.current.scrollHeight;
+	}, [messages]);
+
+	const voice = useVoiceMode({ assistantId: assistant.id, onWords: (words) => void sendMessage(words, { voiceMode: true }), addToast });
+
+	// What the user does in the world is said in the chat as well, once the reply before it has arrived.
+	const queueLine = useCallback((line) => setQueuedLines((current) => [...current, line]), []);
+	if (openingLine && openingLine.key !== queuedOpeningKey) {
+		setQueuedOpeningKey(openingLine.key);
+		queueLine(openingLine.text);
+	}
+	const sentLineCount = useRef(0);
+	const sendLines = useEffectEvent((lines) => void sendMessage(joinLines(lines), { voiceMode: voice.isListening }));
+	useEffect(() => {
+		const unsent = queuedLines.slice(sentLineCount.current);
+		if (unsent.length === 0 || !isReady) return;
+		sentLineCount.current = queuedLines.length;
+		sendLines(unsent);
+	}, [queuedLines, isReady]);
+	useEffect(() => {
+		actionSenderRef.current = queueLine;
+		return () => {
+			actionSenderRef.current = null;
+		};
+	}, [actionSenderRef, queueLine]);
 
 	const give = async ({ credits, items }) => {
 		setIsGiving(true);
 		try {
-			const response = await api.post(route('worlds.sessions.handovers.store', { world: world.id, session: worldSessionId }), { residentId: resident.id, credits, items });
-			const body = await response.json();
-			if (!response.ok) throw new Error(body.message);
-			onInventory?.(body.inventory);
+			const body = await readJson(await api.post(route('worlds.sessions.handovers.store', { world: world.id, session: sessionId }), { residentId: resident.id, credits, items }));
+			onInventory(body.inventory);
 			setIsGiveOpen(false);
 			queueLine(body.line);
 		} catch (error) {
@@ -89,234 +204,45 @@ export default function WorldChat({ world, resident, onClose, addToast, onPoseTr
 		}
 	};
 
-	const readTheme = useEffectEvent(() => theme);
-
-	useEffect(() => {
-		const worldTheme = world.settings?.theme;
-		const previousTheme = readTheme();
-		if (!worldTheme || worldTheme === previousTheme) return;
-		setTheme(worldTheme);
-		return () => setTheme(previousTheme);
-	}, [world.settings?.theme, setTheme]);
-
-	const fetchResidentEmotions = useEffectEvent((assistantId) => fetchEmotions(assistantId));
-	const closeAfterError = useEffectEvent((error) => {
-		addToast(error.message || 'Unable to start a conversation', 'error');
-		onClose();
+	useKeyShortcuts({
+		confirm: () => inputRef.current.focus(),
+		speak: () => void voice.toggle(),
 	});
 
-	useEffect(() => {
-		let active = true;
-
-		const startConversation = async () => {
-			try {
-				fetchResidentEmotions(resident.assistant.id);
-
-				const response = await api.post(route('worlds.sessions.residents.chat.store', { world: worldId, session: worldSessionId, resident: resident.id }));
-				if (!response.ok) throw new Error('Unable to start a conversation');
-				const conversation = await response.json();
-				if (active) setConversationId(conversation.id);
-			} catch (error) {
-				closeAfterError(error);
-			}
-		};
-
-		void startConversation();
-		return () => { active = false; };
-	}, [worldId, worldSessionId, resident.id, resident.assistant.id]);
-
-	const speakReply = async (rawText, ttsInstructions) => {
-		const text = stripForSpeech(rawText);
-		if (!text || !speaks(resident.assistant.body)) return;
-		try {
-			const payload = { text };
-			if (ttsInstructions) payload.instructions = ttsInstructions;
-			const response = await api.post(route('voice.synthesize', { assistant: resident.assistant.id }), payload);
-			if (!response.ok) {
-				const errorData = await response.json().catch(() => ({}));
-				throw new Error(errorData.message || 'Synthesis failed');
-			}
-			const duration = await onVoiceAudio(await response.blob());
-			clearTimeout(speakingTimeoutRef.current);
-			setIsResidentSpeaking(true);
-			speakingTimeoutRef.current = setTimeout(() => setIsResidentSpeaking(false), (duration ?? 0) * 1000);
-		} catch (error) {
-			addToast(error.message || 'Failed to play voice response', 'error');
-		}
-	};
-
-	const { messages, isLoading, sendMessage } = useConversationChat({
-		assistantId: resident.assistant.id,
-		conversationId,
-		sendUrl: route('worlds.sessions.residents.chat.messages.store', { world: worldId, session: worldSessionId, resident: resident.id }),
-		portraitType,
-		poseNames,
-		onPoseChange: ({ name, triggerId }) => {
-			onPoseTrigger?.({ residentId: resident.id, name, triggerId });
-		},
-		onLoadError: () => { addToast('Unable to load this conversation', 'error'); onClose(); },
-		addToast,
-		fetchEmotions,
-		onVoiceReply: (text, ttsInstructions) => { void speakReply(text, ttsInstructions); },
-		onAction,
-		onResponse: (data) => {
-			if (data.inventory) onInventory?.(data.inventory);
-			if (data.learnedFacts?.length) onLearnedFacts?.(data.learnedFacts);
-			if (data.handoverRequest) onHandoverRequest?.(data.handoverRequest);
-			if (data.questOffer) onQuestOffer?.(data.questOffer);
-			if (goods.length > 0 || data.changes?.items?.length) setGoodsVersion((version) => version + 1);
-		},
-		extraParams: {
-			regionId: world.regionId,
-			get positions() { return getPositions(); },
-			get residentPosture() { return getResidentPosture(resident.id); },
-			get residentState() { return getResidentState(resident.id); },
-			get userState() { return getUserState(); },
-			get occupiedSpots() { return getOccupiedSpots(resident.id); },
-			get stackedSpots() { return getStackedSpots(); },
-		},
-	});
-
-	useEffect(() => {
-		if (scrollRef.current) scrollRef.current.scrollTop = scrollRef.current.scrollHeight;
-	}, [messages]);
-
-	const handleSpeechEnd = async (audioBlob) => {
-		const formData = new FormData();
-		formData.append('audio', audioBlob, 'speech.wav');
-		setIsTranscribing(true);
-		try {
-			const response = await api.postForm(route('voice.transcribe', { assistant: resident.assistant.id }), formData);
-			if (!response.ok) {
-				const errorData = await response.json().catch(() => ({}));
-				throw new Error(errorData.message || 'Transcription failed');
-			}
-			const { text } = await response.json();
-			const words = spokenWords(text);
-			if (words && conversationId) sendMessage(words, { voiceMode: true });
-		} catch (error) {
-			addToast(error.message || 'Failed to transcribe audio', 'error');
-		} finally {
-			setIsTranscribing(false);
-		}
-	};
-
-	const { isListening, isSpeaking, error: voiceError, start: startVoiceMode, stop: stopVoiceMode } = useVoiceMode({ onSpeechEnd: handleSpeechEnd });
-
-	// A reply that arrived while voice mode was off is still her speaking;
-	// history loaded when the chat opens has server ids and is skipped.
-	const lastReplyIdRef = useRef(null);
-	useEffect(() => {
-		const last = messages[messages.length - 1];
-		if (!last || last.role !== 'assistant' || last.loading || !String(last.id).startsWith('temp-') || last.id === lastReplyIdRef.current) return;
-		lastReplyIdRef.current = last.id;
-		if (!isListening) onSilentReply?.(last.content);
-	}, [messages, isListening, onSilentReply]);
-
-	useEffect(() => {
-		if (voiceError) addToast(voiceError, 'error');
-	}, [voiceError, addToast]);
-
-	useEffect(() => () => {
-		stopVoiceMode();
-		clearTimeout(speakingTimeoutRef.current);
-	}, [stopVoiceMode]);
-
-	useEffect(() => {
-		if (!actionSenderRef) return undefined;
-		actionSenderRef.current = (line) => queueLine(line);
-		return () => { actionSenderRef.current = null; };
-	}, [actionSenderRef]);
-
-	useEffect(() => {
-		if (openingLine?.text && sentOpeningKeyRef.current !== openingLine.key) {
-			sentOpeningKeyRef.current = openingLine.key;
-			queuedLines.current.push(openingLine.text);
-		}
-		if (queuedLines.current.length === 0 || !conversationId || isLoading) return;
-		void sendMessage(joinLines(queuedLines.current.splice(0)), { voiceMode: isListening });
-	}, [queueVersion, conversationId, isLoading, sendMessage, isListening, openingLine]);
-
-	useEffect(() => {
-		const keyDown = (event) => {
-			if (event.key !== 'Enter' || event.defaultPrevented || isTypingTarget(event.target)) return;
-			event.preventDefault();
-			inputRef.current?.focus();
-		};
-		window.addEventListener('keydown', keyDown);
-		return () => window.removeEventListener('keydown', keyDown);
-	}, []);
-
-	useEffect(() => {
-		const keyDown = (event) => {
-			if (event.code !== 'KeyV' || event.repeat || isTypingTarget(event.target)) return;
-			event.preventDefault();
-			if (isListening) stopVoiceMode();
-			else startVoiceMode();
-		};
-		window.addEventListener('keydown', keyDown);
-		return () => window.removeEventListener('keydown', keyDown);
-	}, [isListening, startVoiceMode, stopVoiceMode]);
-
-	const voiceStatus = !isListening ? null
-		: isSpeaking ? 'HEARING YOU'
-			: isTranscribing || isLoading ? 'PROCESSING'
-				: isResidentSpeaking ? 'SPEAKING'
-					: 'LISTENING';
-
-	const handleSend = (event) => {
+	const handleSubmit = (event) => {
 		event.preventDefault();
-		const text = input.trim();
-		if ((!text && !pendingImage) || !conversationId || isLoading) return;
-		const image = pendingImage;
+		if (!canSend) return;
+		void sendMessage(input, { image });
 		setInput('');
-		setPendingImage(null);
-		localStorage.removeItem(draftKey);
-		sendMessage(text, { image });
-		inputRef.current?.blur();
+		setImage(null);
+		inputRef.current.blur();
 	};
 
-	const handleInputChange = (event) => {
-		const value = event.target.value;
-		setInput(value);
-		if (value.trim()) localStorage.setItem(draftKey, value);
-		else localStorage.removeItem(draftKey);
-	};
-
-	const handleImageSelect = (event) => {
-		const file = event.target.files?.[0];
-		if (!file) return;
-		const reader = new FileReader();
-		reader.onload = () => setPendingImage(reader.result);
-		reader.readAsDataURL(file);
-		event.target.value = '';
-	};
+	const status = voiceStatus({ voice, isLoading, isResidentSpeaking });
 
 	return (
 		<div className="flex h-full flex-col border border-line-1 bg-bg-0/90 backdrop-blur-sm">
 			<header className="flex items-center justify-between gap-3 border-b border-line-1 px-4 py-3">
 				<div className="min-w-0">
 					<p className="text-fg-3 text-[0.6rem] hud-text tracking-[calc(var(--hud-label-tracking)*0.75)]">TALKING WITH</p>
-					<p className="flex items-center gap-2 text-accent text-sm tracking-[calc(var(--hud-label-tracking)*0.3125)]"><span className="h-2 w-2 shrink-0 rounded-full bg-accent" />{resident.assistant.name}</p>
+					<p className="flex items-center gap-2 text-accent text-sm tracking-[calc(var(--hud-label-tracking)*0.3125)]"><span className="h-2 w-2 shrink-0 rounded-full bg-accent" />{assistant.name}</p>
 				</div>
 				<div className="flex items-center gap-3">
-					{voiceStatus && <span className="text-accent text-[0.6rem] hud-text tracking-[calc(var(--hud-label-tracking)*0.75)]">{voiceStatus}</span>}
-					<button type="button" onClick={() => setIsGiveOpen((open) => !open)} title={`Give ${resident.assistant.name} credits or items`} aria-pressed={isGiveOpen} className={`cursor-pointer transition-colors ${isGiveOpen ? 'text-accent' : 'text-fg-3 hover:text-fg-1'}`}>
+					{status && <span className="text-accent text-[0.6rem] hud-text tracking-[calc(var(--hud-label-tracking)*0.75)]">{status}</span>}
+					<button type="button" onClick={() => setIsGiveOpen((open) => !open)} title={`Give ${assistant.name} credits or items`} aria-pressed={isGiveOpen} className={`cursor-pointer transition-colors ${isGiveOpen ? 'text-accent' : 'text-fg-3 hover:text-fg-1'}`}>
 						<Gift size={16} />
 					</button>
-					<button type="button" onClick={isListening ? stopVoiceMode : startVoiceMode} title={isListening ? 'Turn voice mode off (V)' : 'Turn voice mode on (V)'} className={`cursor-pointer ${isListening ? 'text-accent' : 'text-fg-3 hover:text-fg-1'}`}>
-						{isListening ? <Mic size={16} /> : <MicOff size={16} />}
+					<button type="button" onClick={() => void voice.toggle()} title={voice.isListening ? 'Turn voice mode off (V)' : 'Turn voice mode on (V)'} className={`cursor-pointer ${voice.isListening ? 'text-accent' : 'text-fg-3 hover:text-fg-1'}`}>
+						{voice.isListening ? <Mic size={16} /> : <MicOff size={16} />}
 					</button>
-					<button type="button" onClick={onClose} className="text-fg-3 text-xs hover:text-fg-1 cursor-pointer">END (ESC)</button>
+					<button type="button" onClick={close} className="text-fg-3 text-xs hover:text-fg-1 cursor-pointer">END (ESC)</button>
 				</div>
 			</header>
 			<GoodsStrip goods={goods} onPick={(item) => queueLine(askForLine(item))} />
 			<div ref={scrollRef} className="flex-1 space-y-3 overflow-y-auto p-4 custom-scrollbar">
-				{messages.map((msg) => (
-					<ChatMessage key={msg.id} msg={msg} assistantName={resident.assistant.name} />
-				))}
+				{messages.map((message) => <ChatMessage key={message.id} msg={message} assistantName={assistant.name} />)}
 				{questOffer && (
-					<button type="button" onClick={() => onOpenQuestOffer?.()} className="hud-enter-rise flex w-full items-center gap-3 border border-accent/50 bg-accent/10 px-3 py-2 text-left cursor-pointer transition-colors hover:bg-accent/20">
+					<button type="button" onClick={chat.openQuestOffer} className="hud-enter-rise flex w-full items-center gap-3 border border-accent/50 bg-accent/10 px-3 py-2 text-left cursor-pointer transition-colors hover:bg-accent/20">
 						<span className="h-2 w-2 shrink-0 rotate-45 border border-accent hud-glow-sm" />
 						<span className="min-w-0 flex-1">
 							<span className="block text-accent text-[0.6rem] hud-text tracking-[calc(var(--hud-label-tracking)*1)]">A QUEST</span>
@@ -325,30 +251,20 @@ export default function WorldChat({ world, resident, onClose, addToast, onPoseTr
 					</button>
 				)}
 			</div>
-			{isGiveOpen && <GivePanel inventory={inventory} recipientName={resident.assistant.name} isGiving={isGiving} onGive={give} onClose={() => setIsGiveOpen(false)} />}
-			{pendingImage && (
-				<div className="flex items-center gap-2 border-t border-line-1 px-3 py-2">
-					<img src={pendingImage} alt="Pending upload" className="h-16 w-16 object-cover rounded border border-line-1" />
-					<button type="button" onClick={() => setPendingImage(null)} className="text-danger text-xs hover:text-danger cursor-pointer">✕</button>
-				</div>
-			)}
-			<form onSubmit={handleSend} className="flex items-center gap-2 border-t border-line-1 p-3">
-				<input ref={fileInputRef} type="file" accept="image/*" onChange={handleImageSelect} className="hidden" />
-				<button type="button" onClick={() => fileInputRef.current?.click()} disabled={!conversationId || isLoading} title="Attach an image" className="text-fg-3 hover:text-accent transition-colors shrink-0 cursor-pointer disabled:opacity-50 disabled:cursor-default">
-					📎
-				</button>
+			{isGiveOpen && <GivePanel inventory={inventory} recipientName={assistant.name} isGiving={isGiving} onGive={give} onClose={() => setIsGiveOpen(false)} />}
+			{image && <AttachedImage image={image} onRemove={() => setImage(null)} className="px-3" />}
+			<form onSubmit={handleSubmit} className="flex items-center gap-2 border-t border-line-1 p-3">
+				<AttachImageButton onAttach={setImage} disabled={!isReady} />
 				<input
 					ref={inputRef}
 					value={input}
 					onKeyDown={(event) => { if (event.key === 'Escape') event.currentTarget.blur(); }}
-					onChange={handleInputChange}
+					onChange={(event) => setInput(event.target.value)}
 					placeholder="Enter to type, Esc to keep walking"
-					disabled={!conversationId || isLoading}
+					disabled={!isReady}
 					className="min-w-0 flex-1 bg-bg-1 px-3 py-2 text-sm text-fg-1 outline-none"
 				/>
-				<button disabled={!conversationId || isLoading || (!input.trim() && !pendingImage)} className="button-primary text-[0.7rem]">
-					{isLoading ? '...' : 'SEND'}
-				</button>
+				<button disabled={!canSend} className="button-primary text-[0.7rem]">{isLoading ? '...' : 'SEND'}</button>
 			</form>
 		</div>
 	);

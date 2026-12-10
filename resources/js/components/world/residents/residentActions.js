@@ -15,13 +15,13 @@ const DO_HOLD_MS = 6000;
 
 /**
  * Why talking to someone did not happen when they were already busy: an
- * ordinary outcome she learns from, not a failure worth reporting.
+ * ordinary outcome for the resident to learn from, so it isn't reported as a failure.
  */
 export const USER_BUSY = 'the user is busy';
 export const RESIDENT_BUSY = 'they are busy';
-export const OUTSIDE_AREA = 'that is outside the place she keeps to';
+export const OUTSIDE_AREA = 'that is outside the area you keep to';
 
-/** Walks toward someone who keeps moving before she gives up on reaching them. */
+/** Walks toward someone who keeps moving before a resident gives up on reaching them. */
 const TALK_ATTEMPTS = 3;
 
 /** A step of a plan in a few words, for thought bubbles and failure reasons. */
@@ -157,7 +157,7 @@ export async function executeAction(action, context) {
 		}
 		case 'talk_to': {
 			const toUser = action.target === 'user';
-			// Only one resident at a time can be on her way to talk to someone.
+			// Only one resident at a time can be on the way to talk to someone.
 			// A claim on a resident lasts until their conversation starts; on
 			// the user, until they answer or the invite runs out.
 			if (claimTarget && !claimTarget(action.target)) return { outcome: 'failed', reason: toUser ? USER_BUSY : RESIDENT_BUSY };

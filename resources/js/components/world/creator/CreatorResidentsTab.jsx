@@ -68,7 +68,7 @@ export default function CreatorResidentsTab({ overview, creator, context, arrowH
 	const distance = (resident) => (player && resident.position && resident.regionId === context.regionId ? Math.hypot(resident.position.x - player.x, resident.position.z - player.z) : null);
 	const thought = context.thoughts[selected.id] ?? null;
 	const from = { regionId: selected.regionId, zoneName: selected.zoneName };
-	const setSentiment = (name, value) => creator.run(`set ${selected.name}'s ${name} to ${value > 0 ? '+' : ''}${value}`, () => api.put(context.route('residents.sentiments.update', { resident: selected.id }), { values: { [name]: value } }));
+	const setSentiment = (name, value) => creator.run(`set ${selected.name}'s ${name} to ${value > 0 ? '+' : ''}${value}`, () => api.put(creator.route('residents.sentiments.update', { resident: selected.id }), { values: { [name]: value } }));
 
 	return (
 		<div className="grid grid-cols-[17rem_1fr] gap-5">

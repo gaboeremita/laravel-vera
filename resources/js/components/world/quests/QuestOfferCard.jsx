@@ -1,19 +1,8 @@
-import { useEffect } from 'react';
-import { isTypingTarget } from '../navigation/keyboardFocus.js';
+import { useModalKeys } from '../../../hooks/world/useWorldKeys.js';
 
 /** A giver offers the player a quest: its title, giver and description, to accept or leave for now. */
 export default function QuestOfferCard({ offer, isAnswering, onAccept, onDecline }) {
-	useEffect(() => {
-		const keyDown = (event) => {
-			if (isTypingTarget(event.target) || event.code === 'KeyP') return;
-			event.stopImmediatePropagation();
-			if (event.repeat || isAnswering) return;
-			if (event.code === 'Enter' || event.code === 'NumpadEnter') onAccept();
-			else if (event.code === 'Escape') onDecline();
-		};
-		window.addEventListener('keydown', keyDown, true);
-		return () => window.removeEventListener('keydown', keyDown, true);
-	}, [isAnswering, onAccept, onDecline]);
+	useModalKeys({ confirm: isAnswering ? null : onAccept, close: isAnswering ? null : onDecline });
 
 	return (
 		<div className="world-pause-backdrop hud-enter-fade absolute inset-0 z-40 flex items-center justify-center">

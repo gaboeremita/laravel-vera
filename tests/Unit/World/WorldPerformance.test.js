@@ -3,7 +3,7 @@ import { test } from 'node:test';
 import { AnimationClip, Bone, Group, QuaternionKeyframeTrack, VectorKeyframeTrack } from 'three';
 import { mixamoBaseClip, retargetBaseClip } from '../../../resources/js/utils/mixamoRetargeting.js';
 import { mixamoBaseClipFor } from '../../../resources/js/utils/poseClipCache.js';
-import { residentPoint, shouldLoad, shouldUnload, summarizeResidents, updateVrm, visualDetail } from '../../../resources/js/components/world/residents/residentDetail.js';
+import { bodyToWear, residentPoint, shouldLoad, shouldUnload, summarizeResidents, updateVrm, visualDetail } from '../../../resources/js/components/world/residents/residentDetail.js';
 import { createLineCache, facesPoint, voicesLine } from '../../../resources/js/components/world/audio/worldVoice.js';
 import { onSameFloor } from '../../../resources/js/components/world/navigation/worldLocation.js';
 
@@ -121,7 +121,7 @@ test('two points share a floor by height, and a world without floors is one floo
 	assert.equal(onSameFloor(layout, null, { y: -4 }), true);
 });
 
-test('she wears her low-detail model beyond 18 m and her full one again inside 15 m', async () => {
+test('a resident wears their low-detail model beyond 18 m and their full one again inside 15 m', async () => {
 	const { wantsLod } = await import('../../../resources/js/components/world/residents/residentDetail.js');
 	assert.equal(wantsLod({ hasLod: true, distance: 17, wearingLod: false }), false);
 	assert.equal(wantsLod({ hasLod: true, distance: 19, wearingLod: false }), true);
@@ -234,4 +234,23 @@ test('a world file without draw distance marks keeps the camera reach it always 
 	assert.equal(detail.cameraFar, DEFAULT_CAMERA_FAR);
 	assert.equal(detail.backdropFar, null);
 	assert.equal(ground.material, material);
+});
+
+test('a resident wears the model file their distance from the user asks for', () => {
+	const assistant = { vrmUrl: 'full.vrm', vrmLodUrl: 'low.vrm' };
+	const stationary = (distance, current = null) => bodyToWear({ assistant, behavior: 'stationary', distance, current });
+	assert.equal(stationary(5), 'full.vrm');
+	assert.equal(stationary(25), 'low.vrm');
+	assert.equal(stationary(40), null);
+	assert.equal(stationary(40, 'low.vrm'), 'low.vrm');
+	assert.equal(stationary(50, 'low.vrm'), null);
+	assert.equal(bodyToWear({ assistant, behavior: 'route', distance: 50 }), 'low.vrm');
+});
+
+test('a resident keeps the model they wear until they are clearly past the line', () => {
+	const assistant = { vrmUrl: 'full.vrm', vrmLodUrl: 'low.vrm' };
+	assert.equal(bodyToWear({ assistant, behavior: 'route', distance: 17, current: 'low.vrm' }), 'low.vrm');
+	assert.equal(bodyToWear({ assistant, behavior: 'route', distance: 17, current: 'full.vrm' }), 'full.vrm');
+	assert.equal(bodyToWear({ assistant: { vrmUrl: 'full.vrm' }, behavior: 'route', distance: 50 }), 'full.vrm');
+	assert.equal(bodyToWear({ assistant: {}, behavior: 'route', distance: 5 }), null);
 });

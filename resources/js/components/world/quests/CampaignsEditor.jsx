@@ -1,8 +1,10 @@
 import { useEffect, useState } from 'react';
 import { route } from 'ziggy-js';
-import { api } from '../../../utils/api.js';
+import { api, ensureOk, readJson } from '../../../utils/api.js';
+import { reportChange } from '../../../utils/reportChange.js';
 import Accordion from '../../common/Accordion.jsx';
-import ConfirmationModal from '../../common/ConfirmationModal.jsx';
+import { DeleteConfirmation } from '../../common/ConfirmationModal.jsx';
+import { FormActions } from '../../common/FormFields.jsx';
 import RubricEditor, { FieldErrors } from './RubricEditor.jsx';
 import { FIELD_INPUT, FIELD_LABEL } from '../../../utils/formFieldStyles.js';
 
@@ -36,19 +38,18 @@ function CampaignFields({ worldId, campaign, quests, onSaved, onCancel, addToast
 		setIsSaving(true);
 		try {
 			const payload = { ...draft, key: draft.key.trim(), title: draft.title.trim() };
-			const response = campaign
+			const saved = await readJson(campaign
 				? await api.patch(route('worlds.campaigns.update', { world: worldId, campaign: campaign.id }), payload)
-				: await api.post(route('worlds.campaigns.store', { world: worldId }), payload);
-			const body = await response.json();
-			if (response.status === 422) {
-				setErrors(body.errors ?? {});
-				throw new Error(body.message);
-			}
-			if (!response.ok) throw new Error(body.message);
+				: await api.post(route('worlds.campaigns.store', { world: worldId }), payload));
 			setErrors({});
-			addToast(`${body.title} saved`, 'success');
+			addToast(`${saved.title} saved`, 'success');
 			await onSaved();
-		} catch (error) { addToast(error.message || 'Failed to save the campaign', 'error'); } finally { setIsSaving(false); }
+		} catch (error) {
+			setErrors(error.errors ?? {});
+			addToast(error.message || 'Failed to save the campaign', 'error');
+		} finally {
+			setIsSaving(false);
+		}
 	};
 
 	return (
@@ -87,12 +88,7 @@ function CampaignFields({ worldId, campaign, quests, onSaved, onCancel, addToast
 			</div>
 			<p className="text-fg-3 text-[0.65rem] tracking-[0.15em] flex items-center gap-3 pt-2"><span>ENDING</span><span className="h-px flex-1 bg-line-1" /></p>
 			<RubricEditor value={draft.definition.rubric} onChange={(value) => setDefinition('rubric', value)} errorsAt={errorsAt} />
-			<div className="flex justify-end gap-3">
-				{onCancel && <button type="button" onClick={onCancel} className="text-fg-3 text-[0.7rem] tracking-[0.1em] px-4 py-1.5 cursor-pointer hover:text-fg-1 transition-colors">CANCEL</button>}
-				<button type="button" onClick={save} disabled={!canSave} className={`text-[0.7rem] tracking-[0.1em] px-4 py-1.5 transition-colors ${canSave ? 'button-success cursor-pointer' : 'bg-bg-3 text-fg-3 cursor-default'}`}>
-					{isSaving ? 'SAVING...' : campaign ? 'SAVE CAMPAIGN' : 'CREATE CAMPAIGN'}
-				</button>
-			</div>
+			<FormActions saveLabel={isSaving ? 'SAVING...' : campaign ? 'SAVE CAMPAIGN' : 'CREATE CAMPAIGN'} canSave={canSave} onSave={save} onCancel={onCancel} />
 		</div>
 	);
 }
@@ -101,15 +97,11 @@ function CampaignRow({ worldId, campaign, quests, onChanged, addToast }) {
 	const [collapsed, setCollapsed] = useState(true);
 	const [confirmingDelete, setConfirmingDelete] = useState(false);
 
-	const remove = async () => {
+	const remove = () => reportChange(addToast, { success: `${campaign.title} deleted`, failure: 'Failed to delete the campaign' }, async () => {
 		setConfirmingDelete(false);
-		try {
-			const response = await api.delete(route('worlds.campaigns.destroy', { world: worldId, campaign: campaign.id }));
-			if (!response.ok) throw new Error((await response.json().catch(() => ({}))).message);
-			addToast(`${campaign.title} deleted`, 'success');
-			await onChanged();
-		} catch (error) { addToast(error.message || 'Failed to delete the campaign', 'error'); }
-	};
+		await ensureOk(await api.delete(route('worlds.campaigns.destroy', { world: worldId, campaign: campaign.id })));
+		await onChanged();
+	});
 
 	return (
 		<Accordion
@@ -121,11 +113,11 @@ function CampaignRow({ worldId, campaign, quests, onChanged, addToast }) {
 		>
 			<CampaignFields worldId={worldId} campaign={campaign} quests={quests} onSaved={onChanged} addToast={addToast} />
 			{confirmingDelete && (
-				<ConfirmationModal
+				<DeleteConfirmation
 					title="Delete campaign"
 					message={`Delete "${campaign.title}"? Its quests stay, outside any campaign, and its endings in sessions are removed.`}
-					options={[{ label: 'DELETE', value: 'confirm', destructive: true }, { label: 'CANCEL', value: 'cancel', cancel: true }]}
-					onSelect={(selected) => { if (selected === 'confirm') void remove(); else setConfirmingDelete(false); }}
+					onConfirm={remove}
+					onCancel={() => setConfirmingDelete(false)}
 				/>
 			)}
 		</Accordion>
@@ -142,12 +134,10 @@ export default function CampaignsEditor({ worldId, campaigns, questsVersion, onC
 		let active = true;
 		const load = async () => {
 			try {
-				const response = await api.get(route('worlds.quests.index', { world: worldId }));
-				if (!response.ok) throw new Error();
-				const loaded = await response.json();
+				const loaded = await readJson(await api.get(route('worlds.quests.index', { world: worldId })));
 				if (active) setQuests(loaded);
-			} catch {
-				addToast('Failed to load quests', 'error');
+			} catch (error) {
+				if (active) addToast(error.message || 'Failed to load quests', 'error');
 			}
 		};
 		void load();

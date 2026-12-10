@@ -24,6 +24,11 @@ export function TextField({ label, hint, value, onChange, ...input }) {
 	);
 }
 
+/** Gives a number, or null while it is empty. Scrolling over it doesn't change it. */
+export function NumberField({ onChange, ...field }) {
+	return <TextField type="number" onWheel={(event) => event.target.blur()} onChange={(text) => onChange(text === '' ? null : Number(text))} {...field} />;
+}
+
 export function TextAreaField({ label, hint, value, onChange, monospace = false, ...textarea }) {
 	const id = useId();
 
@@ -80,5 +85,17 @@ export function SaveButton({ onClick, disabled, className, children }) {
 		>
 			{children}
 		</button>
+	);
+}
+
+/** The buttons that end a form inside an editor. A form that can't be cancelled only saves. */
+export function FormActions({ saveLabel, canSave, onSave, onCancel = null }) {
+	return (
+		<div className="flex justify-end gap-3">
+			{onCancel && <button type="button" onClick={onCancel} className="text-fg-3 text-[0.7rem] tracking-[0.1em] px-4 py-1.5 cursor-pointer hover:text-fg-1 transition-colors">CANCEL</button>}
+			<button type="button" onClick={onSave} disabled={!canSave} className={`text-[0.7rem] tracking-[0.1em] px-4 py-1.5 transition-colors ${canSave ? 'button-success cursor-pointer' : 'bg-bg-3 text-fg-3 cursor-default'}`}>
+				{saveLabel}
+			</button>
+		</div>
 	);
 }

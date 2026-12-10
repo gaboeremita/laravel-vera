@@ -3,10 +3,11 @@ import { useNavigate, useOutletContext } from 'react-router-dom';
 import { AnimatePresence } from 'framer-motion';
 import Header from '../components/Header.jsx';
 import ProviderAccordion from '../components/ai/ProviderAccordion.jsx';
-import ConfirmationModal from '../components/common/ConfirmationModal.jsx';
+import { DeleteConfirmation } from '../components/common/ConfirmationModal.jsx';
 import useActiveModel from '../hooks/useActiveModel.js';
 import useProviders from '../hooks/useProviders.js';
 import { getAssistantMenuItems } from '../utils/assistantMenu.jsx';
+import { pageStatus } from '../utils/pageStatus.js';
 
 /**
  * The providers and models of one type, and which model the assistant uses.
@@ -34,10 +35,9 @@ export default function ProvidersPage({ type }) {
 	const isLoading = areProvidersLoading || isActiveModelLoading;
 	const { ModelAccordion } = type;
 
-	const confirmDelete = (choice) => {
+	const confirmDelete = () => {
 		const { provider, model } = deleteTarget;
 		setDeleteTarget(null);
-		if (choice !== 'confirm') return;
 		void (model ? deleteModel(provider, model) : deleteProvider(provider));
 	};
 
@@ -46,9 +46,7 @@ export default function ProvidersPage({ type }) {
 			<Header
 				settingsPath={`/assistants/${assistantId}/settings`}
 				menuItems={getAssistantMenuItems(assistantId)}
-				status={isLoading
-					? { label: 'LOADING', color: 'text-warning', dot: '●', blink: true }
-					: { label: 'WAITING', color: 'text-info', dot: '●', blink: false }}
+				status={pageStatus({ isLoading })}
 				counter={isLoading ? undefined : `PROVIDERS: ${providers.length}`}
 				onBack={() => navigate(-1)}
 			>
@@ -114,16 +112,13 @@ export default function ProvidersPage({ type }) {
 			)}
 
 			{deleteTarget && (
-				<ConfirmationModal
+				<DeleteConfirmation
 					title={deleteTarget.model ? 'Delete model' : 'Delete provider'}
 					message={deleteTarget.model
 						? `Delete model "${deleteTarget.model.name || 'Untitled'}"?`
 						: `Delete provider "${deleteTarget.provider.name || 'Untitled'}"? This will also delete all its models.`}
-					options={[
-						{ label: 'DELETE', value: 'confirm', destructive: true },
-						{ label: 'CANCEL', value: 'cancel', cancel: true },
-					]}
-					onSelect={confirmDelete}
+					onConfirm={confirmDelete}
+					onCancel={() => setDeleteTarget(null)}
 				/>
 			)}
 		</>

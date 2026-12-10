@@ -1,10 +1,14 @@
-import { useEffect, useState } from 'react';
+import { useCallback, useState } from 'react';
 import { route } from 'ziggy-js';
-import { api } from '../../../utils/api.js';
+import { api, ensureOk, readJson } from '../../../utils/api.js';
+import { reportChange } from '../../../utils/reportChange.js';
 import Accordion from '../../common/Accordion.jsx';
-import ConfirmationModal from '../../common/ConfirmationModal.jsx';
-import { FIELD_INPUT, FIELD_LABEL } from '../../../utils/formFieldStyles.js';
+import { DeleteConfirmation } from '../../common/ConfirmationModal.jsx';
+import { FormActions, TextAreaField, TextField } from '../../common/FormFields.jsx';
+import { FIELD_LABEL } from '../../../utils/formFieldStyles.js';
+import useServerData from '../../../hooks/useServerData.js';
 
+const NO_FACTS = { facts: [], toolsUnsupported: null };
 const EMPTY_FACT = { topic: '', content: '', disclosure: '', relayResidentIds: [] };
 
 function sameFact(a, b) {
@@ -45,55 +49,33 @@ function FactForm({ fact, relayCandidates, saveLabel, onSave, onCancel }) {
 	const [error, setError] = useState(null);
 	const dirty = !sameFact(draft, fact);
 	const complete = draft.topic.trim() !== '' && draft.content.trim() !== '' && draft.disclosure.trim() !== '';
-	const disabled = !dirty || !complete || isSaving;
+	const set = (field) => (value) => setDraft((current) => ({ ...current, [field]: value }));
 
 	const save = async () => {
 		setIsSaving(true);
-		setError(await onSave(draft));
-		setIsSaving(false);
+		setError(null);
+		try {
+			await onSave(draft);
+		} catch (saveError) {
+			setError(saveError.message || 'Unable to save the fact');
+		} finally {
+			setIsSaving(false);
+		}
 	};
 
 	return (
 		<div className="space-y-3">
-			<div>
-				<label className={FIELD_LABEL}>Topic <span className="normal-case text-fg-3">(what it is about, the only part they see until the player knows it)</span></label>
-				<input value={draft.topic} maxLength={120} onChange={(event) => setDraft((current) => ({ ...current, topic: event.target.value }))} className={FIELD_INPUT} />
-			</div>
-			<div>
-				<label className={FIELD_LABEL}>Secret</label>
-				<textarea value={draft.content} rows={3} onChange={(event) => setDraft((current) => ({ ...current, content: event.target.value }))} className={`${FIELD_INPUT} resize-none`} />
-			</div>
-			<div>
-				<label className={FIELD_LABEL}>When they share it <span className="normal-case text-fg-3">(plain language, e.g. only in the chapel, for 50 credits)</span></label>
-				<textarea value={draft.disclosure} rows={2} onChange={(event) => setDraft((current) => ({ ...current, disclosure: event.target.value }))} className={`${FIELD_INPUT} resize-none`} />
-			</div>
+			<TextField label="Topic" hint="(what it is about, the only part they see until the player knows it)" value={draft.topic} maxLength={120} onChange={set('topic')} />
+			<TextAreaField label="Secret" value={draft.content} onChange={set('content')} />
+			<TextAreaField label="When they share it" hint="(plain language, e.g. only in the chapel, for 50 credits)" value={draft.disclosure} rows={2} onChange={set('disclosure')} />
 			<div>
 				<p className={FIELD_LABEL}>Can be told by the player <span className="normal-case text-fg-3">(they know the topic and act on it once the player tells them)</span></p>
-				<RelayPicker candidates={relayCandidates} selectedIds={draft.relayResidentIds} onChange={(relayResidentIds) => setDraft((current) => ({ ...current, relayResidentIds }))} />
+				<RelayPicker candidates={relayCandidates} selectedIds={draft.relayResidentIds} onChange={set('relayResidentIds')} />
 			</div>
 			{error && <p className="text-danger text-xs">{error}</p>}
-			<div className="flex justify-end gap-3">
-				{onCancel && (
-					<button type="button" onClick={onCancel} className="text-fg-3 text-[0.7rem] tracking-[0.1em] px-4 py-1.5 cursor-pointer hover:text-fg-1 transition-colors">
-						CANCEL
-					</button>
-				)}
-				<button
-					type="button"
-					onClick={save}
-					disabled={disabled}
-					className={`text-[0.7rem] tracking-[0.1em] px-4 py-1.5 transition-colors ${disabled ? 'bg-bg-3 text-fg-3 cursor-default' : 'button-success cursor-pointer'}`}
-				>
-					{isSaving ? 'SAVING...' : saveLabel}
-				</button>
-			</div>
+			<FormActions saveLabel={isSaving ? 'SAVING...' : saveLabel} canSave={dirty && complete && !isSaving} onSave={save} onCancel={onCancel} />
 		</div>
 	);
-}
-
-async function errorMessage(response, fallback) {
-	const body = await response.json().catch(() => ({}));
-	return Object.values(body.errors ?? {})[0]?.[0] ?? body.message ?? fallback;
 }
 
 /**
@@ -101,54 +83,34 @@ async function errorMessage(response, fallback) {
  * residents who can act on each once the player knows it.
  */
 export default function ResidentFactsEditor({ worldId, resident, otherResidents, onFactsChange, addToast }) {
-	const [facts, setFacts] = useState([]);
-	const [toolsUnsupported, setToolsUnsupported] = useState(null);
-	const [isLoading, setIsLoading] = useState(true);
+	const load = useCallback(async () => readJson(await api.get(route('worlds.residents.facts.index', { world: worldId, resident: resident.id }))), [worldId, resident.id]);
+	const { data: { facts, toolsUnsupported }, setData, isLoading } = useServerData(load, { initial: NO_FACTS, failure: 'Failed to load facts', addToast });
 	const [openId, setOpenId] = useState(null);
 	const [isAdding, setIsAdding] = useState(false);
 	const [deleting, setDeleting] = useState(null);
 	const relayCandidates = otherResidents.map((other) => ({ id: other.id, name: other.assistant.name }));
 
-	useEffect(() => {
-		const load = async () => {
-			try {
-				const response = await api.get(route('worlds.residents.facts.index', { world: worldId, resident: resident.id }));
-				if (!response.ok) throw new Error();
-				const body = await response.json();
-				setFacts(body.facts);
-				setToolsUnsupported(body.toolsUnsupported);
-			} catch { addToast('Failed to load facts', 'error'); } finally { setIsLoading(false); }
-		};
-		void load();
-	}, [worldId, resident.id, addToast]);
+	const changeFacts = (change) => {
+		setData((current) => ({ ...current, facts: change(current.facts) }));
+		onFactsChange?.();
+	};
 
 	const create = async (draft) => {
-		const response = await api.post(route('worlds.residents.facts.store', { world: worldId, resident: resident.id }), draft);
-		if (!response.ok) return errorMessage(response, 'Unable to save the fact');
-		const saved = await response.json();
-		setFacts((current) => [...current, saved].sort((a, b) => a.topic.localeCompare(b.topic)));
+		const saved = await readJson(await api.post(route('worlds.residents.facts.store', { world: worldId, resident: resident.id }), draft));
+		changeFacts((current) => [...current, saved].sort((a, b) => a.topic.localeCompare(b.topic)));
 		setIsAdding(false);
-		onFactsChange?.();
-		return null;
 	};
 
 	const update = async (fact, draft) => {
-		const response = await api.patch(route('worlds.residents.facts.update', { world: worldId, resident: resident.id, fact: fact.id }), draft);
-		if (!response.ok) return errorMessage(response, 'Unable to save the fact');
-		const saved = await response.json();
-		setFacts((current) => current.map((item) => (item.id === saved.id ? saved : item)));
-		onFactsChange?.();
-		return null;
+		const saved = await readJson(await api.patch(route('worlds.residents.facts.update', { world: worldId, resident: resident.id, fact: fact.id }), draft));
+		changeFacts((current) => current.map((item) => (item.id === saved.id ? saved : item)));
 	};
 
-	const destroy = async (fact) => {
-		try {
-			const response = await api.delete(route('worlds.residents.facts.destroy', { world: worldId, resident: resident.id, fact: fact.id }));
-			if (!response.ok) throw new Error((await response.json().catch(() => ({}))).message);
-			setFacts((current) => current.filter((item) => item.id !== fact.id));
-			onFactsChange?.();
-		} catch (error) { addToast(error.message || 'Unable to delete the fact', 'error'); }
-	};
+	const destroy = () => reportChange(addToast, { failure: 'Unable to delete the fact' }, async () => {
+		setDeleting(null);
+		await ensureOk(await api.delete(route('worlds.residents.facts.destroy', { world: worldId, resident: resident.id, fact: deleting.id })));
+		changeFacts((current) => current.filter((item) => item.id !== deleting.id));
+	});
 
 	if (isLoading) return <p className="text-fg-3 text-xs">Loading facts...</p>;
 
@@ -180,13 +142,13 @@ export default function ResidentFactsEditor({ worldId, resident, otherResidents,
 				</button>
 			)}
 			{deleting && (
-				<ConfirmationModal
+				<DeleteConfirmation
 					title="Delete fact"
 					message={deleting.usage > 0
 						? `Delete "${deleting.topic}"? The player knows it in ${deleting.usage} session${deleting.usage === 1 ? '' : 's'}; it will be forgotten there too.`
 						: `Delete "${deleting.topic}"?`}
-					options={[{ label: 'DELETE', value: 'confirm' }, { label: 'CANCEL', value: 'cancel', cancel: true }]}
-					onSelect={(selected) => { const fact = deleting; setDeleting(null); if (selected === 'confirm') void destroy(fact); }}
+					onConfirm={destroy}
+					onCancel={() => setDeleting(null)}
 				/>
 			)}
 		</div>

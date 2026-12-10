@@ -1,257 +1,92 @@
 import { useState } from 'react';
 import { AnimatePresence } from 'framer-motion';
 import Accordion from '../common/Accordion.jsx';
+import { TextAreaField, TextField } from '../common/FormFields.jsx';
+import { FIELD_INPUT, FIELD_LABEL } from '../../utils/formFieldStyles.js';
+import { addKey, addListItem, removeKey, removeListItem, renameKey, setValue, updateListItem } from '../../utils/promptTree.js';
+import AddKeyForm from './AddKeyForm.jsx';
 
-export default function PromptNode({
-									   path,
-									   label,
-									   value,
-									   depth = 0,
-									   onUpdateValue,
-									   onAddKey,
-									   onRemoveKey,
-									   onRenameKey,
-									   onAddListItem,
-									   onRemoveListItem,
-									   onUpdateListItem,
-									   onRequestDelete,
-								   }) {
-	const [collapsed, setCollapsed] = useState(true);
-	const [isAdding, setIsAdding] = useState(false);
-	const [newKeyName, setNewKeyName] = useState('');
-	const [newKeyType, setNewKeyType] = useState('string');
+/** The name is applied when the field loses focus, because a renamed node starts again closed. */
+function KeyNameField({ name, onRename }) {
+	const [draft, setDraft] = useState(name);
 
-	const keyName = path[path.length - 1];
-	const depthLabel = depth === 0 ? 'SECTION' : 'KEY';
-
-	const handleAddKey = () => {
-		const trimmed = newKeyName.trim();
-		if (!trimmed) return;
-
-		onAddKey(path, trimmed, newKeyType);
-		setNewKeyName('');
-		setNewKeyType('string');
-		setIsAdding(false);
+	const apply = () => {
+		const trimmed = draft.trim();
+		if (trimmed && trimmed !== name) onRename(trimmed);
+		setDraft(name);
 	};
 
-	const handleCancelAdd = () => {
-		setNewKeyName('');
-		setNewKeyType('string');
-		setIsAdding(false);
-	};
+	return <TextField label="Key" value={draft} onChange={setDraft} onBlur={apply} onKeyDown={(event) => { if (event.key === 'Enter') event.target.blur(); }} />;
+}
 
-	// String value
-	if (typeof value === 'string') {
-		return (
-			<Accordion
-				label={depthLabel}
-				title={label}
-				collapsed={collapsed}
-				onToggle={() => setCollapsed(!collapsed)}
-				onDelete={onRequestDelete}
-			>
-				{/* Key name */}
-				<div>
-					<label className="text-fg-3 text-[0.65rem] tracking-[0.1em] uppercase block mb-1">
-						Key
-					</label>
-					<input
-						type="text"
-						value={keyName}
-						onChange={(e) => onRenameKey(path, e.target.value)}
-						className="w-full bg-bg-1 border border-line-1 text-accent text-sm px-3 py-2 outline-none focus:border-accent/50 transition-colors"
-					/>
-				</div>
-
-				{/* Value */}
-				<div>
-					<label className="text-fg-3 text-[0.65rem] tracking-[0.1em] uppercase block mb-1">
-						Value
-					</label>
+function ListItems({ path, items, edit }) {
+	return (
+		<div className="space-y-2">
+			<p className={FIELD_LABEL}>Items ({items.length})</p>
+			{items.map((item, index) => (
+				<div key={index} className="flex gap-2">
 					<textarea
-						value={value}
-						onChange={(e) => onUpdateValue(path, e.target.value)}
-						rows={3}
-						className="w-full bg-bg-1 border border-line-1 text-accent text-sm px-3 py-2 outline-none focus:border-accent/50 transition-colors resize-none"
+						value={item}
+						onChange={(event) => edit(updateListItem, path, index, event.target.value)}
+						rows={2}
+						aria-label={`Item ${index + 1}`}
+						className={`${FIELD_INPUT} resize-none`}
 					/>
-				</div>
-			</Accordion>
-		);
-	}
-
-	// Sequential array (list of strings)
-	if (Array.isArray(value)) {
-		return (
-			<Accordion
-				label={depthLabel}
-				title={`${label} (${value.length})`}
-				collapsed={collapsed}
-				onToggle={() => setCollapsed(!collapsed)}
-				onDelete={onRequestDelete}
-			>
-				{/* Key name */}
-				<div>
-					<label className="text-fg-3 text-[0.65rem] tracking-[0.1em] uppercase block mb-1">
-						Key
-					</label>
-					<input
-						type="text"
-						value={keyName}
-						onChange={(e) => onRenameKey(path, e.target.value)}
-						className="w-full bg-bg-1 border border-line-1 text-accent text-sm px-3 py-2 outline-none focus:border-accent/50 transition-colors"
-					/>
-				</div>
-
-				{/* List items */}
-				<div className="space-y-2">
-					<label className="text-fg-3 text-[0.65rem] tracking-[0.1em] uppercase block">
-						Items ({value.length})
-					</label>
-
-					{value.map((item, i) => (
-						<div key={i} className="flex gap-2">
-                            <textarea
-								value={item}
-								onChange={(e) => onUpdateListItem(path, i, e.target.value)}
-								rows={2}
-								className="flex-1 bg-bg-1 border border-line-1 text-accent text-sm px-3 py-2 outline-none focus:border-accent/50 transition-colors resize-none"
-							/>
-							<button
-								onClick={() => onRemoveListItem(path, i)}
-								className="text-danger text-[0.7rem] tracking-[0.1em] cursor-pointer hover:text-danger transition-colors self-start pt-2"
-							>
-								✕
-							</button>
-						</div>
-					))}
-
 					<button
-						onClick={() => onAddListItem(path)}
-						className="w-full text-[0.7rem] tracking-[0.1em] py-2 border border-dashed border-line-1 text-success cursor-pointer hover:border-success/50 hover:bg-bg-1 transition-colors"
+						type="button"
+						onClick={() => edit(removeListItem, path, index)}
+						aria-label={`Remove item ${index + 1}`}
+						className="text-danger text-[0.7rem] tracking-[0.1em] cursor-pointer self-start pt-2"
 					>
-						+ ADD ITEM
+						✕
 					</button>
 				</div>
-			</Accordion>
-		);
-	}
+			))}
+			<button
+				type="button"
+				onClick={() => edit(addListItem, path)}
+				className="w-full text-[0.7rem] tracking-[0.1em] py-2 border border-dashed border-line-1 text-success cursor-pointer hover:border-success/50 hover:bg-bg-1 transition-colors"
+			>
+				+ ADD ITEM
+			</button>
+		</div>
+	);
+}
 
-	// Associative object — recurse
-	const entries = Object.entries(value);
-
+function ChildNodes({ path, entries, edit }) {
 	return (
-		<Accordion
-			label={depthLabel}
-			title={`${label} (${entries.length})`}
-			collapsed={collapsed}
-			onToggle={() => setCollapsed(!collapsed)}
-			onDelete={onRequestDelete}
-		>
-			{/* Key name */}
-			<div>
-				<label className="text-fg-3 text-[0.65rem] tracking-[0.1em] uppercase block mb-1">
-					Key
-				</label>
-				<input
-					type="text"
-					value={keyName}
-					onChange={(e) => onRenameKey(path, e.target.value)}
-					className="w-full bg-bg-1 border border-line-1 text-accent text-sm px-3 py-2 outline-none focus:border-accent/50 transition-colors"
-				/>
-			</div>
-
-			{/* Child nodes */}
+		<>
 			<div className="space-y-2">
 				<AnimatePresence initial={false}>
-					{entries.map(([childKey, childValue]) => (
-						<PromptNode
-							key={childKey}
-							path={[...path, childKey]}
-							label={childKey}
-							value={childValue}
-							depth={depth + 1}
-							onUpdateValue={onUpdateValue}
-							onAddKey={onAddKey}
-							onRemoveKey={onRemoveKey}
-							onRenameKey={onRenameKey}
-							onAddListItem={onAddListItem}
-							onRemoveListItem={onRemoveListItem}
-							onUpdateListItem={onUpdateListItem}
-							onRequestDelete={() => onRemoveKey([...path, childKey])}
-						/>
+					{entries.map(([key, value]) => (
+						<PromptNode key={key} path={[...path, key]} value={value} edit={edit} onDelete={() => edit(removeKey, [...path, key])} />
 					))}
 				</AnimatePresence>
 			</div>
+			<AddKeyForm buttonLabel="+ ADD KEY" nameLabel="New Key Name" onAdd={(name, type) => edit(addKey, path, name, type)} />
+		</>
+	);
+}
 
-			{/* Add sub-key */}
-			{!isAdding ? (
-				<button
-					onClick={() => setIsAdding(true)}
-					className="w-full text-[0.7rem] tracking-[0.1em] py-2 border border-dashed border-line-1 text-success cursor-pointer hover:border-success/50 hover:bg-bg-1 transition-colors"
-				>
-					+ ADD KEY
-				</button>
-			) : (
-				<div className="border border-line-1 p-3 space-y-3">
-					{/* Key name input */}
-					<div>
-						<label className="text-fg-3 text-[0.65rem] tracking-[0.1em] uppercase block mb-1">
-							New Key Name
-						</label>
-						<input
-							type="text"
-							value={newKeyName}
-							onChange={(e) => setNewKeyName(e.target.value)}
-							className="w-full bg-bg-1 border border-line-1 text-accent text-sm px-3 py-2 outline-none focus:border-accent/50 transition-colors"
-							placeholder="e.g. personality"
-							autoFocus
-						/>
-					</div>
+/** One section or key of a prompt: a text, a list of texts, or an object of further keys. */
+export default function PromptNode({ path, value, edit, onDelete }) {
+	const [collapsed, setCollapsed] = useState(true);
+	const name = path.at(-1);
+	const isText = typeof value === 'string';
+	const count = isText ? null : Object.keys(value).length;
 
-					{/* Type selector */}
-					<div>
-						<label className="text-fg-3 text-[0.65rem] tracking-[0.1em] uppercase block mb-1">
-							Type
-						</label>
-						<div className="flex gap-2">
-							{['string', 'list', 'object'].map((type) => (
-								<button
-									key={type}
-									onClick={() => setNewKeyType(type)}
-									className={`px-3 py-1 text-[0.7rem] tracking-[0.1em] border transition-colors cursor-pointer ${
-										newKeyType === type
-											? 'border-accent text-accent bg-accent/10'
-											: 'border-line-1 text-fg-3 hover:border-fg-3'
-									}`}
-								>
-									{type.toUpperCase()}
-								</button>
-							))}
-						</div>
-					</div>
-
-					{/* Confirm / Cancel */}
-					<div className="flex justify-end gap-2">
-						<button
-							onClick={handleCancelAdd}
-							className="px-4 py-1.5 text-[0.7rem] tracking-[0.1em] border border-line-1 text-fg-3 cursor-pointer hover:text-fg-1 transition-colors"
-						>
-							CANCEL
-						</button>
-						<button
-							onClick={handleAddKey}
-							disabled={!newKeyName.trim()}
-							className={`px-4 py-1.5 text-[0.7rem] tracking-[0.1em] transition-colors ${
-								newKeyName.trim()
-									? 'button-success cursor-pointer'
-									: 'bg-bg-3 text-fg-3 cursor-default'
-							}`}
-						>
-							ADD
-						</button>
-					</div>
-				</div>
-			)}
+	return (
+		<Accordion
+			label={path.length === 1 ? 'SECTION' : 'KEY'}
+			title={isText ? name : `${name} (${count})`}
+			collapsed={collapsed}
+			onToggle={() => setCollapsed(!collapsed)}
+			onDelete={onDelete}
+		>
+			<KeyNameField name={name} onRename={(newName) => edit(renameKey, path, newName)} />
+			{isText && <TextAreaField label="Value" value={value} onChange={(text) => edit(setValue, path, text)} />}
+			{Array.isArray(value) && <ListItems path={path} items={value} edit={edit} />}
+			{!isText && !Array.isArray(value) && <ChildNodes path={path} entries={Object.entries(value)} edit={edit} />}
 		</Accordion>
 	);
 }

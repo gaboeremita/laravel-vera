@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { facingAngleForMovement, fadesIdleForPose, headingToward, idleWait, makeClipInPlace, modelYaw, relaxedArmAngle, shouldFaceUser, speakingSeconds, turnTowardsAngle } from '../../../resources/js/components/world/residents/residentMotion.js';
+import { facingAngleForMovement, fadesIdleForPose, headingToward, idleWait, makeClipInPlace, modelYaw, shouldFaceUser, speakingSeconds, turnTowardsAngle } from '../../../resources/js/components/world/residents/residentMotion.js';
+import { relaxedArmAngle } from '../../../resources/js/utils/boneQuaternions.js';
 import { findWorldMotionPose } from '../../../resources/js/components/world/residents/worldMotionPoses.js';
 
 test('faces the avatar front in its direction of travel', () => {
@@ -51,7 +52,7 @@ test('saying a line without a voice takes time by its length, within limits', ()
 	assert.equal(speakingSeconds('   '), 0);
 });
 
-test('a one-off pose fades out whatever clip she idles in instead of averaging with it', () => {
+test('a one-off pose fades out whatever clip the resident idles in instead of averaging with it', () => {
 	const standingIdle = { name: 'idle' };
 	const talk = { name: 'talk' };
 	const wave = { name: 'wave' };
@@ -61,7 +62,7 @@ test('a one-off pose fades out whatever clip she idles in instead of averaging w
 	assert.equal(fadesIdleForPose({ idle: null, pose: wave }), false);
 });
 
-test('she settles in and decides half as often while resting on something', () => {
+test('a resident settles in and decides half as often while resting on something', () => {
 	const middle = () => 0.5;
 	assert.equal(idleWait('standing', middle), 20000);
 	assert.equal(idleWait('sitting', middle), 40000);
@@ -70,7 +71,7 @@ test('she settles in and decides half as often while resting on something', () =
 	assert.equal(idleWait('swimming', middle), 20000);
 });
 
-test('a model faces -Z inside her body whichever VRM version it was exported as', () => {
+test('a model faces -Z inside its resident whichever VRM version it was exported as', () => {
 	const frontOf = (metaVersion, nativeFrontZ) => Math.round(Math.cos(modelYaw(metaVersion)) * nativeFrontZ);
 
 	assert.equal(frontOf('0', -1), -1);

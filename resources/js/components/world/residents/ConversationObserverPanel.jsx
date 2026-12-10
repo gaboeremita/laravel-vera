@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { route } from 'ziggy-js';
-import { api } from '../../../utils/api.js';
+import { api, ensureOk, readJson } from '../../../utils/api.js';
 
 /**
  * Listening in on two residents talking, without taking part: what they said
@@ -15,10 +15,8 @@ export default function ConversationObserverPanel({ worldId, sessionId, conversa
 		void (async () => {
 			try {
 				const params = { world: worldId, session: sessionId, residentConversation: conversationId };
-				await api.post(route('worlds.sessions.conversations.observers.store', params));
-				const response = await api.get(route('worlds.sessions.conversations.show', params));
-				if (!response.ok) throw new Error(`HTTP ${response.status}`);
-				const { data } = await response.json();
+				await ensureOk(await api.post(route('worlds.sessions.conversations.observers.store', params)));
+				const { data } = await readJson(await api.get(route('worlds.sessions.conversations.show', params)));
 				if (!cancelled) setHistory(data.messages.map((message) => ({ id: message.id, name: message.speaker?.name ?? 'Someone', content: message.content })));
 			} catch (error) {
 				console.error('[ConversationObserverPanel] could not load the conversation', error);

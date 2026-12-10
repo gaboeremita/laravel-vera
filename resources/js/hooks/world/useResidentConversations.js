@@ -1,7 +1,8 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { route } from 'ziggy-js';
-import { api } from '../../utils/api.js';
+import { api, ensureOk, readJson } from '../../utils/api.js';
 import { stripForSpeech } from '../../utils/parsers.js';
+import { synthesizeSpeech } from '../../utils/speech.js';
 import { speakingSeconds } from '../../components/world/residents/residentMotion.js';
 import { isFar, isIdle, turnGap } from '../../components/world/residents/residentDetail.js';
 import { createLineCache, deliverLine, facesPoint, voicesLine } from '../../components/world/audio/worldVoice.js';
@@ -58,9 +59,7 @@ export function useResidentConversations({ enabled, paused = false, voiceEnabled
 				const key = `${resident.assistant.id}:${spoken}`;
 				const cached = lineCacheRef.current.get(key);
 				if (cached) return cached;
-				const response = await api.post(route('voice.synthesize', { assistant: resident.assistant.id }), { text: spoken });
-				if (!response.ok) return null;
-				const audio = await response.blob();
+				const audio = await synthesizeSpeech(resident.assistant.id, spoken);
 				lineCacheRef.current.set(key, audio);
 				return audio;
 			},
@@ -90,22 +89,18 @@ export function useResidentConversations({ enabled, paused = false, voiceEnabled
 			const everyoneIdle = () => conversation.residentIds.every((residentId) => isIdle(residentPositions.current.get(residentId), latestRef.current.getPositions().user));
 			while ((pausedRef.current || everyoneIdle()) && conversation.status === 'active') await sleep(PAUSED_RECHECK_MS);
 			if (conversation.status !== 'active') return;
-			let response;
+			let data;
 			try {
 				const postures = Object.fromEntries(conversation.residentIds.map((residentId) => [residentId, residentCommands.current.get(residentId)?.posture() ?? 'standing']));
-				response = await api.post(route('worlds.sessions.conversations.turns.store', { world: worldId, session: sessionId, residentConversation: conversation.id }), { positions: latestRef.current.getPositions(), postures });
+				const response = await api.post(route('worlds.sessions.conversations.turns.store', { world: worldId, session: sessionId, residentConversation: conversation.id }), { positions: latestRef.current.getPositions(), postures });
+				if (response.status === 429) {
+					const { retryIn } = await response.json();
+					wait = Math.max(1, retryIn ?? 1) * 1000;
+					continue;
+				}
+				data = await readJson(response);
 			} catch (error) {
-				latestRef.current.addToast(`${conversation.names.join(' and ')} stopped talking: ${error.message}`, 'error');
-				finish(conversation.id);
-				return;
-			}
-			const data = await response.json().catch(() => ({}));
-			if (response.status === 429) {
-				wait = Math.max(1, data.retryIn ?? 1) * 1000;
-				continue;
-			}
-			if (!response.ok) {
-				latestRef.current.addToast(`${conversation.names.join(' and ')} stopped talking: ${data.message || `HTTP ${response.status}`}`, 'error');
+				latestRef.current.addToast(`${conversation.names.join(' and ')} stopped talking: ${error.message || `HTTP ${error.status}`}`, 'error');
 				finish(conversation.id);
 				return;
 			}
@@ -149,7 +144,7 @@ export function useResidentConversations({ enabled, paused = false, voiceEnabled
 		if (!conversationsRef.current.has(conversationId)) return;
 		finish(conversationId);
 		try {
-			await api.post(route('worlds.sessions.conversations.pause', { world: worldId, session: sessionId, residentConversation: conversationId }));
+			await ensureOk(await api.post(route('worlds.sessions.conversations.pause', { world: worldId, session: sessionId, residentConversation: conversationId })));
 		} catch (error) {
 			console.error('[useResidentConversations] could not stop a conversation', error);
 		}

@@ -1,42 +1,9 @@
-import { useRef, useState } from 'react';
+import { useState } from 'react';
 import { route } from 'ziggy-js';
-import { api } from '../../utils/api.js';
+import { api, readJson, toFormData } from '../../utils/api.js';
+import { reportChange } from '../../utils/reportChange.js';
 import { FIELD_LABEL } from '../../utils/formFieldStyles.js';
-
-export function ImageUploadField({ label, hint, previewUrl, isUploading, onUpload }) {
-	const inputRef = useRef(null);
-
-	return (
-		<div className="space-y-2">
-			<label className="text-fg-3 text-[0.65rem] tracking-[0.1em] uppercase block">
-				{label} <span className="text-fg-3 normal-case">({hint})</span>
-			</label>
-			<div
-				onClick={() => inputRef.current?.click()}
-				className="w-24 h-24 border border-dashed border-line-1 flex items-center justify-center cursor-pointer hover:border-accent/50 transition-colors overflow-hidden"
-			>
-				{previewUrl ? (
-					<img src={previewUrl} alt={label} className="w-full h-full object-cover object-top" />
-				) : (
-					<span className="text-fg-3 text-[0.65rem] tracking-[0.1em] text-center px-2">
-						{isUploading ? 'UPLOADING...' : 'CLICK TO SELECT'}
-					</span>
-				)}
-			</div>
-			<input
-				ref={inputRef}
-				type="file"
-				accept="image/*"
-				onChange={(event) => {
-					const file = event.target.files?.[0];
-					if (file) onUpload(file);
-					event.target.value = '';
-				}}
-				className="hidden"
-			/>
-		</div>
-	);
-}
+import { ImageUploadField } from '../common/UploadFields.jsx';
 
 export default function WorldImagesEditor({ routePrefix, routeParams, cardImageUrl, portraitImageUrl, addToast }) {
 	const [cardPreview, setCardPreview] = useState(cardImageUrl ?? null);
@@ -44,24 +11,10 @@ export default function WorldImagesEditor({ routePrefix, routeParams, cardImageU
 	const [isUploadingCard, setIsUploadingCard] = useState(false);
 	const [isUploadingPortrait, setIsUploadingPortrait] = useState(false);
 
-	const upload = async (routeName, file, setPreview, setIsUploading, label) => {
-		setIsUploading(true);
-		try {
-			const formData = new FormData();
-			formData.append('image', file);
-			const res = await api.postForm(route(routeName, routeParams), formData);
-			if (!res.ok) {
-				const error = await res.json().catch(() => ({}));
-				throw new Error(error.message || 'Upload failed');
-			}
-			setPreview(URL.createObjectURL(file));
-			addToast(`${label} image updated`, 'success');
-		} catch (error) {
-			addToast(error.message || `Failed to upload ${label.toLowerCase()} image`, 'error');
-		} finally {
-			setIsUploading(false);
-		}
-	};
+	const upload = (routeName, image, setPreview, setIsBusy, label) => reportChange(addToast, { success: `${label} image updated`, failure: `Failed to upload ${label.toLowerCase()} image`, setIsBusy }, async () => {
+		await readJson(await api.postForm(route(routeName, routeParams), toFormData({ image })));
+		setPreview(URL.createObjectURL(image));
+	});
 
 	return (
 		<div>

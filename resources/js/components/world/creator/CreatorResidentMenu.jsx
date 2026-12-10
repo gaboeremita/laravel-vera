@@ -2,6 +2,8 @@ import { useEffect, useRef, useState } from 'react';
 import { ChevronRight } from 'lucide-react';
 import { Avatar } from './CreatorResidentsTab.jsx';
 import { timeAgo } from '../../../utils/timeAgo.js';
+import { KEY_PRIORITY } from '../navigation/worldKeys.js';
+import { useKeyShortcuts } from '../../../hooks/world/useWorldKeys.js';
 
 const SCREEN_MARGIN = 8;
 
@@ -40,21 +42,14 @@ export default function CreatorResidentMenu({ resident, others, poses, zones, po
 	const loadingConversations = useRef(false);
 	const menuRef = useRef(null);
 
+	useKeyShortcuts({ close: onClose }, { priority: KEY_PRIORITY.panel });
+
 	useEffect(() => {
-		const keyDown = (event) => {
-			if (event.code !== 'Escape') return;
-			event.stopImmediatePropagation();
-			onClose();
-		};
 		const pointerDown = (event) => {
 			if (!menuRef.current?.contains(event.target)) onClose();
 		};
-		window.addEventListener('keydown', keyDown, true);
 		window.addEventListener('pointerdown', pointerDown, true);
-		return () => {
-			window.removeEventListener('keydown', keyDown, true);
-			window.removeEventListener('pointerdown', pointerDown, true);
-		};
+		return () => window.removeEventListener('pointerdown', pointerDown, true);
 	}, [onClose]);
 
 	const openConversations = () => {

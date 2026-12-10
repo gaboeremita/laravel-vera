@@ -1,62 +1,44 @@
 import { useState, useEffect, useEffectEvent } from 'react';
 import { Outlet, useParams, useOutletContext } from 'react-router-dom';
 import { route } from 'ziggy-js';
-import { api } from '../utils/api.js';
+import { api, readJson } from '../utils/api.js';
+import useSavedChats, { CONVERSATIONS } from '../hooks/useSavedChats.js';
 import { useTheme } from '../hooks/useTheme.js';
 
 export default function AssistantLayout() {
-	const { assistantId } = useParams();
+	const assistantId = Number(useParams().assistantId);
 	const parentContext = useOutletContext();
+	const { setActiveAssistantId, addToast } = parentContext;
 	const { setTheme, setAvailableThemes } = useTheme();
-	const [conversations, setConversations] = useState([]);
+	const { chats, create, rename, remove } = useSavedChats(CONVERSATIONS, assistantId, addToast);
 	const [assistantName, setAssistantName] = useState('');
 	const [archiveId, setArchiveId] = useState(null);
-
-	const fetchConversations = async () => {
-		try {
-			const res = await api.get(route('conversations.index', { assistant: assistantId }));
-			const data = await res.json();
-			setConversations(data);
-		} catch {
-			parentContext.addToast('Failed to load conversations', 'error');
-		}
-	};
-
-	const { setActiveAssistantId, addToast } = parentContext;
 	const loadEmotions = useEffectEvent((id) => parentContext.fetchEmotions(id));
 
 	useEffect(() => {
-		setActiveAssistantId(Number(assistantId));
-		const loadInitialConversations = async () => {
+		let isCurrent = true;
+		const load = async (url, failure, apply) => {
 			try {
-				const res = await api.get(route('conversations.index', { assistant: assistantId }));
-				const data = await res.json();
-				setConversations(data);
-			} catch {
-				addToast('Failed to load conversations', 'error');
+				const loaded = await readJson(await api.get(url));
+				if (isCurrent) apply(loaded);
+			} catch (error) {
+				if (isCurrent) addToast(error.message || failure, 'error');
 			}
 		};
-		void loadInitialConversations();
-		loadEmotions(Number(assistantId));
 
-
-		api.get(route('assistants.show', { assistant: assistantId }))
-			.then((res) => res.json())
-			.then((data) => {
-				setAssistantName(data.name);
-				setArchiveId(data.archive_id ?? null);
-			})
-			.catch(() => {});
-
-		api.get(route('settings.show', { assistant: assistantId }))
-			.then((res) => res.json())
-			.then((data) => {
-				setAvailableThemes(data.available_themes ?? []);
-				setTheme(data.selected_theme);
-			})
-			.catch(() => {});
+		setActiveAssistantId(assistantId);
+		void loadEmotions(assistantId);
+		void load(route('assistants.show', { assistant: assistantId }), 'Failed to load the assistant', (assistant) => {
+			setAssistantName(assistant.name);
+			setArchiveId(assistant.archive_id ?? null);
+		});
+		void load(route('settings.show', { assistant: assistantId }), 'Failed to load the theme', (settings) => {
+			setAvailableThemes(settings.available_themes ?? []);
+			setTheme(settings.selected_theme);
+		});
 
 		return () => {
+			isCurrent = false;
 			setActiveAssistantId(null);
 			setTheme('default');
 		};
@@ -66,12 +48,13 @@ export default function AssistantLayout() {
 		<Outlet
 			context={{
 				...parentContext,
-				assistantId: Number(assistantId),
+				assistantId,
 				assistantName,
 				archiveId,
-				conversations,
-				setConversations,
-				fetchConversations,
+				conversations: chats,
+				createConversation: create,
+				renameConversation: rename,
+				deleteConversation: remove,
 			}}
 		/>
 	);

@@ -38,9 +38,9 @@ export function withinArea(layout, zoneId, area) {
 }
 
 /**
- * Whether a resident may go into a zone on her own. Access granted to a zone
+ * Whether a resident may go into a zone on their own. Access granted to a zone
  * covers every zone inside it; a private zone that nothing at or above it
- * opened for her keeps her out. Mirrors ApplyResidentZoneAccess on the server.
+ * opened for them keeps them out. Mirrors ApplyResidentZoneAccess on the server.
  */
 export function canEnterZone(layout, zoneId, zoneAccess) {
 	const zonesById = new Map((layout?.zones ?? []).map((zone) => [zone.id, zone]));

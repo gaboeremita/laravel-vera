@@ -1,6 +1,8 @@
 import { useEffect, useRef, useState } from 'react';
 import { Eye, EyeOff } from 'lucide-react';
 import { HudSwitch } from '../hud/HudControls.jsx';
+import { KEY_PRIORITY, WORLD_KEYS } from '../navigation/worldKeys.js';
+import { useModalKeys } from '../../../hooks/world/useWorldKeys.js';
 import CreatorLog from './CreatorLog.jsx';
 import CreatorGoToTab from './CreatorGoToTab.jsx';
 import CreatorResidentsTab from './CreatorResidentsTab.jsx';
@@ -104,7 +106,7 @@ function LockPanel({ onUnlock, onCancel, inputRef }) {
  * The Creator menu over the paused world: a lock screen until the session is
  * unlocked, then the tabs of creator powers with the log of changes made.
  */
-export default function CreatorMenu({ creator, sessionTitle, context, keyHandlerRef }) {
+export default function CreatorMenu({ creator, sessionTitle, context }) {
 	const { open, close, unlocked, unlock, overview, log, focusedResidentId } = creator;
 	const [shown, setShown] = useState(open);
 	const [tabIndex, setTabIndex] = useState(0);
@@ -121,35 +123,17 @@ export default function CreatorMenu({ creator, sessionTitle, context, keyHandler
 
 	const arrowHandlerRef = useRef(null);
 	const passwordRef = useRef(null);
-	useEffect(() => {
-		const handle = (event) => {
-			if (!unlockedView) {
-				if (event.code === 'Escape') {
-					close();
-					return true;
-				}
-				passwordRef.current?.focus();
-				return false;
-			}
-			if (event.code === 'Escape') {
-				close();
-				return true;
-			}
-			const digit = /^Digit([1-5])$/.exec(event.code);
-			if (digit && unlockedView) {
-				setTabIndex(Number(digit[1]) - 1);
-				return true;
-			}
-			if ((event.code === 'ArrowUp' || event.code === 'ArrowDown') && arrowHandlerRef.current) {
-				arrowHandlerRef.current(event.code === 'ArrowUp' ? -1 : 1);
-				return true;
-			}
-			return false;
-		};
-		handle.locked = !unlockedView;
-		keyHandlerRef.current = handle;
-		return () => { keyHandlerRef.current = null; };
-	}, [keyHandlerRef, close, unlockedView]);
+	useModalKeys({
+		close,
+		creator: unlockedView ? close : null,
+		creatorTabs: unlockedView ? (event) => setTabIndex(WORLD_KEYS.creatorTabs.indexOf(event.code)) : null,
+		up: unlockedView ? () => arrowHandlerRef.current?.(-1) : null,
+		down: unlockedView ? () => arrowHandlerRef.current?.(1) : null,
+	}, {
+		priority: KEY_PRIORITY.page,
+		enabled: open,
+		onOtherKey: () => { if (!unlockedView) passwordRef.current?.focus(); },
+	});
 
 	if (!shown) return null;
 

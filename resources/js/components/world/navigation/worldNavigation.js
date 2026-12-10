@@ -1,3 +1,4 @@
+import { angleBetween } from './angles.js';
 import { Ray, Vector3 } from 'three';
 import { CHARACTER_RADIUS, MAX_DROP_HEIGHT, MAX_STEP_HEIGHT } from './collisionCheck.js';
 import { getGroundHeight } from './groundHeight.js';
@@ -301,7 +302,7 @@ class NavigationGrid {
 	/**
 	 * Whether either side of a node, across the direction of travel, falls
 	 * away below it. It reads the ground itself, since the cell beside a step
-	 * is often too close to the step for her body and records no surface.
+	 * is often too close to the step for a body and records no surface.
 	 */
 	dropBeside(node, direction) {
 		const position = this.nodePosition(node, this.from);
@@ -322,7 +323,7 @@ class NavigationGrid {
 		let direction = 0;
 		let best = Number.POSITIVE_INFINITY;
 		DIRECTIONS.forEach(([dx, dz], index) => {
-			const difference = Math.abs(Math.atan2(Math.sin(Math.atan2(dz, dx) - angle), Math.cos(Math.atan2(dz, dx) - angle)));
+			const difference = Math.abs(angleBetween(angle, Math.atan2(dz, dx)));
 			if (difference < best) {
 				best = difference;
 				direction = index;
@@ -351,7 +352,7 @@ class NavigationGrid {
 		return this.wallPenalty[node];
 	}
 
-	resetSearch() {
+	startSearch(start, score) {
 		for (const node of this.touched) {
 			this.cost[node] = Number.POSITIVE_INFINITY;
 			this.cameFrom[node] = -1;
@@ -360,6 +361,25 @@ class NavigationGrid {
 		this.touched.length = 0;
 		this.heapNodes.length = 0;
 		this.heapScores.length = 0;
+		this.cost[start] = 0;
+		this.touched.push(start);
+		this.heapPush(start, score);
+	}
+
+	/** Queues the neighbours that are cheaper to reach through `node`, by their cost so far plus `remaining(neighbour)`. */
+	openNeighbours(node, remaining, penalty) {
+		for (let direction = 0; direction < DIRECTIONS.length; direction++) {
+			if (!this.edgeOpen(node, direction)) continue;
+			const next = this.neighbour(node, direction);
+			if (this.closed[next]) continue;
+			const step = (direction >= 4 ? Math.SQRT2 : 1) * this.cellSize + Math.abs(this.heights[next] - this.heights[node]) + penalty(next);
+			const candidate = this.cost[node] + step;
+			if (candidate >= this.cost[next]) continue;
+			if (this.cost[next] === Number.POSITIVE_INFINITY) this.touched.push(next);
+			this.cost[next] = candidate;
+			this.cameFrom[next] = node;
+			this.heapPush(next, candidate + remaining(next));
+		}
 	}
 
 	heapPush(node, score) {
@@ -412,10 +432,8 @@ class NavigationGrid {
 	}
 
 	search(start, goal) {
-		this.resetSearch();
-		this.cost[start] = 0;
-		this.touched.push(start);
-		this.heapPush(start, this.heuristic(start, goal));
+		const remaining = (node) => this.heuristic(node, goal);
+		this.startSearch(start, remaining(start));
 		let expansions = 0;
 
 		while (this.heapNodes.length > 0 && expansions < MAX_EXPANSIONS) {
@@ -425,30 +443,18 @@ class NavigationGrid {
 			this.closed[node] = 1;
 			expansions++;
 
-			for (let direction = 0; direction < DIRECTIONS.length; direction++) {
-				if (!this.edgeOpen(node, direction)) continue;
-				const next = this.neighbour(node, direction);
-				if (this.closed[next]) continue;
-				const step = (direction >= 4 ? Math.SQRT2 : 1) * this.cellSize + Math.abs(this.heights[next] - this.heights[node]) + this.penaltyAt(next);
-				const candidate = this.cost[node] + step;
-				if (candidate >= this.cost[next]) continue;
-				if (this.cost[next] === Number.POSITIVE_INFINITY) this.touched.push(next);
-				this.cost[next] = candidate;
-				this.cameFrom[next] = node;
-				this.heapPush(next, candidate + this.heuristic(next, goal));
-			}
+			this.openNeighbours(node, remaining, (next) => this.penaltyAt(next));
 		}
 		return false;
 	}
 
 	/**
-	 * A* toward a point she may not be able to stand on, such as a seat: the
+	 * A* toward a point a resident may not be able to stand on, such as a seat: the
 	 * goal is a virtual node reached from any ground within `radius` of the
 	 * point and at most a step above it, costing the remaining horizontal
-	 * distance. Returns the ground node she should stop on, or -1.
+	 * distance. Returns the ground node to stop on, or -1.
 	 */
 	searchNear(start, point, radius, depthBelow = NEAREST_MAX_HEIGHT_DIFFERENCE) {
-		this.resetSearch();
 		const minY = point.y - depthBelow;
 		const maxY = point.y + MAX_STEP_HEIGHT;
 		const position = { x: 0, y: 0, z: 0 };
@@ -456,9 +462,7 @@ class NavigationGrid {
 			this.nodePosition(node, position);
 			return Math.hypot(position.x - point.x, position.z - point.z);
 		};
-		this.cost[start] = 0;
-		this.touched.push(start);
-		this.heapPush(start, distance(start));
+		this.startSearch(start, distance(start));
 		let best = -1;
 		let bestScore = Number.POSITIVE_INFINITY;
 		let expansions = 0;
@@ -476,29 +480,16 @@ class NavigationGrid {
 				bestScore = this.cost[node] + remaining;
 			}
 
-			for (let direction = 0; direction < DIRECTIONS.length; direction++) {
-				if (!this.edgeOpen(node, direction)) continue;
-				const next = this.neighbour(node, direction);
-				if (this.closed[next]) continue;
-				const step = (direction >= 4 ? Math.SQRT2 : 1) * this.cellSize + Math.abs(this.heights[next] - this.heights[node]) + this.penaltyAt(next);
-				const candidate = this.cost[node] + step;
-				if (candidate >= this.cost[next]) continue;
-				if (this.cost[next] === Number.POSITIVE_INFINITY) this.touched.push(next);
-				this.cost[next] = candidate;
-				this.cameFrom[next] = node;
-				this.heapPush(next, candidate + distance(next));
-			}
+			this.openNeighbours(node, distance, (next) => this.penaltyAt(next));
 		}
 		return best;
 	}
 
 	/** Cheapest reachable node, by route cost, that satisfies `isGoal(position)`, or -1. */
 	searchWhere(start, isGoal) {
-		this.resetSearch();
 		const position = { x: 0, y: 0, z: 0 };
-		this.cost[start] = 0;
-		this.touched.push(start);
-		this.heapPush(start, 0);
+		const none = () => 0;
+		this.startSearch(start, 0);
 		let expansions = 0;
 
 		while (this.heapNodes.length > 0 && expansions < MAX_EXPANSIONS) {
@@ -508,17 +499,7 @@ class NavigationGrid {
 			expansions++;
 			if (isGoal(this.nodePosition(node, position))) return node;
 
-			for (let direction = 0; direction < DIRECTIONS.length; direction++) {
-				if (!this.edgeOpen(node, direction)) continue;
-				const next = this.neighbour(node, direction);
-				if (this.closed[next]) continue;
-				const candidate = this.cost[node] + (direction >= 4 ? Math.SQRT2 : 1) * this.cellSize + Math.abs(this.heights[next] - this.heights[node]);
-				if (candidate >= this.cost[next]) continue;
-				if (this.cost[next] === Number.POSITIVE_INFINITY) this.touched.push(next);
-				this.cost[next] = candidate;
-				this.cameFrom[next] = node;
-				this.heapPush(next, candidate);
-			}
+			this.openNeighbours(node, none, none);
 		}
 		return -1;
 	}
@@ -569,7 +550,7 @@ class NavigationGrid {
 		return this.pathBetween(start, goal);
 	}
 
-	/** Route to the reachable ground closest to a point she cannot stand on, such as the floor beside a seat, or null when there is none. */
+	/** Route to the reachable ground closest to a point nobody can stand on, such as the floor beside a seat, or null when there is none. */
 	findPathNear(from, to, radius = APPROACH_RADIUS, depthBelow = NEAREST_MAX_HEIGHT_DIFFERENCE) {
 		if (!this.isComplete) return null;
 		const start = this.nearestNode(from);

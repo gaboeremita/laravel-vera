@@ -1,17 +1,19 @@
 import { useState } from 'react';
 import { route } from 'ziggy-js';
-import { api } from '../../../utils/api.js';
+import { api, ensureOk, readJson, toFormData } from '../../../utils/api.js';
+import { reportChange } from '../../../utils/reportChange.js';
 import Accordion from '../../common/Accordion.jsx';
-import ConfirmationModal from '../../common/ConfirmationModal.jsx';
+import { DeleteConfirmation } from '../../common/ConfirmationModal.jsx';
+import { FormActions, NumberField, SelectField, TextAreaField, TextField } from '../../common/FormFields.jsx';
 import Toggle from '../../common/Toggle.jsx';
 import ArchiveEntrySelect from '../../archives/ArchiveEntrySelect.jsx';
 import FactSelect from '../facts/FactSelect.jsx';
 import ItemListField from './ItemListField.jsx';
 import ItemThumb from './ItemThumb.jsx';
 import UnlimitedAmountInput from './UnlimitedAmountInput.jsx';
-import { ImageUploadField } from '../WorldImagesEditor.jsx';
+import { ImageUploadField } from '../../common/UploadFields.jsx';
 import SoundUploadField from './SoundUploadField.jsx';
-import { FIELD_INPUT, FIELD_LABEL } from '../../../utils/formFieldStyles.js';
+import { FIELD_LABEL } from '../../../utils/formFieldStyles.js';
 
 const NEW_ITEM = { name: '', description: '', basePrice: null, contents: '', useRequirement: '', consumedOnUse: false, releasesCredits: 0, releasesItems: [], revealsFactId: null, stateEntryId: null, offeredByAssistantId: null };
 const HINT = 'normal-case text-fg-3';
@@ -36,89 +38,71 @@ function toPayload(draft) {
 	};
 }
 
+const isComplete = (draft) => draft.name.trim() !== '' && draft.description.trim() !== '';
+
+const uploadImage = async (worldId, item, image) => ensureOk(await api.postForm(route('worlds.items.image.card.store', { world: worldId, item: item.id }), toFormData({ image })));
+const uploadSound = async (worldId, item, sound) => ensureOk(await api.postForm(route('worlds.items.sound.store', { world: worldId, item: item.id }), toFormData({ sound })));
+
 function ItemFields({ draft, setDraft, items, facts, archiveEntries, residents, itemId }) {
-	const update = (field, value) => setDraft((current) => ({ ...current, [field]: value }));
+	const set = (field) => (value) => setDraft((current) => ({ ...current, [field]: value }));
 	const others = items.filter((item) => item.id !== itemId);
 	const assistants = [...new Map(residents.map((resident) => [resident.assistant.id, resident.assistant])).values()];
 
 	return (
 		<div className="space-y-3">
 			<div className="grid grid-cols-1 md:grid-cols-[1fr_12rem] gap-3">
-				<div>
-					<label className={FIELD_LABEL}>Name</label>
-					<input value={draft.name} onChange={(event) => update('name', event.target.value)} className={FIELD_INPUT} required />
-				</div>
-				<div>
-					<label className={FIELD_LABEL}>Base price <span className={HINT}>(credits, optional)</span></label>
-					<input
-						type="number"
-						min={0}
-						value={draft.basePrice ?? ''}
-						onWheel={(event) => event.target.blur()}
-						onChange={(event) => update('basePrice', event.target.value === '' ? null : Math.max(0, Math.floor(Number(event.target.value))))}
-						className={FIELD_INPUT}
-					/>
-				</div>
+				<TextField label="Name" value={draft.name} onChange={set('name')} required />
+				<NumberField label="Base price" hint="(credits, optional)" min={0} value={draft.basePrice} onChange={(price) => set('basePrice')(price === null ? null : Math.max(0, Math.floor(price)))} />
 			</div>
-			<div>
-				<label className={FIELD_LABEL}>Description <span className={HINT}>(what anyone sees at a glance)</span></label>
-				<textarea value={draft.description} onChange={(event) => update('description', event.target.value)} rows={2} className={`${FIELD_INPUT} resize-none`} required />
-			</div>
+			<TextAreaField label="Description" hint="(what anyone sees at a glance)" value={draft.description} onChange={set('description')} rows={2} required />
 			<div className="border-l border-line-1 pl-4 space-y-3">
 				<p className="text-fg-3 text-[0.65rem] tracking-[0.15em]">STORY <span className="normal-case tracking-normal">— plain language, judged and narrated by the narrator</span></p>
-				<div>
-					<label className={FIELD_LABEL}>Examining it reveals</label>
-					<textarea value={draft.contents} onChange={(event) => update('contents', event.target.value)} rows={2} placeholder="A letter signed only with an initial, asking to meet at the old pier." className={`${FIELD_INPUT} resize-none placeholder:text-fg-3/60`} />
-				</div>
+				<TextAreaField label="Examining it reveals" value={draft.contents} onChange={set('contents')} rows={2} placeholder="A letter signed only with an initial, asking to meet at the old pier." />
 				{facts.length > 0 && (
 					<div>
-						<label className={FIELD_LABEL}>Reveals fact <span className="normal-case text-fg-3">(the player learns it when they examine the item)</span></label>
-						<FactSelect facts={facts} value={draft.revealsFactId} onChange={(value) => update('revealsFactId', value)} />
+						<label className={FIELD_LABEL}>Reveals fact <span className={HINT}>(the player learns it when they examine the item)</span></label>
+						<FactSelect facts={facts} value={draft.revealsFactId} onChange={set('revealsFactId')} />
 					</div>
 				)}
-				<div>
-					<label className={FIELD_LABEL}>Using it takes</label>
-					<textarea value={draft.useRequirement} onChange={(event) => update('useRequirement', event.target.value)} rows={2} placeholder="The lockbox opens with the four-digit code its owner chose." className={`${FIELD_INPUT} resize-none placeholder:text-fg-3/60`} />
-				</div>
+				<TextAreaField label="Using it takes" value={draft.useRequirement} onChange={set('useRequirement')} rows={2} placeholder="The lockbox opens with the four-digit code its owner chose." />
 				<div className="grid grid-cols-1 md:grid-cols-[12rem_1fr] gap-3 items-start">
 					<div>
 						<label className={FIELD_LABEL}>Using it gives credits</label>
-						<UnlimitedAmountInput value={draft.releasesCredits} allowUnlimited={false} ariaLabel="Credits released" onChange={(value) => update('releasesCredits', value)} />
+						<UnlimitedAmountInput value={draft.releasesCredits} allowUnlimited={false} ariaLabel="Credits released" onChange={set('releasesCredits')} />
 					</div>
 					<div>
 						<p className={FIELD_LABEL}>Using it gives items</p>
-						<ItemListField items={others} value={draft.releasesItems} onChange={(value) => update('releasesItems', value)} emptyHint="Define other items first." />
+						<ItemListField items={others} value={draft.releasesItems} onChange={set('releasesItems')} emptyHint="Define other items first." />
 					</div>
 				</div>
 				<label className="flex items-center gap-3 text-fg-2 text-sm">
-					<Toggle checked={draft.consumedOnUse} onChange={() => update('consumedOnUse', !draft.consumedOnUse)} />
+					<Toggle checked={draft.consumedOnUse} onChange={() => set('consumedOnUse')(!draft.consumedOnUse)} />
 					<span>Used up when used successfully</span>
 				</label>
 			</div>
 			<div className="grid grid-cols-1 md:grid-cols-2 gap-3">
 				<div>
 					<label className={FIELD_LABEL}>Holding it adds entry <span className={HINT}>(joins the prompt of any resident who holds it)</span></label>
-					<ArchiveEntrySelect entries={archiveEntries} value={draft.stateEntryId} onChange={(value) => update('stateEntryId', value)} ariaLabel="Holding it adds entry" />
+					<ArchiveEntrySelect entries={archiveEntries} value={draft.stateEntryId} onChange={set('stateEntryId')} ariaLabel="Holding it adds entry" />
 				</div>
-				<div>
-					<label className={FIELD_LABEL}>Offered by <span className={HINT}>(only they can pass it on, and only by an offer the other resident accepts)</span></label>
-					<select value={draft.offeredByAssistantId ?? ''} onChange={(event) => update('offeredByAssistantId', event.target.value === '' ? null : Number(event.target.value))} className={FIELD_INPUT} aria-label="Offered by">
-						<option value="">— anyone can give it —</option>
-						{assistants.map((assistant) => <option key={assistant.id} value={assistant.id}>{assistant.name}</option>)}
-					</select>
-				</div>
+				<SelectField label="Offered by" hint="(only they can pass it on, and only by an offer the other resident accepts)" value={draft.offeredByAssistantId} onChange={(id) => set('offeredByAssistantId')(id === '' ? null : Number(id))}>
+					<option value="">— anyone can give it —</option>
+					{assistants.map((assistant) => <option key={assistant.id} value={assistant.id}>{assistant.name}</option>)}
+				</SelectField>
 			</div>
 		</div>
 	);
 }
 
-function ItemRow({ worldId, item, items, facts, archiveEntries, residents, onSaved, onDeleted, addToast }) {
+function ItemRow({ worldId, item, items, facts, archiveEntries, residents, onChanged, addToast }) {
 	const [collapsed, setCollapsed] = useState(true);
 	const [draft, setDraft] = useState(toDraft(item));
 	const [previous, setPrevious] = useState(item);
 	const [isSaving, setIsSaving] = useState(false);
 	const [confirmingDelete, setConfirmingDelete] = useState(false);
 	const [isUploading, setIsUploading] = useState(false);
+	const [isUploadingSound, setIsUploadingSound] = useState(false);
+	const itemSound = item.soundUrl ? { url: item.soundUrl, hash: item.soundHash } : null;
 
 	if (previous !== item) {
 		setPrevious(item);
@@ -127,59 +111,20 @@ function ItemRow({ worldId, item, items, facts, archiveEntries, residents, onSav
 
 	const dirty = JSON.stringify(toPayload(draft)) !== JSON.stringify(toPayload(toDraft(item)));
 
-	const save = async () => {
-		setIsSaving(true);
-		try {
-			const response = await api.patch(route('worlds.items.update', { world: worldId, item: item.id }), toPayload(draft));
-			const body = await response.json();
-			if (!response.ok) throw new Error(body.message);
-			addToast('Item saved', 'success');
-			await onSaved();
-		} catch (error) { addToast(error.message || 'Failed to save item', 'error'); } finally { setIsSaving(false); }
-	};
+	const itemUrl = (action) => route(`worlds.items.${action}`, { world: worldId, item: item.id });
+	const change = (messages, send) => reportChange(addToast, messages, async () => {
+		await send();
+		await onChanged();
+	});
 
-	const remove = async () => {
+	const save = () => change({ success: 'Item saved', failure: 'Failed to save item', setIsBusy: setIsSaving }, async () => ensureOk(await api.patch(itemUrl('update'), toPayload(draft))));
+	const remove = () => change({ success: `${item.name} deleted`, failure: 'Failed to delete item' }, async () => {
 		setConfirmingDelete(false);
-		try {
-			const response = await api.delete(route('worlds.items.destroy', { world: worldId, item: item.id }));
-			if (!response.ok) throw new Error((await response.json().catch(() => ({}))).message);
-			addToast(`${item.name} deleted`, 'success');
-			await onDeleted();
-		} catch (error) { addToast(error.message || 'Failed to delete item', 'error'); }
-	};
-
-	const [isUploadingSound, setIsUploadingSound] = useState(false);
-	const itemSound = item.soundUrl ? { url: item.soundUrl, hash: item.soundHash } : null;
-
-	const uploadSound = async (file) => {
-		setIsUploadingSound(true);
-		try {
-			const form = new FormData();
-			form.append('sound', file);
-			const response = await api.postForm(route('worlds.items.sound.store', { world: worldId, item: item.id }), form);
-			if (!response.ok) throw new Error((await response.json().catch(() => ({}))).message);
-			await onSaved();
-		} catch (error) { addToast(error.message || 'Failed to upload sound', 'error'); } finally { setIsUploadingSound(false); }
-	};
-
-	const removeSound = async () => {
-		try {
-			const response = await api.delete(route('worlds.items.sound.destroy', { world: worldId, item: item.id }));
-			if (!response.ok) throw new Error();
-			await onSaved();
-		} catch { addToast('Failed to remove sound', 'error'); }
-	};
-
-	const uploadImage = async (file) => {
-		setIsUploading(true);
-		try {
-			const form = new FormData();
-			form.append('image', file);
-			const response = await api.postForm(route('worlds.items.image.card.store', { world: worldId, item: item.id }), form);
-			if (!response.ok) throw new Error((await response.json().catch(() => ({}))).message);
-			await onSaved();
-		} catch (error) { addToast(error.message || 'Failed to upload image', 'error'); } finally { setIsUploading(false); }
-	};
+		await ensureOk(await api.delete(itemUrl('destroy')));
+	});
+	const changeImage = (file) => change({ failure: 'Failed to upload image', setIsBusy: setIsUploading }, () => uploadImage(worldId, item, file));
+	const changeSound = (file) => change({ failure: 'Failed to upload sound', setIsBusy: setIsUploadingSound }, () => uploadSound(worldId, item, file));
+	const removeSound = () => change({ failure: 'Failed to remove sound' }, async () => ensureOk(await api.delete(itemUrl('sound.destroy'))));
 
 	return (
 		<Accordion
@@ -196,26 +141,22 @@ function ItemRow({ worldId, item, items, facts, archiveEntries, residents, onSav
 		>
 			<div className="flex gap-5 items-start">
 				<div className="space-y-4">
-					<ImageUploadField label="Image" hint="optional, shown in inventories" previewUrl={item.cardImageUrl} isUploading={isUploading} onUpload={uploadImage} />
-					<SoundUploadField sound={itemSound} isUploading={isUploadingSound} onPick={uploadSound} onRemove={removeSound} onError={(message) => addToast(message, 'error')} />
+					<ImageUploadField label="Image" hint="optional, shown in inventories" previewUrl={item.cardImageUrl} isUploading={isUploading} onUpload={changeImage} />
+					<SoundUploadField sound={itemSound} isUploading={isUploadingSound} onPick={changeSound} onRemove={removeSound} onError={(message) => addToast(message, 'error')} />
 				</div>
 				<div className="flex-1 min-w-0">
 					<ItemFields draft={draft} setDraft={setDraft} items={items} facts={facts} archiveEntries={archiveEntries} residents={residents} itemId={item.id} />
 				</div>
 			</div>
-			<div className="flex justify-end">
-				<button type="button" onClick={save} disabled={!dirty || isSaving || !draft.name.trim() || !draft.description.trim()} className={`text-[0.7rem] tracking-[0.1em] px-4 py-1.5 transition-colors ${!dirty || isSaving ? 'bg-bg-3 text-fg-3 cursor-default' : 'button-success cursor-pointer'}`}>
-					{isSaving ? 'SAVING...' : 'SAVE ITEM'}
-				</button>
-			</div>
+			<FormActions saveLabel={isSaving ? 'SAVING...' : 'SAVE ITEM'} canSave={dirty && !isSaving && isComplete(draft)} onSave={save} />
 			{confirmingDelete && (
-				<ConfirmationModal
+				<DeleteConfirmation
 					title="Delete item"
 					message={item.usage > 0
 						? `Delete "${item.name}"? It is used in ${item.usage} place${item.usage === 1 ? '' : 's'}: it will be removed from every inventory, starting inventory and activity that names it.`
 						: `Delete "${item.name}"?`}
-					options={[{ label: 'DELETE', value: 'confirm', destructive: true }, { label: 'CANCEL', value: 'cancel', cancel: true }]}
-					onSelect={(selected) => { if (selected === 'confirm') void remove(); else setConfirmingDelete(false); }}
+					onConfirm={remove}
+					onCancel={() => setConfirmingDelete(false)}
 				/>
 			)}
 		</Accordion>
@@ -228,47 +169,27 @@ function NewItem({ worldId, items, facts, archiveEntries, residents, onCreated, 
 	const [image, setImage] = useState(null);
 	const [sound, setSound] = useState(null);
 
-	const create = async () => {
-		setIsSaving(true);
-		try {
-			const response = await api.post(route('worlds.items.store', { world: worldId }), toPayload(draft));
-			const body = await response.json();
-			if (!response.ok) throw new Error(body.message);
-			if (image) {
-				const form = new FormData();
-				form.append('image', image.file);
-				const uploaded = await api.postForm(route('worlds.items.image.card.store', { world: worldId, item: body.id }), form);
-				if (!uploaded.ok) addToast(`${body.name} was created, but its image failed to upload`, 'error');
-			}
-			if (sound) {
-				const form = new FormData();
-				form.append('sound', sound.file);
-				const uploaded = await api.postForm(route('worlds.items.sound.store', { world: worldId, item: body.id }), form);
-				if (!uploaded.ok) addToast(`${body.name} was created, but its sound failed to upload`, 'error');
-			}
-			addToast(`${body.name} created`, 'success');
-			await onCreated();
-		} catch (error) { addToast(error.message || 'Failed to create item', 'error'); } finally { setIsSaving(false); }
-	};
+	const create = () => reportChange(addToast, { failure: 'Failed to create item', setIsBusy: setIsSaving }, async () => {
+		const item = await readJson(await api.post(route('worlds.items.store', { world: worldId }), toPayload(draft)));
+		addToast(`${item.name} created`, 'success');
+		if (image) await reportChange(addToast, { failure: `${item.name} was created, but its image failed to upload` }, () => uploadImage(worldId, item, image.file));
+		if (sound) await reportChange(addToast, { failure: `${item.name} was created, but its sound failed to upload` }, () => uploadSound(worldId, item, sound.file));
+		await onCreated();
+	});
 
 	return (
 		<div className="border border-accent/40 bg-accent/5 p-4 space-y-3 hud-enter-fade">
 			<p className="text-accent text-[0.65rem] tracking-[0.15em]">NEW ITEM</p>
 			<div className="flex gap-5 items-start">
 				<div className="space-y-4">
-					<ImageUploadField label="Image" hint="optional" previewUrl={image?.previewUrl ?? null} isUploading={false} onUpload={(file) => setImage({ file, previewUrl: URL.createObjectURL(file) })} />
+					<ImageUploadField label="Image" hint="optional" previewUrl={image?.previewUrl ?? null} onUpload={(file) => setImage({ file, previewUrl: URL.createObjectURL(file) })} />
 					<SoundUploadField sound={sound} isUploading={false} onPick={(file) => setSound({ file, previewUrl: URL.createObjectURL(file) })} onRemove={() => setSound(null)} onError={(message) => addToast(message, 'error')} />
 				</div>
 				<div className="flex-1 min-w-0">
 					<ItemFields draft={draft} setDraft={setDraft} items={items} facts={facts} archiveEntries={archiveEntries} residents={residents} itemId={null} />
 				</div>
 			</div>
-			<div className="flex justify-end gap-3">
-				<button type="button" onClick={onCancel} className="text-fg-3 text-[0.7rem] tracking-[0.1em] px-4 py-1.5 cursor-pointer hover:text-fg-1 transition-colors">CANCEL</button>
-				<button type="button" onClick={create} disabled={isSaving || !draft.name.trim() || !draft.description.trim()} className={`text-[0.7rem] tracking-[0.1em] px-4 py-1.5 transition-colors ${isSaving || !draft.name.trim() || !draft.description.trim() ? 'bg-bg-3 text-fg-3 cursor-default' : 'button-success cursor-pointer'}`}>
-					{isSaving ? 'CREATING...' : 'CREATE ITEM'}
-				</button>
-			</div>
+			<FormActions saveLabel={isSaving ? 'CREATING...' : 'CREATE ITEM'} canSave={!isSaving && isComplete(draft)} onSave={create} onCancel={onCancel} />
 		</div>
 	);
 }
@@ -287,7 +208,7 @@ export default function ItemsEditor({ worldId, items, facts = [], archiveEntries
 					</div>
 				)}
 				{items.map((item) => (
-					<ItemRow key={item.id} worldId={worldId} item={item} items={items} facts={facts} archiveEntries={archiveEntries} residents={residents} onSaved={onItemsChange} onDeleted={onItemsChange} addToast={addToast} />
+					<ItemRow key={item.id} worldId={worldId} item={item} items={items} facts={facts} archiveEntries={archiveEntries} residents={residents} onChanged={onItemsChange} addToast={addToast} />
 				))}
 				{adding ? (
 					<NewItem worldId={worldId} items={items} facts={facts} archiveEntries={archiveEntries} residents={residents} addToast={addToast} onCancel={() => setAdding(false)} onCreated={async () => { setAdding(false); await onItemsChange(); }} />

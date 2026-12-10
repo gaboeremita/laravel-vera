@@ -24,7 +24,7 @@ export function shouldUnload({ behavior, distance }) {
 
 /**
  * How much of a resident's body is worth animating this frame: nothing when
- * she is off screen or far away, hair and cloth physics only up close, and
+ * they are off screen or far away, hair and cloth physics only up close, and
  * half the frame rate at a distance.
  */
 export function visualDetail({ distance, visible }) {
@@ -58,10 +58,22 @@ export function summarizeResidents(details) {
 const LOD_NEAR = 15;
 const LOD_FAR = 18;
 
-/** Whether she should wear her low-detail model: beyond 18 m, back to the full one inside 15 m, so she does not flicker on the line. */
+/** Whether a resident should wear their low-detail model: beyond 18 m, back to the full one inside 15 m, so they do not flicker on the line. */
 export function wantsLod({ hasLod, distance, wearingLod }) {
 	if (!hasLod) return false;
 	return wearingLod ? distance > LOD_NEAR : distance > LOD_FAR;
+}
+
+/**
+ * The model file a resident should have loaded at this distance from the
+ * user, given the one they have: none when the user is far from somebody who
+ * stays put, and the low-detail one when there is one and they are not close.
+ */
+export function bodyToWear({ assistant, behavior, distance, current = null }) {
+	const inRange = current ? !shouldUnload({ behavior, distance }) : shouldLoad({ behavior, distance });
+	if (!inRange) return null;
+	const { vrmUrl = null, vrmLodUrl = null } = assistant;
+	return vrmUrl && wantsLod({ hasLod: Boolean(vrmLodUrl), distance, wearingLod: current === vrmLodUrl }) ? vrmLodUrl : vrmUrl;
 }
 
 /** Beyond this distance from the user a resident keeps living at a slower pace. */
@@ -82,7 +94,7 @@ export function isIdle(point, user) {
 	return Math.hypot(point.x - user.x, point.y - user.y, point.z - user.z) > IDLE_DISTANCE;
 }
 
-/** Her decision pace in seconds: her own (or the usual one) up close, one to two minutes far away. */
+/** A resident's decision pace in seconds: their own (or the usual one) up close, one to two minutes far away. */
 export function decisionPace(ownPace, far) {
 	return far ? FAR_PACE : ownPace;
 }

@@ -35,7 +35,7 @@ Use only `flowchart`, `sequenceDiagram`, `stateDiagram-v2` and `erDiagram`, with
 | Archive and memory | `SaveArchive`, `SearchArchiveEntries`, `RetrieveArchiveEntries`, `EmbedArchiveEntry`, `SummarizeConversation` |
 | AI models | `ProviderManager` and its four managers |
 | Discord and Telegram | `DiscordMessageController`, `DiscordController`, `DiscordService`, `TelegramPollCommand` |
-| Worlds in the browser | `WorldPage`, `WorldScene`, `FirstPersonController`, `ResidentController`, `useResidentAgency` |
+| Worlds in the browser | `WorldPage`, `WorldScene`, `useLiveWorld`, `FirstPersonController`, `ResidentController`, `useResidentAgency` |
 | Worlds on the server | `ParseEnvironmentLayout`, `RegionLayout`, `WorldToolbox`, `MakeResidentDecision` |
 | Settings | `config/ai.php`, `config/agent.php`, `.env.example` |
 

@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { X } from 'lucide-react';
 import ItemThumb from './ItemThumb.jsx';
+import { FormActions } from '../../common/FormFields.jsx';
 import Toggle from '../../common/Toggle.jsx';
 import UnlimitedAmountInput from './UnlimitedAmountInput.jsx';
 import { FIELD_INPUT, FIELD_LABEL } from '../../../utils/formFieldStyles.js';
@@ -41,8 +42,14 @@ export default function StartingInventoryEditor({ items, value, allowUnlimited, 
 
 	const save = async () => {
 		setIsSaving(true);
-		setError(await onSave(draft));
-		setIsSaving(false);
+		setError(null);
+		try {
+			await onSave(draft);
+		} catch (saveError) {
+			setError(saveError.message || 'Unable to save the starting inventory');
+		} finally {
+			setIsSaving(false);
+		}
 	};
 
 	return (
@@ -95,16 +102,7 @@ export default function StartingInventoryEditor({ items, value, allowUnlimited, 
 				)}
 			</div>
 			{error && <p className="text-danger text-xs">{error}</p>}
-			<div className="flex justify-end">
-				<button
-					type="button"
-					onClick={save}
-					disabled={!dirty || isSaving}
-					className={`text-[0.7rem] tracking-[0.1em] px-4 py-1.5 transition-colors ${!dirty || isSaving ? 'bg-bg-3 text-fg-3 cursor-default' : 'button-success cursor-pointer'}`}
-				>
-					{isSaving ? 'SAVING...' : saveLabel}
-				</button>
-			</div>
+			<FormActions saveLabel={isSaving ? 'SAVING...' : saveLabel} canSave={dirty && !isSaving} onSave={save} />
 		</div>
 	);
 }

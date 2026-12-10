@@ -27,7 +27,7 @@ function BeatRow({ beat, emptying, onToggle }) {
 }
 
 /** Every quest of the world with its state here; the creator starts, ends, reopens and rewrites any of them. */
-export default function CreatorQuestsTab({ overview, creator, context, arrowHandlerRef }) {
+export default function CreatorQuestsTab({ overview, creator, arrowHandlerRef }) {
 	const [selectedId, setSelectedId] = useState(overview.quests[0]?.id ?? null);
 	const [newFlag, setNewFlag] = useState('');
 	const [emptying, setEmptying] = useState([]);
@@ -44,7 +44,7 @@ export default function CreatorQuestsTab({ overview, creator, context, arrowHand
 
 	if (!selected) return <p className="text-fg-3 text-sm">This world has no quests yet.</p>;
 
-	const send = (text, method, name, params = {}, body = undefined) => creator.run(text, () => api[method](context.route(name, { quest: selected.id, ...params }), body));
+	const send = (text, method, name, params = {}, body = undefined) => creator.run(text, () => api[method](creator.route(name, { quest: selected.id, ...params }), body));
 	const active = selected.status === 'active';
 	const ended = ['completed', 'failed', 'abandoned'].includes(selected.status);
 	const toggleBeat = async (beat) => {

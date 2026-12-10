@@ -1,7 +1,6 @@
-export function timeAgo(dateString) {
-	const now = new Date();
-	const date = new Date(dateString);
-	const seconds = Math.floor((now - date) / 1000);
+/** How long before `now` something happened, in its largest whole unit. */
+export function timeAgo(dateString, now = Date.now()) {
+	const seconds = Math.floor((now - new Date(dateString)) / 1000);
 
 	if (seconds < 60) return 'just now';
 	if (seconds < 3600) return `${Math.floor(seconds / 60)}m ago`;
