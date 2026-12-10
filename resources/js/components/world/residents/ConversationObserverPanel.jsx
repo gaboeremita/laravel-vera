@@ -14,7 +14,7 @@ export default function ConversationObserverPanel({ worldId, sessionId, conversa
 		let cancelled = false;
 		void (async () => {
 			try {
-				const params = { world: worldId, session: sessionId, conversation: conversationId };
+				const params = { world: worldId, session: sessionId, residentConversation: conversationId };
 				await api.post(route('worlds.sessions.conversations.observers.store', params));
 				const response = await api.get(route('worlds.sessions.conversations.show', params));
 				if (!response.ok) throw new Error(`HTTP ${response.status}`);

@@ -4,49 +4,24 @@ namespace App\Http\Controllers\Api\Assistants;
 
 use App\Enums\Posture;
 use App\Http\Controllers\Controller;
-use App\Models\Assistants\Emotion;
-use App\Models\Assistants\Pose;
+use App\Http\Resources\Assistants\EmotionResource;
+use App\Http\Resources\Assistants\PoseResource;
+use App\Models\Assistants\AssistantUser;
 use Illuminate\Http\JsonResponse;
-use Illuminate\Http\Request;
 
 class EmotionController extends Controller
 {
-    public function index(Request $request, int $assistant): JsonResponse
+    public function index(AssistantUser $assistantUser): JsonResponse
     {
-        $assistantModel = $request->user()
-            ->assistants()
-            ->with('vrm')
-            ->findOrFail($assistant);
-
-        $emotions = Emotion::with(['image', 'video'])
-            ->where('assistant_id', $assistant)
-            ->get()
-            ->map(fn (Emotion $emotion) => [
-                'name' => $emotion->name,
-                'image_url' => $emotion->image?->url,
-                'video_url' => $emotion->video?->url,
-                'vrm_blendshapes' => $emotion->vrm_blendshapes,
-            ]);
-
-        $poses = Pose::with('animationFile')
-            ->where('assistant_id', $assistant)
-            ->where('posture', Posture::Standing)
-            ->get()
-            ->map(fn (Pose $pose) => [
-                'id' => $pose->id,
-                'name' => $pose->name,
-                'vrm_blendshapes' => $pose->vrm_blendshapes,
-                'animation_url' => $pose->animationFile?->url,
-                'animation_original_name' => $pose->animationFile?->original_name,
-            ]);
+        $assistant = $assistantUser->assistant;
 
         return response()->json([
-            'portrait_type' => $assistantModel->portrait_type->value,
-            'hovers' => $assistantModel->hovers,
-            'shimmers' => $assistantModel->shimmers,
-            'vrm_url' => $assistantModel->vrm?->url,
-            'emotions' => $emotions,
-            'poses' => $poses,
+            'portrait_type' => $assistant->portrait_type->value,
+            'hovers' => $assistant->hovers,
+            'shimmers' => $assistant->shimmers,
+            'vrm_url' => $assistant->vrm?->url,
+            'emotions' => EmotionResource::collection($assistant->emotions()->with(['image', 'video'])->get()),
+            'poses' => PoseResource::collection($assistant->poses()->with('animationFile')->where('posture', Posture::Standing)->get()),
         ]);
     }
 }

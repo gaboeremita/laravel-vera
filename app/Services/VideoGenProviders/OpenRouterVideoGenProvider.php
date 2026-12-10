@@ -6,13 +6,13 @@ use App\Contracts\VideoGenProvider;
 use App\DTOs\VideoGenJobStatus;
 use App\DTOs\VideoGenSupportedSettings;
 use App\Enums\VideoStatus;
+use App\Exceptions\ProviderFailed;
 use App\Models\Ai\VideoGenModel;
 use Illuminate\Http\Client\ConnectionException;
 use Illuminate\Http\Client\Response;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Log;
-use RuntimeException;
 
 class OpenRouterVideoGenProvider implements VideoGenProvider
 {
@@ -48,13 +48,13 @@ class OpenRouterVideoGenProvider implements VideoGenProvider
             ->post($this->url, $this->payload($prompt, $options, $firstFrameUrl)));
 
         if ($response->failed()) {
-            throw new RuntimeException('Video generation request failed: '.$response->body());
+            throw new ProviderFailed('Video generation request failed: '.$response->body());
         }
 
         $jobId = $response->json('id');
 
         if (! $jobId) {
-            throw new RuntimeException('Video generation response did not contain a job id.');
+            throw new ProviderFailed('Video generation response did not contain a job id.');
         }
 
         return $jobId;
@@ -67,7 +67,7 @@ class OpenRouterVideoGenProvider implements VideoGenProvider
             ->get("{$this->url}/{$jobId}"));
 
         if ($response->failed()) {
-            throw new RuntimeException('Video generation status request failed: '.$response->body());
+            throw new ProviderFailed('Video generation status request failed: '.$response->body());
         }
 
         $status = $response->json('status');
@@ -77,7 +77,7 @@ class OpenRouterVideoGenProvider implements VideoGenProvider
             'in_progress' => new VideoGenJobStatus(VideoStatus::Generating),
             'completed' => new VideoGenJobStatus(VideoStatus::Completed, contentUrl: $response->json('unsigned_urls.0')),
             'failed', 'cancelled', 'expired' => new VideoGenJobStatus(VideoStatus::Failed, error: $this->errorMessage($response->json('error'), $status)),
-            default => throw new RuntimeException("Video generation returned an unknown status: {$status}"),
+            default => throw new ProviderFailed("Video generation returned an unknown status: {$status}"),
         };
     }
 
@@ -89,7 +89,7 @@ class OpenRouterVideoGenProvider implements VideoGenProvider
             ->get($contentUrl));
 
         if ($response->failed()) {
-            throw new RuntimeException('Video download failed with status '.$response->status().'.');
+            throw new ProviderFailed('Video download failed with status '.$response->status().'.');
         }
     }
 
@@ -168,7 +168,7 @@ class OpenRouterVideoGenProvider implements VideoGenProvider
         try {
             return $request();
         } catch (ConnectionException $e) {
-            throw new RuntimeException('Failed to connect to video generation provider: '.$e->getMessage());
+            throw new ProviderFailed('Failed to connect to video generation provider: '.$e->getMessage());
         }
     }
 

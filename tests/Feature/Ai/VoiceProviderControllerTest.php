@@ -32,11 +32,11 @@ it('creates, lists, updates and deletes a provider without ever returning its ke
         ->assertJsonPath('0.name', 'OpenAI TTS')
         ->assertJsonMissingPath('0.api_key');
 
-    $this->actingAs($user)->putJson(route('voice-providers.update', ['id' => $providerId]), [
+    $this->actingAs($user)->patchJson(route('voice-providers.update', ['provider' => $providerId]), [
         'name' => 'OpenAI Speech',
     ])->assertSuccessful()->assertJsonPath('name', 'OpenAI Speech');
 
-    $this->actingAs($user)->deleteJson(route('voice-providers.destroy', ['id' => $providerId]))->assertSuccessful();
+    $this->actingAs($user)->deleteJson(route('voice-providers.destroy', ['provider' => $providerId]))->assertSuccessful();
 
     expect(VoiceProvider::count())->toBe(0);
 });
@@ -64,7 +64,7 @@ it('creates, updates and deletes a model under a provider', function () {
     $modelId = $created->json('id');
     expect(VoiceModel::findOrFail($modelId)->provider_id)->toBe($provider->id);
 
-    $this->actingAs($user)->putJson(route('voice-models.update', ['provider' => $provider->id, 'model' => $modelId]), [
+    $this->actingAs($user)->patchJson(route('voice-models.update', ['provider' => $provider->id, 'model' => $modelId]), [
         'voices' => ['tara', 'leo'],
     ])->assertSuccessful();
 
@@ -81,7 +81,7 @@ it('hides another user\'s providers and models', function () {
     $model = VoiceModel::factory()->for(VoiceProvider::factory()->for($owner), 'provider')->create();
 
     $this->actingAs($intruder)->getJson(route('voice-providers.index'))->assertSuccessful()->assertJsonCount(0);
-    $this->actingAs($intruder)->putJson(route('voice-providers.update', ['id' => $model->provider_id]), ['name' => 'Taken'])->assertNotFound();
+    $this->actingAs($intruder)->patchJson(route('voice-providers.update', ['provider' => $model->provider_id]), ['name' => 'Taken'])->assertNotFound();
     $this->actingAs($intruder)->postJson(route('voice-models.store', ['provider' => $model->provider_id]), ['name' => 'Extra', 'endpoint' => 'extra'])->assertNotFound();
     $this->actingAs($intruder)->deleteJson(route('voice-models.destroy', ['provider' => $model->provider_id, 'model' => $model->id]))->assertNotFound();
 
@@ -92,7 +92,7 @@ it('selects the assistant\'s voice model', function () {
     $assistantUser = AssistantUser::factory()->create();
     $model = VoiceModel::factory()->for(VoiceProvider::factory()->for($assistantUser->user), 'provider')->create();
 
-    $this->actingAs($assistantUser->user)->putJson(route('settings.selectVoiceModel', ['assistant' => $assistantUser->assistant_id]), [
+    $this->actingAs($assistantUser->user)->putJson(route('settings.update', ['assistant' => $assistantUser->assistant_id]), [
         'tts_model_id' => $model->id,
     ])->assertSuccessful();
 
@@ -103,7 +103,7 @@ it('refuses to select another user\'s voice model', function () {
     $assistantUser = AssistantUser::factory()->create();
     $foreignModel = VoiceModel::factory()->create();
 
-    $this->actingAs($assistantUser->user)->putJson(route('settings.selectVoiceModel', ['assistant' => $assistantUser->assistant_id]), [
+    $this->actingAs($assistantUser->user)->putJson(route('settings.update', ['assistant' => $assistantUser->assistant_id]), [
         'tts_model_id' => $foreignModel->id,
     ])->assertUnprocessable()->assertJsonValidationErrors('tts_model_id');
 });
@@ -113,10 +113,10 @@ it('saves the prompt of a provider and of a model', function () {
     $model = VoiceModel::factory()->for(VoiceProvider::factory()->for($user), 'provider')->create();
     $this->actingAs($user);
 
-    $this->patchJson(route('voice-providers.updatePrompt', ['id' => $model->provider_id]), [
+    $this->patchJson(route('voice-providers.update', ['provider' => $model->provider_id]), [
         'prompt' => ['instructions' => ['Use <laugh> sparingly.']],
     ])->assertSuccessful();
-    $this->patchJson(route('voice-models.updatePrompt', ['provider' => $model->provider_id, 'model' => $model->id]), [
+    $this->patchJson(route('voice-models.update', ['provider' => $model->provider_id, 'model' => $model->id]), [
         'prompt' => ['tts instructions' => 'Speak slowly.'],
     ])->assertSuccessful();
 
@@ -131,9 +131,27 @@ it('saves the prompt of a provider and of a model', function () {
 it('rejects a provider prompt without named sections', function () {
     $provider = VoiceProvider::factory()->create();
 
-    $this->actingAs($provider->user)->patchJson(route('voice-providers.updatePrompt', ['id' => $provider->id]), [
+    $this->actingAs($provider->user)->patchJson(route('voice-providers.update', ['provider' => $provider->id]), [
         'prompt' => ['one line', 'another line'],
     ])->assertUnprocessable()->assertJsonValidationErrors(['prompt' => 'must be an object with named keys']);
+});
+
+it('rejects a model prompt without named sections', function () {
+    $model = VoiceModel::factory()->create();
+
+    $this->actingAs($model->provider->user)->patchJson(route('voice-models.update', ['provider' => $model->provider_id, 'model' => $model->id]), [
+        'prompt' => ['one line', 'another line'],
+    ])->assertUnprocessable()->assertJsonValidationErrors(['prompt' => 'must be an object with named keys']);
+});
+
+it('clears the prompt of a model when its last section is removed', function () {
+    $model = VoiceModel::factory()->create(['prompt' => ['tts instructions' => 'Speak slowly.']]);
+
+    $this->actingAs($model->provider->user)->patchJson(route('voice-models.update', ['provider' => $model->provider_id, 'model' => $model->id]), [
+        'prompt' => [],
+    ])->assertSuccessful();
+
+    expect($model->fresh()->prompt)->toBe([]);
 });
 
 it('speaks with the latest voice model and voice chosen on the page', function () {
@@ -146,12 +164,12 @@ it('speaks with the latest voice model and voice chosen on the page', function (
     Http::fake(['fake-tts.test/*' => Http::response('audio-bytes')]);
     $this->actingAs($assistantUser->user);
 
-    $this->putJson(route('settings.selectVoiceModel', $assistant), ['tts_model_id' => $firstModel->id])->assertSuccessful();
-    $this->putJson(route('settings.updateVoice', $assistant), ['tts_voice' => 'leo'])->assertSuccessful();
+    $this->putJson(route('settings.update', $assistant), ['tts_model_id' => $firstModel->id])->assertSuccessful();
+    $this->putJson(route('settings.update', $assistant), ['tts_voice' => 'leo'])->assertSuccessful();
     $this->postJson(route('voice.synthesize', $assistant), ['text' => 'Hello'])->assertSuccessful()->assertContent('audio-bytes');
 
-    $this->putJson(route('settings.selectVoiceModel', $assistant), ['tts_model_id' => $secondModel->id])->assertSuccessful();
-    $this->putJson(route('settings.updateVoice', $assistant), ['tts_voice' => 'mia'])->assertSuccessful();
+    $this->putJson(route('settings.update', $assistant), ['tts_model_id' => $secondModel->id])->assertSuccessful();
+    $this->putJson(route('settings.update', $assistant), ['tts_voice' => 'mia'])->assertSuccessful();
     $this->postJson(route('voice.synthesize', $assistant), ['text' => 'Hello again'])->assertSuccessful();
 
     expect(Http::recorded()->map(fn (array $exchange) => $exchange[0]->data())->all())->toBe([

@@ -3,6 +3,7 @@
 namespace App\Services\AvatarBackground;
 
 use App\Actions\ComposeGenerationRequest;
+use App\Exceptions\ProviderFailed;
 use App\Models\Assistants\AssistantUser;
 use App\Models\Conversations\Conversation;
 use App\Services\LlmProviders\LlmManager;
@@ -28,7 +29,7 @@ class AvatarBackgroundPromptEnhancer
     /**
      * @return array{floor: string, surroundings: string}
      *
-     * @throws \RuntimeException if the underlying LLM request fails
+     * @throws ProviderFailed if the underlying LLM request fails
      */
     public function enhance(string $rawDescription, AssistantUser $assistantUser, Conversation $conversation): array
     {

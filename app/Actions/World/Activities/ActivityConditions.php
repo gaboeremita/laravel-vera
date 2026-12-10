@@ -30,19 +30,9 @@ class ActivityConditions
             'all' => collect($value)->every(fn ($child) => $this->holds(is_array($child) ? $child : null, $use, $state)),
             'any' => collect($value)->contains(fn ($child) => $this->holds(is_array($child) ? $child : null, $use, $state)),
             'not' => ! $this->holds(is_array($value) ? $value : null, $use, $state),
-            'has' => $state->holds((int) ($value['item'] ?? 0), (int) ($value['atLeast'] ?? 1)),
-            'credits' => $state->hasCredits((int) ($value['atLeast'] ?? 0)),
-            'knows' => $state->knows((int) $value),
-            'acknowledged' => $state->acknowledged((int) ($value['fact'] ?? 0), (int) ($value['resident'] ?? 0)),
-            'flag' => is_array($value) && $state->questEndedWithFlag((string) ($value['quest'] ?? ''), (string) ($value['name'] ?? '')),
-            'sentiment' => $this->withinBounds($state->sentiment((int) ($value['resident'] ?? 0), (string) ($value['kind'] ?? '')), $value),
-            'questState' => $state->questState((string) ($value['quest'] ?? '')) === ($value['state'] ?? null),
-            'declinedTimes' => $state->declinedTimes((string) ($value['quest'] ?? '')) >= (int) ($value['atLeast'] ?? 1),
-            'gaveTo' => $state->gaveTo((int) ($value['resident'] ?? 0), (int) ($value['item'] ?? 0)) >= (int) ($value['atLeast'] ?? 1),
-            'spentWith' => $state->spentWith((int) ($value['resident'] ?? 0)) >= (int) ($value['atLeast'] ?? 1),
             'objectState' => $use->objectState()->has((string) $value),
             'narrator' => true,
-            default => false,
+            default => $state->meets($kind, $value),
         };
     }
 
@@ -145,14 +135,5 @@ class ActivityConditions
         }
 
         return in_array($kind, ['has', 'gaveTo'], true) && (int) ($value['item'] ?? 0) === $itemId ? null : $condition;
-    }
-
-    /**
-     * @param  array{atLeast?: float|int, atMost?: float|int}  $bounds
-     */
-    private function withinBounds(float $sentiment, array $bounds): bool
-    {
-        return (! isset($bounds['atLeast']) || $sentiment >= $bounds['atLeast'])
-            && (! isset($bounds['atMost']) || $sentiment <= $bounds['atMost']);
     }
 }

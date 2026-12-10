@@ -27,7 +27,7 @@ class WorldQuestTools implements ReportsTurnOutcome, ToolProvider
     public function tools(ChatTurnContext $turn): array
     {
         $world = $turn->world();
-        $resident = $world?->sessionResident();
+        $resident = $world?->resident;
         if ($resident === null || ! $turn->supportsTools() || ! ($turn->assistant->body->trades() || $turn->turnMode === TurnMode::Creator)) {
             return [];
         }
@@ -71,7 +71,7 @@ class WorldQuestTools implements ReportsTurnOutcome, ToolProvider
     public function outcome(ChatTurnContext $turn, string $reply): array
     {
         $world = $turn->world();
-        $resident = $world?->sessionResident();
+        $resident = $world?->resident;
         if ($resident !== null) {
             PlayerTalkedTo::dispatch($world->session->id, $resident->id);
         }

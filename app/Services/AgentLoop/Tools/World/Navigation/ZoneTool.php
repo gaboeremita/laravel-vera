@@ -21,8 +21,8 @@ class ZoneTool extends WorldTool
         return [
             'type' => 'object',
             'properties' => [
-                'activity' => ['type' => 'string', 'enum' => $this->toolbox->zoneActivityIds(), 'description' => 'The id of an activity the place you are in offers.'],
-                'pose' => $this->toolbox->poseParameter(),
+                'activity' => ['type' => 'string', 'enum' => $this->toolbox->places->zoneActivityIds(), 'description' => 'The id of an activity the place you are in offers.'],
+                'pose' => $this->toolbox->poses->parameter(),
             ],
             'required' => ['activity'],
         ];
@@ -31,10 +31,9 @@ class ZoneTool extends WorldTool
     public function handle(array $arguments): array
     {
         $written = (string) ($arguments['activity'] ?? '');
-        $zones = $this->toolbox->residentZoneChain !== [] ? $this->toolbox->residentZoneChain : $this->toolbox->zones();
+        $zones = $this->toolbox->places->residentZones() ?: $this->toolbox->places->zones();
 
-        $activity = collect($zones)->flatMap(fn (array $zone) => $zone['activities'])
-            ->first(fn (array $candidate) => $this->toolbox->sameName($candidate['id'], $written) || $this->toolbox->sameName($candidate['name'], $written));
+        $activity = $this->toolbox->places->activityInZones($zones, $written);
 
         if ($activity === null) {
             $offered = collect($zones)->flatMap(fn (array $zone) => collect($zone['activities'])->pluck('id'));
@@ -47,8 +46,8 @@ class ZoneTool extends WorldTool
         }
 
         $chosenPose = trim((string) ($arguments['pose'] ?? ''));
-        $pose = $this->toolbox->poseForActivity($activity, $chosenPose);
-        $poseNote = $this->toolbox->unfittingPoseNote($activity, $chosenPose);
+        $pose = $this->toolbox->poses->forActivity($activity, $chosenPose);
+        $poseNote = $this->toolbox->poses->unfittingNote($activity, $chosenPose);
         $this->toolbox->choose(['verb' => 'zone', 'target' => null, 'activity' => $activity['id'], 'pose' => $pose]);
 
         return ['status' => 'started', 'note' => "You start to {$activity['name']}.".($poseNote !== null ? " {$poseNote}" : '')];

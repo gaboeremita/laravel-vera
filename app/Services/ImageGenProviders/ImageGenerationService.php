@@ -2,6 +2,7 @@
 
 namespace App\Services\ImageGenProviders;
 
+use App\Exceptions\ProviderFailed;
 use App\Models\Assistants\AssistantUser;
 use App\Models\Conversations\Conversation;
 
@@ -15,7 +16,7 @@ class ImageGenerationService
     /**
      * @return array{enhancedPrompt: string, imageData: string}
      *
-     * @throws \RuntimeException|\InvalidArgumentException if enhancement or generation fails
+     * @throws ProviderFailed|\InvalidArgumentException if enhancement or generation fails
      */
     public function generate(AssistantUser $assistantUser, Conversation $conversation, string $rawPrompt): array
     {

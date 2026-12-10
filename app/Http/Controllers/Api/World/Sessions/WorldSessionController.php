@@ -17,7 +17,7 @@ use App\Models\World\Sessions\WorldSession;
 use App\Models\World\Sessions\WorldSessionObject;
 use App\Models\World\Sessions\WorldSessionResident;
 use App\Models\World\World;
-use App\Traits\ResolvesWorldUser;
+use App\Models\World\WorldUser;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
@@ -25,13 +25,9 @@ use Illuminate\Validation\ValidationException;
 
 class WorldSessionController extends Controller
 {
-    use ResolvesWorldUser;
-
-    public function index(Request $request, int $world): JsonResponse
+    public function index(Request $request, World $world): JsonResponse
     {
-        $worldUser = $this->resolveWorldUser($request, $world);
-
-        $sessions = $worldUser->sessions()
+        $sessions = $this->worldUser($request, $world)->sessions()
             ->with(['residentStates', 'objectStates'])
             ->withCount('conversations')
             ->orderByDesc('updated_at')
@@ -67,13 +63,13 @@ class WorldSessionController extends Controller
         return response()->json($sessions);
     }
 
-    public function store(Request $request, int $world, StockSession $stockSession, SyncSessionQuests $syncSessionQuests, AnnounceZonesEntered $announceZonesEntered): JsonResponse
+    public function store(Request $request, World $world, StockSession $stockSession, SyncSessionQuests $syncSessionQuests, AnnounceZonesEntered $announceZonesEntered): JsonResponse
     {
-        $worldUser = $this->resolveWorldUser($request, $world);
-        $spawn = $this->requireSpawn($worldUser->world);
+        $worldUser = $this->worldUser($request, $world);
+        $spawn = $this->requireSpawn($world);
 
-        $session = DB::transaction(function () use ($worldUser, $spawn, $stockSession): WorldSession {
-            $session = $worldUser->sessions()->create(['title' => 'New session', 'region_id' => $worldUser->world->spawn_region_id, 'position' => $spawn['arrival'], 'arrival_facing' => $spawn['facing']]);
+        $session = DB::transaction(function () use ($worldUser, $world, $spawn, $stockSession): WorldSession {
+            $session = $worldUser->sessions()->create(['title' => 'New session', 'region_id' => $world->spawn_region_id, 'position' => $spawn['arrival'], 'arrival_facing' => $spawn['facing']]);
             $stockSession->handle($session);
 
             return $session;
@@ -81,7 +77,7 @@ class WorldSessionController extends Controller
 
         $syncSessionQuests->handle($session);
         PlayerEnteredRegion::dispatch($session->id, $session->region_id);
-        $announceZonesEntered->handle($session->id, $worldUser->world->spawnRegion, null, $spawn['arrival']);
+        $announceZonesEntered->handle($session->id, $world->spawnRegion, null, $spawn['arrival']);
 
         return response()->json($session, 201);
     }
@@ -89,52 +85,41 @@ class WorldSessionController extends Controller
     /**
      * Puts a session whose region no longer exists in front of the spawn point.
      */
-    public function resume(Request $request, int $world, int $session, SyncSessionQuests $syncSessionQuests, WithdrawQuestOffers $withdrawQuestOffers): JsonResponse
+    public function resume(World $world, WorldSession $session, SyncSessionQuests $syncSessionQuests, WithdrawQuestOffers $withdrawQuestOffers): JsonResponse
     {
-        $worldUser = $this->resolveWorldUser($request, $world);
-        $worldSession = $worldUser->sessions()->findOrFail($session);
-        $worldSession->handoverRequests()->where('status', HandoverRequestStatus::Pending)->update(['status' => HandoverRequestStatus::Cancelled, 'answered_at' => now()]);
-        $withdrawQuestOffers->handle($worldSession->questOffers());
+        $session->handoverRequests()->where('status', HandoverRequestStatus::Pending)->update(['status' => HandoverRequestStatus::Cancelled, 'answered_at' => now()]);
+        $withdrawQuestOffers->handle($session->questOffers());
 
-        if ($worldSession->region_id === null) {
-            $spawn = $this->requireSpawn($worldUser->world);
-            $worldSession->update(['region_id' => $worldUser->world->spawn_region_id, 'position' => $spawn['arrival'], 'arrival_facing' => $spawn['facing']]);
+        if ($session->region_id === null) {
+            $spawn = $this->requireSpawn($world);
+            $session->update(['region_id' => $world->spawn_region_id, 'position' => $spawn['arrival'], 'arrival_facing' => $spawn['facing']]);
         }
 
-        $syncSessionQuests->handle($worldSession);
+        $syncSessionQuests->handle($session);
 
-        return response()->json(['regionId' => $worldSession->region_id, 'position' => $worldSession->position, 'arrivalFacing' => $worldSession->arrival_facing]);
+        return response()->json(['regionId' => $session->region_id, 'position' => $session->position, 'arrivalFacing' => $session->arrival_facing]);
     }
 
-    public function travel(TravelRequest $request, int $world, int $session, TravelThroughPassage $travelThroughPassage): JsonResponse
+    public function travel(TravelRequest $request, World $world, WorldSession $session, TravelThroughPassage $travelThroughPassage): JsonResponse
     {
-        $worldUser = $this->resolveWorldUser($request, $world);
-        $worldSession = $worldUser->sessions()->findOrFail($session);
-        $followerIds = $request->validated('followerIds', []);
-        $followers = $worldUser->world->residents()->with('assistant')->findMany($followerIds);
-        abort_if($followers->count() !== count($followerIds), 404);
+        $followers = $world->residents()->with('assistant')->findOrFail($request->validated('followerIds', []));
 
-        return response()->json($travelThroughPassage->handle($worldSession, $request->integer('regionId'), $request->validated('passageId'), $followers));
+        return response()->json($travelThroughPassage->handle($session, $request->integer('regionId'), $request->validated('passageId'), $followers));
     }
 
-    public function update(Request $request, int $world, int $session): JsonResponse
+    public function update(Request $request, World $world, WorldSession $session): JsonResponse
     {
-        $worldUser = $this->resolveWorldUser($request, $world);
-
         $validated = $request->validate([
             'title' => ['required', 'string', 'max:100'],
         ]);
 
-        $worldSession = $worldUser->sessions()->findOrFail($session);
-        $worldSession->update(['title' => $validated['title']]);
+        $session->update(['title' => $validated['title']]);
 
-        return response()->json($worldSession);
+        return response()->json($session);
     }
 
-    public function updatePosition(Request $request, int $world, int $session, AnnounceZonesEntered $announceZonesEntered): JsonResponse
+    public function updatePosition(Request $request, World $world, WorldSession $session, AnnounceZonesEntered $announceZonesEntered): JsonResponse
     {
-        $worldUser = $this->resolveWorldUser($request, $world);
-
         $validated = $request->validate([
             'position' => ['required', 'array:x,y,z'],
             'position.x' => ['required', 'numeric'],
@@ -142,26 +127,27 @@ class WorldSessionController extends Controller
             'position.z' => ['required', 'numeric'],
         ]);
 
-        $worldSession = $worldUser->sessions()->findOrFail($session);
-        $from = $worldSession->position;
-        $worldSession->update(['position' => $validated['position'], 'arrival_facing' => null]);
-        $region = $worldSession->region()->first();
+        $from = $session->position;
+        $session->update(['position' => $validated['position'], 'arrival_facing' => null]);
+        $region = $session->region()->first();
         if ($region !== null) {
-            $announceZonesEntered->handle($worldSession->id, $region, $from, $validated['position']);
+            $announceZonesEntered->handle($session->id, $region, $from, $validated['position']);
         }
 
-        return response()->json($worldSession);
+        return response()->json($session);
     }
 
-    public function destroy(Request $request, int $world, int $session, DeleteItem $deleteItem): JsonResponse
+    public function destroy(World $world, WorldSession $session, DeleteItem $deleteItem): JsonResponse
     {
-        $worldUser = $this->resolveWorldUser($request, $world);
-
-        $worldSession = $worldUser->sessions()->findOrFail($session);
-        Item::where('world_session_id', $worldSession->id)->get()->each(fn (Item $item) => $deleteItem->handle($item));
-        $worldSession->delete();
+        Item::where('world_session_id', $session->id)->get()->each(fn (Item $item) => $deleteItem->handle($item));
+        $session->delete();
 
         return response()->json(status: 204);
+    }
+
+    private function worldUser(Request $request, World $world): WorldUser
+    {
+        return $world->worldUsers()->whereBelongsTo($request->user())->firstOrFail();
     }
 
     /**

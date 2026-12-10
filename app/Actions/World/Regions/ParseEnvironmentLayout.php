@@ -2,7 +2,7 @@
 
 namespace App\Actions\World\Regions;
 
-use App\Actions\World\Navigation\ResolveWorldState;
+use App\DTOs\World\RegionLayout;
 
 class ParseEnvironmentLayout
 {
@@ -18,8 +18,6 @@ class ParseEnvironmentLayout
 
     /** @var array<int, array{node: string, reason: string}> */
     private array $warnings = [];
-
-    public function __construct(private readonly ResolveWorldState $resolveWorldState) {}
 
     /**
      * @return array{layout: array{floors: array, zones: array, objects: array, passages: array}, warnings: array<int, array{node: string, reason: string}>}
@@ -41,8 +39,9 @@ class ParseEnvironmentLayout
 
         $layout = ['floors' => $this->floors($markers), 'zones' => [], 'objects' => []];
         $layout['zones'] = $this->zones($markers, $layout['floors']);
-        $layout['objects'] = $this->objects($markers, $layout);
-        $layout['passages'] = $this->passages($markers, $layout);
+        $zones = new RegionLayout($layout);
+        $layout['objects'] = $this->objects($markers, $zones);
+        $layout['passages'] = $this->passages($markers, $zones);
 
         return ['layout' => $layout, 'warnings' => $this->warnings];
     }
@@ -247,7 +246,7 @@ class ParseEnvironmentLayout
         }, $local);
     }
 
-    private function objects(array $markers, array $layout): array
+    private function objects(array $markers, RegionLayout $zones): array
     {
         $objects = [];
         $spotIds = [];
@@ -265,7 +264,7 @@ class ParseEnvironmentLayout
             }
 
             $position = $this->position($marker['matrix']);
-            $zone = $this->resolveWorldState->zoneAt($layout, $position);
+            $zone = $zones->zoneAt($position);
 
             $objects[] = [
                 'id' => $vera['id'],
@@ -333,7 +332,7 @@ class ParseEnvironmentLayout
     /**
      * @return array<int, array{id: string, name: string, position: array{x: float, y: float, z: float}, facing: float, radius: float, arrival: array{x: float, y: float, z: float}, zoneId: ?string}>
      */
-    private function passages(array $markers, array $layout): array
+    private function passages(array $markers, RegionLayout $zones): array
     {
         $passages = [];
 
@@ -351,7 +350,7 @@ class ParseEnvironmentLayout
             $position = $this->position($marker['matrix']);
             [$dx, , $dz] = $this->transformDirection($marker['matrix'], [0, 0, 1]);
             $facing = atan2($dx, $dz);
-            $zone = $this->resolveWorldState->zoneAt($layout, $position);
+            $zone = $zones->zoneAt($position);
 
             $passages[] = [
                 'id' => $marker['vera']['id'],

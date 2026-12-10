@@ -3,26 +3,20 @@
 namespace App\Http\Controllers\Api\Assistants;
 
 use App\Http\Controllers\Controller;
+use App\Models\Assistants\AssistantUser;
 use App\Rules\ValidPromptStructure;
-use App\Traits\ResolvesAssistantUser;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 
 class AssistantMemoryPromptController extends Controller
 {
-    use ResolvesAssistantUser;
-
-    public function show(Request $request, int $assistant): JsonResponse
+    public function show(AssistantUser $assistantUser): JsonResponse
     {
-        $assistantUser = $this->resolveAssistantUser($request, $assistant);
-
         return response()->json($assistantUser->memory_prompt ?? (object) []);
     }
 
-    public function update(Request $request, int $assistant): JsonResponse
+    public function update(Request $request, AssistantUser $assistantUser): JsonResponse
     {
-        $assistantUser = $this->resolveAssistantUser($request, $assistant);
-
         $validated = $request->validate([
             'memory_prompt' => [
                 'present',

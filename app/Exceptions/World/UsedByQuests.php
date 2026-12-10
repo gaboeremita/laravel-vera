@@ -3,6 +3,7 @@
 namespace App\Exceptions\World;
 
 use App\Models\World\Quests\Quest;
+use Illuminate\Contracts\Debug\ShouldntReport;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Support\Collection;
 use RuntimeException;
@@ -11,7 +12,7 @@ use RuntimeException;
  * Something can't be deleted while quests name it, since their conditions
  * would silently change meaning.
  */
-class UsedByQuests extends RuntimeException
+class UsedByQuests extends RuntimeException implements ShouldntReport
 {
     /**
      * @param  Collection<int, Quest>  $quests

@@ -16,7 +16,7 @@ test('a single get_current_datetime call is incorporated into the final answer',
     ]);
 
     $response = $this->actingAs($user)->postJson(
-        route('conversations.sendMessage', ['assistant' => $assistant->id, 'id' => $conversation->id]),
+        route('conversations.sendMessage', ['assistant' => $assistant->id, 'conversation' => $conversation->id]),
         ['message' => ['content' => 'What is today\'s date?']],
     );
 
@@ -43,7 +43,7 @@ test('a single basic_calculator call is incorporated into the final answer', fun
     ]);
 
     $response = $this->actingAs($user)->postJson(
-        route('conversations.sendMessage', ['assistant' => $assistant->id, 'id' => $conversation->id]),
+        route('conversations.sendMessage', ['assistant' => $assistant->id, 'conversation' => $conversation->id]),
         ['message' => ['content' => 'What is 78 times 3?']],
     );
 
@@ -59,7 +59,7 @@ test('a task needing no tool is answered directly', function () {
     ]);
 
     $response = $this->actingAs($user)->postJson(
-        route('conversations.sendMessage', ['assistant' => $assistant->id, 'id' => $conversation->id]),
+        route('conversations.sendMessage', ['assistant' => $assistant->id, 'conversation' => $conversation->id]),
         ['message' => ['content' => 'What do you think about pineapple on pizza?']],
     );
 
@@ -77,7 +77,7 @@ test('a non-agent-mode assistant is entirely unaffected', function () {
     ]);
 
     $response = $this->actingAs($user)->postJson(
-        route('conversations.sendMessage', ['assistant' => $assistant->id, 'id' => $conversation->id]),
+        route('conversations.sendMessage', ['assistant' => $assistant->id, 'conversation' => $conversation->id]),
         ['message' => ['content' => 'Hello']],
     );
 
@@ -103,7 +103,7 @@ test('thinking from every agent loop step is saved on the reply and returned', f
     ]);
 
     $response = $this->actingAs($user)->postJson(
-        route('conversations.sendMessage', ['assistant' => $assistant->id, 'id' => $conversation->id]),
+        route('conversations.sendMessage', ['assistant' => $assistant->id, 'conversation' => $conversation->id]),
         ['message' => ['content' => 'What is today\'s date?']],
     );
 
@@ -124,12 +124,12 @@ test('the tool calls of a reply are saved on it and come back when the conversat
     ]);
 
     $this->actingAs($user)->postJson(
-        route('conversations.sendMessage', ['assistant' => $assistant->id, 'id' => $conversation->id]),
+        route('conversations.sendMessage', ['assistant' => $assistant->id, 'conversation' => $conversation->id]),
         ['message' => ['content' => 'What is today\'s date?']],
     )->assertSuccessful();
 
     $reply = collect($this->actingAs($user)->getJson(
-        route('conversations.show', ['assistant' => $assistant->id, 'id' => $conversation->id]),
+        route('conversations.show', ['assistant' => $assistant->id, 'conversation' => $conversation->id]),
     )->assertSuccessful()->json('messages'))->firstWhere('role', 'assistant');
 
     expect($reply['tool_calls'])->toHaveCount(1);
@@ -148,7 +148,7 @@ test('the reasoning before a tool call is sent back on the request after the too
     ]);
 
     $this->actingAs($user)->postJson(
-        route('conversations.sendMessage', ['assistant' => $assistant->id, 'id' => $conversation->id]),
+        route('conversations.sendMessage', ['assistant' => $assistant->id, 'conversation' => $conversation->id]),
         ['message' => ['content' => 'What is today\'s date?']],
     )->assertSuccessful();
 
@@ -169,7 +169,7 @@ test('text written alongside a tool call is kept in the final reply', function (
     ]);
 
     $response = $this->actingAs($user)->postJson(
-        route('conversations.sendMessage', ['assistant' => $assistant->id, 'id' => $conversation->id]),
+        route('conversations.sendMessage', ['assistant' => $assistant->id, 'conversation' => $conversation->id]),
         ['message' => ['content' => 'What is today\'s date?']],
     );
 

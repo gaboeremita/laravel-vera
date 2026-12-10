@@ -36,15 +36,15 @@ class WorldResource extends JsonResource
             'regions' => $this->whenLoaded('regions', fn () => $this->regions->map(fn (Region $region) => [
                 'id' => $region->id,
                 'name' => $region->name,
-                'passages' => collect($region->layout['passages'] ?? [])->map(fn (array $passage) => ['id' => $passage['id'], 'name' => $passage['name']])->values(),
+                'passages' => collect($region->regionLayout()->passages)->map(fn (array $passage) => ['id' => $passage['id'], 'name' => $passage['name']])->values(),
                 'links' => $region->passageLinks->map(fn (PassageLink $link) => [
                     'passageId' => $link->passage_id,
                     'targetRegionId' => $link->target_region_id,
                     'targetPassageId' => $link->target_passage_id,
                 ])->values(),
                 'warnings' => [
-                    'noPassages' => empty($region->layout['passages']),
-                    'unlinkedPassages' => count($region->layout['passages'] ?? []) - $region->passageLinks->count(),
+                    'noPassages' => $region->regionLayout()->passages === [],
+                    'unlinkedPassages' => count($region->regionLayout()->passages) - $region->passageLinks->count(),
                 ],
             ])->values()),
             'residents' => $this->whenLoaded('residents', fn () => WorldResidentResource::collection($this->residents)),

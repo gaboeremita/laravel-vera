@@ -4,6 +4,7 @@ namespace App\Services\AgentLoop\Tools\World\Facts;
 
 use App\Contracts\AgentTool;
 use App\Events\World\Quests\FactAcknowledged;
+use App\Helpers\Names;
 use App\Models\World\Facts\Fact;
 use App\Models\World\Facts\FactAcknowledgement;
 use App\Models\World\Residents\WorldResident;
@@ -41,8 +42,7 @@ class AcknowledgeTool implements AgentTool
 
     public function handle(array $arguments): array
     {
-        $wanted = mb_strtolower(trim((string) ($arguments['fact'] ?? '')));
-        $fact = $this->knownFacts()->first(fn (Fact $candidate) => mb_strtolower($candidate->topic) === $wanted)
+        $fact = $this->knownFacts()->first(fn (Fact $candidate) => Names::same($candidate->topic, (string) ($arguments['fact'] ?? '')))
             ?? throw new RuntimeException('The user hasn\'t learned that, so they couldn\'t have told you.');
 
         $acknowledgement = FactAcknowledgement::firstOrCreate(['world_session_id' => $this->session->id, 'fact_id' => $fact->id, 'world_resident_id' => $this->resident->id]);

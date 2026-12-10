@@ -2,6 +2,7 @@
 
 namespace App\Services\AgentLoop\Tools\World\Navigation;
 
+use App\Helpers\Names;
 use App\Services\AgentLoop\Tools\World\WorldTool;
 use App\Services\AgentLoop\Tools\World\WorldToolbox;
 
@@ -22,7 +23,7 @@ class GoToTool extends WorldTool
         return [
             'type' => 'object',
             'properties' => [
-                'target' => ['type' => 'string', 'enum' => [WorldToolbox::USER_TARGET, ...$this->toolbox->targetIds()], 'description' => 'The id of the place, thing or spot to walk to, or "user" to go to the user.'],
+                'target' => ['type' => 'string', 'enum' => [WorldToolbox::USER_TARGET, ...$this->toolbox->places->targetIds()], 'description' => 'The id of the place, thing or spot to walk to, or "user" to go to the user.'],
             ],
             'required' => ['target'],
         ];
@@ -31,13 +32,13 @@ class GoToTool extends WorldTool
     public function handle(array $arguments): array
     {
         $written = (string) ($arguments['target'] ?? '');
-        if ($this->toolbox->sameName(WorldToolbox::USER_TARGET, $written)) {
+        if (Names::same(WorldToolbox::USER_TARGET, $written)) {
             $this->toolbox->choose(['verb' => 'go_to', 'target' => WorldToolbox::USER_TARGET, 'activity' => null]);
 
             return ['status' => 'started', 'note' => 'You are going to the user.'];
         }
 
-        $target = $this->toolbox->findTarget($written);
+        $target = $this->toolbox->places->findTarget($written);
         if ($target === null) {
             throw new \RuntimeException(sprintf('There is no place, thing or spot called "%s" here. Use one of the ids from the go_to tool.', $written));
         }

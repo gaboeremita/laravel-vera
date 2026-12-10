@@ -68,7 +68,7 @@ export default function ConversationList({ assistantId, conversations, onSelect,
 
 	const handleDelete = async (id) => {
 		try {
-			await api.delete(route('conversations.destroy', { assistant: assistantId, id }));
+			await api.delete(route('conversations.destroy', { assistant: assistantId, conversation: id }));
 			setPendingDeleteId(null);
 			onDelete(id);
 		} catch {

@@ -35,6 +35,7 @@ class ResolveSpotStacking
         $names = $region->world->residents()->with('assistant')->get()
             ->mapWithKeys(fn (WorldResident $candidate) => [(string) $candidate->id => $candidate->assistant->name])
             ->put('user', 'the user');
+        $layout = $region->regionLayout();
         $self = (string) $resident->id;
         $phrases = [];
 
@@ -44,7 +45,7 @@ class ResolveSpotStacking
                 continue;
             }
 
-            $object = $this->objectWithSpot($region, $spotId);
+            $object = $layout->objectWithSpot($spotId);
             if ($object === null) {
                 throw ValidationException::withMessages(["stackedSpots.{$index}.spotId" => 'There is no spot with this id in the world.']);
             }
@@ -60,16 +61,5 @@ class ResolveSpotStacking
         }
 
         return $phrases;
-    }
-
-    private function objectWithSpot(Region $region, string $spotId): ?array
-    {
-        foreach ($region->layout['objects'] ?? [] as $object) {
-            if (collect($object['spots'])->contains('id', $spotId)) {
-                return $object;
-            }
-        }
-
-        return null;
     }
 }

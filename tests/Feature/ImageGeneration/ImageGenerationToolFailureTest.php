@@ -17,7 +17,7 @@ test('a failing image generation surfaces a clear failure instead of hanging', f
     ]);
 
     $response = $this->actingAs($user)->postJson(
-        route('conversations.sendMessage', ['assistant' => $assistant->id, 'id' => $conversation->id]),
+        route('conversations.sendMessage', ['assistant' => $assistant->id, 'conversation' => $conversation->id]),
         ['message' => ['content' => 'show me a cat']],
     );
 

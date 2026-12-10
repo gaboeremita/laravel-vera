@@ -37,32 +37,8 @@ export default function useDiscordSettings(addToast, assistantId) {
 	}, [assistantId, addToast]);
 
 	const setChannelTrigger = async (guild, channel, triggerMode) => {
-		const configuredChannels = guilds
-			.flatMap((g) => g.channels.map((c) => ({ ...c, guildId: g.id, guildName: g.name })))
-			.filter((c) => c.trigger_mode && c.trigger_mode !== 'off' && c.id !== channel.id)
-			.map((c) => ({
-				guild_id: c.guildId,
-				guild_name: c.guildName,
-				channel_id: c.id,
-				channel_name: c.name,
-				trigger_mode: c.trigger_mode,
-			}));
-
-		const nextChannels = triggerMode === 'off'
-			? configuredChannels
-			: [
-				...configuredChannels,
-				{
-					guild_id: guild.id,
-					guild_name: guild.name,
-					channel_id: channel.id,
-					channel_name: channel.name,
-					trigger_mode: triggerMode,
-				},
-			];
-
 		try {
-			const res = await api.put(route('settings.updateDiscord', { assistant: assistantId }), { channels: nextChannels });
+			const res = await api.put(route('discord.channels.update', { assistant: assistantId, channelId: channel.id }), { triggerMode });
 			if (!res.ok) throw new Error('Save failed');
 
 			setGuilds((prev) =>

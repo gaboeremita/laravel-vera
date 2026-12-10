@@ -3,9 +3,9 @@
 namespace App\Providers\Stt;
 
 use App\Contracts\SttProvider;
+use App\Exceptions\ProviderFailed;
 use Illuminate\Http\Client\ConnectionException;
 use Illuminate\Support\Facades\Http;
-use RuntimeException;
 
 class WhisperSttProvider implements SttProvider
 {
@@ -18,7 +18,7 @@ class WhisperSttProvider implements SttProvider
     public function transcribe(string $audio, string $filename = 'audio.wav'): string
     {
         if (empty($this->baseUrl) || empty($this->model)) {
-            throw new RuntimeException('STT is not configured (set AI_STT_URL and AI_STT_MODEL).');
+            throw new ProviderFailed('STT is not configured (set AI_STT_URL and AI_STT_MODEL).');
         }
 
         try {
@@ -29,17 +29,17 @@ class WhisperSttProvider implements SttProvider
                     'model' => $this->model,
                 ]);
         } catch (ConnectionException $e) {
-            throw new RuntimeException('Failed to connect to whisper.cpp: '.$e->getMessage());
+            throw new ProviderFailed('Failed to connect to whisper.cpp: '.$e->getMessage());
         }
 
         if ($response->failed()) {
-            throw new RuntimeException('Whisper transcription request failed: '.$response->body());
+            throw new ProviderFailed('Whisper transcription request failed: '.$response->body());
         }
 
         $text = $response->json('text');
 
         if ($text === null) {
-            throw new RuntimeException('Unexpected transcription response from whisper.cpp');
+            throw new ProviderFailed('Unexpected transcription response from whisper.cpp');
         }
 
         return trim($text);

@@ -17,7 +17,7 @@ test('a single generate_image call produces an image message and completes the t
     ]);
 
     $response = $this->actingAs($user)->postJson(
-        route('conversations.sendMessage', ['assistant' => $assistant->id, 'id' => $conversation->id]),
+        route('conversations.sendMessage', ['assistant' => $assistant->id, 'conversation' => $conversation->id]),
         ['message' => ['content' => 'show me a cyberpunk cat']],
     );
 

@@ -7,6 +7,7 @@ use App\Actions\World\Facts\ReviewReveal;
 use App\Contracts\AgentTool;
 use App\Enums\TurnMode;
 use App\Enums\World\RevealSource;
+use App\Helpers\Names;
 use App\Models\Conversations\Conversation;
 use App\Models\World\Facts\Fact;
 use App\Models\World\Facts\KnownFact;
@@ -66,8 +67,7 @@ class RevealTool implements AgentTool
 
     public function handle(array $arguments): array
     {
-        $wanted = mb_strtolower(trim((string) ($arguments['fact'] ?? '')));
-        $fact = $this->facts()->first(fn (Fact $candidate) => mb_strtolower($this->nameOf($candidate)) === $wanted)
+        $fact = $this->facts()->first(fn (Fact $candidate) => Names::same($this->nameOf($candidate), (string) ($arguments['fact'] ?? '')))
             ?? throw new RuntimeException(sprintf('You hold no secret about "%s".', $arguments['fact'] ?? ''));
         $reason = trim((string) ($arguments['reason'] ?? ''));
         if ($reason === '') {
@@ -125,7 +125,7 @@ class RevealTool implements AgentTool
     private function facts(): Collection
     {
         return $this->facts ??= $this->mode === TurnMode::Creator
-            ? Fact::with('holder.assistant')->whereHas('holder', fn ($query) => $query->where('world_id', $this->holder->world_id))->orderBy('topic')->get()
+            ? $this->session->facts()->with('holder.assistant')->orderBy('topic')->get()
             : $this->holder->facts()->orderBy('topic')->get();
     }
 

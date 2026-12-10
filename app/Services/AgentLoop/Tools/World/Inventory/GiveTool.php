@@ -5,6 +5,7 @@ namespace App\Services\AgentLoop\Tools\World\Inventory;
 use App\Actions\World\Inventory\DescribeHandover;
 use App\Actions\World\Inventory\TransferInventory;
 use App\Contracts\AgentTool;
+use App\Helpers\Names;
 use App\Models\World\Inventory\Inventory;
 use App\Models\World\Inventory\InventoryItem;
 use Illuminate\Database\Eloquent\Collection;
@@ -66,7 +67,7 @@ class GiveTool implements AgentTool
         $credits = $this->withCredits ? max(0, (int) ($arguments['credits'] ?? 0)) : 0;
         $items = [];
         foreach ($arguments['items'] ?? [] as $entry) {
-            $held = $this->givable()->first(fn (InventoryItem $candidate) => mb_strtolower($candidate->item->name) === mb_strtolower(trim((string) ($entry['item'] ?? ''))));
+            $held = $this->givable()->first(fn (InventoryItem $candidate) => Names::same($candidate->item->name, (string) ($entry['item'] ?? '')));
             if ($held === null) {
                 throw new RuntimeException(sprintf('You carry no "%s".', $entry['item'] ?? ''));
             }

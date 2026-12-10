@@ -2,6 +2,9 @@
 
 namespace App\Exceptions\World;
 
-use RuntimeException;
+use App\Exceptions\RequestRejected;
 
-class InsufficientInventory extends RuntimeException {}
+/**
+ * Whoever should hand over credits or items holds fewer than that.
+ */
+class InsufficientInventory extends RequestRejected {}

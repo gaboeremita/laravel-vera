@@ -30,7 +30,7 @@ it('uploads a card image and returns 201 with image_url', function () {
     $file = UploadedFile::fake()->image('card.png');
 
     $response = $this->actingAs($user)
-        ->postJson(route('assistants.image.store', ['id' => $assistant->id]), [
+        ->postJson(route('assistants.image.store', ['assistant' => $assistant->id]), [
             'image' => $file,
         ]);
 
@@ -44,7 +44,7 @@ it('rejects a non-image file with 422', function () {
     $file = UploadedFile::fake()->create('not-an-image.txt', 10);
 
     $response = $this->actingAs($user)
-        ->postJson(route('assistants.image.store', ['id' => $assistant->id]), [
+        ->postJson(route('assistants.image.store', ['assistant' => $assistant->id]), [
             'image' => $file,
         ]);
 
@@ -58,7 +58,7 @@ it('scopes card image upload to owner — another user gets 404', function () {
     $file = UploadedFile::fake()->image('card.png');
 
     $response = $this->actingAs($otherUser)
-        ->postJson(route('assistants.image.store', ['id' => $assistant->id]), [
+        ->postJson(route('assistants.image.store', ['assistant' => $assistant->id]), [
             'image' => $file,
         ]);
 
@@ -70,12 +70,12 @@ it('replaces an existing card image on re-upload', function () {
 
     $first = UploadedFile::fake()->image('first.png');
     $this->actingAs($user)
-        ->postJson(route('assistants.image.store', ['id' => $assistant->id]), ['image' => $first])
+        ->postJson(route('assistants.image.store', ['assistant' => $assistant->id]), ['image' => $first])
         ->assertStatus(201);
 
     $second = UploadedFile::fake()->image('second.png');
     $this->actingAs($user)
-        ->postJson(route('assistants.image.store', ['id' => $assistant->id]), ['image' => $second])
+        ->postJson(route('assistants.image.store', ['assistant' => $assistant->id]), ['image' => $second])
         ->assertStatus(201);
 
     expect(Image::where('imageable_id', $assistant->id)->where('imageable_type', (new Assistant)->getMorphClass())->count())->toBe(1);
@@ -87,11 +87,11 @@ it('deletes the card image and returns 200', function () {
 
     $file = UploadedFile::fake()->image('card.png');
     $this->actingAs($user)
-        ->postJson(route('assistants.image.store', ['id' => $assistant->id]), ['image' => $file])
+        ->postJson(route('assistants.image.store', ['assistant' => $assistant->id]), ['image' => $file])
         ->assertStatus(201);
 
     $response = $this->actingAs($user)
-        ->deleteJson(route('assistants.image.destroy', ['id' => $assistant->id]));
+        ->deleteJson(route('assistants.image.destroy', ['assistant' => $assistant->id]));
 
     $response->assertStatus(200);
     expect($assistant->fresh()->cardImage)->toBeNull();
@@ -101,7 +101,7 @@ it('returns 404 when deleting a non-existent card image', function () {
     [$user, $assistant] = setUpAssistantForImage();
 
     $response = $this->actingAs($user)
-        ->deleteJson(route('assistants.image.destroy', ['id' => $assistant->id]));
+        ->deleteJson(route('assistants.image.destroy', ['assistant' => $assistant->id]));
 
     $response->assertStatus(404);
 });
@@ -110,7 +110,7 @@ it('show returns vrm_original_name and image_url', function () {
     [$user, $assistant] = setUpAssistantForImage();
 
     $response = $this->actingAs($user)
-        ->getJson(route('assistants.show', ['id' => $assistant->id]));
+        ->getJson(route('assistants.show', ['assistant' => $assistant->id]));
 
     $response->assertStatus(200)
         ->assertJsonStructure(['vrm_original_name', 'image_url']);

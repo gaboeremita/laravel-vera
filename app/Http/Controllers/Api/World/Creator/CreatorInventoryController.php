@@ -5,13 +5,12 @@ namespace App\Http\Controllers\Api\World\Creator;
 use App\Actions\World\Inventory\ResolveInventory;
 use App\Actions\World\Inventory\TransferInventory;
 use App\Enums\World\InventoryHolder;
-use App\Exceptions\World\InsufficientInventory;
 use App\Http\Controllers\Controller;
 use App\Models\World\Inventory\Inventory;
 use App\Models\World\Inventory\InventoryItem;
 use App\Models\World\Inventory\Item;
 use App\Models\World\Sessions\WorldSession;
-use App\Traits\ResolvesCreatorSession;
+use App\Models\World\World;
 use Closure;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -22,8 +21,6 @@ use Illuminate\Http\Request;
  */
 class CreatorInventoryController extends Controller
 {
-    use ResolvesCreatorSession;
-
     private const HOLDER_RULES = ['type' => ['required', 'in:player,resident,object'], 'residentId' => ['nullable', 'integer'], 'regionId' => ['nullable', 'integer'], 'objectId' => ['nullable', 'string', 'max:100']];
 
     public function __construct(
@@ -31,13 +28,12 @@ class CreatorInventoryController extends Controller
         private readonly TransferInventory $transferInventory,
     ) {}
 
-    public function storeCredits(Request $request, int $world, int $session): JsonResponse
+    public function storeCredits(Request $request, World $world, WorldSession $session): JsonResponse
     {
-        $worldSession = $this->resolveCreatorSession($request, $world, $session);
         $amount = $request->validate(['amount' => ['required', 'integer', 'not_in:0']])['amount'];
-        $player = $this->resolveInventory->forPlayer($worldSession);
+        $player = $this->resolveInventory->forPlayer($session);
 
-        return $this->changingPlayer($worldSession, function () use ($player, $amount): void {
+        return $this->changingPlayer($session, function () use ($player, $amount): void {
             if ($amount > 0) {
                 $this->transferInventory->handle(null, $player, $amount, [], 'granted by the creator', byCreator: true);
             } elseif ($player->credits !== null) {
@@ -46,11 +42,10 @@ class CreatorInventoryController extends Controller
         });
     }
 
-    public function show(Request $request, int $world, int $session): JsonResponse
+    public function show(Request $request, World $world, WorldSession $session): JsonResponse
     {
-        $worldSession = $this->resolveCreatorSession($request, $world, $session);
         $request->validate($this->holderRules('holder'));
-        $inventory = $this->holder($request->input('holder'), $worldSession);
+        $inventory = $this->holder($request->input('holder'), $session);
 
         return response()->json([
             'credits' => $inventory->credits,
@@ -67,35 +62,29 @@ class CreatorInventoryController extends Controller
         ]);
     }
 
-    public function grant(Request $request, int $world, int $session): JsonResponse
+    public function grant(Request $request, World $world, WorldSession $session): JsonResponse
     {
-        $worldSession = $this->resolveCreatorSession($request, $world, $session);
         $validated = $request->validate([...$this->holderRules('holder'), 'itemId' => ['required', 'integer'], 'quantity' => ['required', 'integer', 'min:1']]);
-        $holder = $this->holder($validated['holder'], $worldSession);
-        $item = Item::availableIn($worldSession)->findOrFail($validated['itemId']);
+        $holder = $this->holder($validated['holder'], $session);
+        $item = Item::availableIn($session)->findOrFail($validated['itemId']);
 
-        return $this->changingPlayer($worldSession, function () use ($holder, $item, $validated): void {
+        return $this->changingPlayer($session, function () use ($holder, $item, $validated): void {
             $this->transferInventory->handle(null, $holder, 0, [$item->id => $validated['quantity']], 'granted by the creator', byCreator: true);
             $this->leaveTakeable($holder, $item);
         });
     }
 
-    public function move(Request $request, int $world, int $session): JsonResponse
+    public function move(Request $request, World $world, WorldSession $session): JsonResponse
     {
-        $worldSession = $this->resolveCreatorSession($request, $world, $session);
         $validated = $request->validate([...$this->holderRules('from'), ...$this->holderRules('to'), 'itemId' => ['required', 'integer'], 'quantity' => ['required', 'integer', 'min:1']]);
-        $from = $this->holder($validated['from'], $worldSession);
-        $to = $this->holder($validated['to'], $worldSession);
-        $item = Item::availableIn($worldSession)->findOrFail($validated['itemId']);
+        $from = $this->holder($validated['from'], $session);
+        $to = $this->holder($validated['to'], $session);
+        $item = Item::availableIn($session)->findOrFail($validated['itemId']);
 
-        try {
-            return $this->changingPlayer($worldSession, function () use ($from, $to, $item, $validated): void {
-                $this->transferInventory->handle($from, $to, 0, [$item->id => $validated['quantity']], 'moved by the creator', byCreator: true);
-                $this->leaveTakeable($to, $item);
-            });
-        } catch (InsufficientInventory $exception) {
-            return response()->json(['message' => $exception->getMessage()], 422);
-        }
+        return $this->changingPlayer($session, function () use ($from, $to, $item, $validated): void {
+            $this->transferInventory->handle($from, $to, 0, [$item->id => $validated['quantity']], 'moved by the creator', byCreator: true);
+            $this->leaveTakeable($to, $item);
+        });
     }
 
     /**
@@ -111,14 +100,12 @@ class CreatorInventoryController extends Controller
      */
     private function holder(array $holder, WorldSession $session): Inventory
     {
-        $worldModel = $session->worldUser->world;
-
         return match ($holder['type']) {
             'player' => $this->resolveInventory->forPlayer($session),
-            'resident' => $this->resolveInventory->forResident($session, $worldModel->residents()->findOrFail((int) ($holder['residentId'] ?? 0))),
-            'object' => (function () use ($worldModel, $holder, $session): Inventory {
-                $region = $worldModel->regions()->findOrFail((int) ($holder['regionId'] ?? 0));
-                abort_if($region->layoutObject((string) ($holder['objectId'] ?? '')) === null, 404);
+            'resident' => $this->resolveInventory->forResident($session, $session->residents()->findOrFail((int) ($holder['residentId'] ?? 0))),
+            'object' => (function () use ($holder, $session): Inventory {
+                $region = $session->worldUser->world->regions()->findOrFail((int) ($holder['regionId'] ?? 0));
+                abort_if($region->regionLayout()->object((string) ($holder['objectId'] ?? '')) === null, 404);
 
                 return $this->resolveInventory->forObject($session, $region, $holder['objectId']);
             })(),
@@ -145,8 +132,7 @@ class CreatorInventoryController extends Controller
         $player = $this->resolveInventory->forPlayer($session);
         $before = $player->summary();
         $change();
-        $after = $player->fresh()->summary();
 
-        return response()->json(['inventory' => $after, 'changes' => Inventory::changesBetween($before, $after)]);
+        return response()->json($player->changesSince($before));
     }
 }

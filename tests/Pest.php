@@ -251,15 +251,17 @@ function worldStateScenario(array $worldAttributes = [], bool $fakeReply = true)
     return [$user, $assistant, $conversation, $world, $resident, $session];
 }
 
+/**
+ * Sends a message to the scenario's resident, continuing its conversation in the session.
+ */
 function sendWorldMessage($test, array $scenario, array $positions, array $extra = []): TestResponse
 {
-    [$user, $assistant, $conversation, $world, , $session] = $scenario;
+    [$user, , $conversation, $world, $resident, $session] = $scenario;
+    $conversation->update(['world_session_id' => $session->id]);
 
-    return $test->actingAs($user)->postJson(route('conversations.sendMessage', ['assistant' => $assistant->id, 'id' => $conversation->id]), [
+    return $test->actingAs($user)->postJson(route('worlds.sessions.residents.chat.messages.store', [$world->world_id, $session->id, $resident->id]), [
         'message' => ['content' => 'Where are you, and where am I?'],
-        'worldId' => $world->world_id,
         'regionId' => $world->id,
-        'worldSessionId' => $session->id,
         'positions' => $positions,
         ...$extra,
     ]);

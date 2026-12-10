@@ -2,7 +2,6 @@
 
 namespace App\Actions\World\Inventory;
 
-use App\Actions\World\Navigation\ResolveWorldState;
 use App\Actions\World\Residents\ResolveResidentRegion;
 use App\Models\World\Activities\ActivityTerms;
 use App\Models\World\Inventory\InventoryItem;
@@ -16,7 +15,6 @@ class BuildVendorsPrompt
     public function __construct(
         private readonly ResolveInventory $resolveInventory,
         private readonly ResolveResidentRegion $resolveResidentRegion,
-        private readonly ResolveWorldState $resolveWorldState,
     ) {}
 
     /**
@@ -56,7 +54,7 @@ class BuildVendorsPrompt
             return null;
         }
 
-        $zone = $point !== null ? $this->resolveWorldState->locate($region->layout ?? [], $point)['zone'] : null;
+        $zone = $region->regionLayout()->zoneAt($point);
         $where = collect([
             $stands->isNotEmpty() ? 'serves at the '.$stands->implode(' and the ') : null,
             $zone !== null ? "now in {$zone['name']}" : null,
@@ -75,7 +73,7 @@ class BuildVendorsPrompt
         return $region->activityTerms()->whereNotNull('vendor_resident_id')->get()
             ->groupBy('vendor_resident_id')
             ->map(fn (Collection $terms) => $terms
-                ->map(fn (ActivityTerms $activityTerms) => $region->layoutObject($activityTerms->object_id)['name'] ?? null)
+                ->map(fn (ActivityTerms $activityTerms) => $region->regionLayout()->object($activityTerms->object_id)['name'] ?? null)
                 ->filter()
                 ->unique()
                 ->values());

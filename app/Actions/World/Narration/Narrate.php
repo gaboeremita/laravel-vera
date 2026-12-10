@@ -2,13 +2,13 @@
 
 namespace App\Actions\World\Narration;
 
+use App\Exceptions\ProviderFailed;
 use App\Exceptions\World\NarratorUnavailable;
 use App\Models\World\Inventory\Inventory;
 use App\Models\World\Inventory\InventoryItem;
 use App\Models\World\Regions\Region;
 use App\Models\World\World;
 use App\Services\AgentLoop\Tools\World\Narration\NarrateTool;
-use RuntimeException;
 
 /**
  * Judges a plain-language requirement and narrates what happens, for objects
@@ -39,7 +39,7 @@ class Narrate
 
         $call = collect($response->toolCalls)->firstWhere('name', $tool->name());
         if ($call === null) {
-            throw new RuntimeException('The narrator did not give a verdict. Try again.');
+            throw new ProviderFailed('The narrator did not give a verdict. Try again.');
         }
 
         return $tool->handle($call->arguments);

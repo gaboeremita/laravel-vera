@@ -28,7 +28,7 @@ it('sends two web turns that match from the start through the first turn\'s mess
     chatModelOf($user)->update(['conversation_key_field' => 'session_id']);
     Http::fake(['fake-llm.test/*' => Http::response(finalAnswerResponse('Hello!'))]);
     $send = fn (string $content) => $this->actingAs($user)->postJson(
-        route('conversations.sendMessage', ['assistant' => $assistant->id, 'id' => $conversation->id]),
+        route('conversations.sendMessage', ['assistant' => $assistant->id, 'conversation' => $conversation->id]),
         ['message' => ['content' => $content]],
     )->assertOk();
 
@@ -72,7 +72,7 @@ it('puts the note of a scene change under CURRENT STATE instead of a trailing sy
     Http::fake(['fake-llm.test/*' => Http::response(finalAnswerResponse('The scenery shifts.'))]);
 
     $this->actingAs($user)->postJson(
-        route('conversations.sendMessage', ['assistant' => $assistant->id, 'id' => $conversation->id]),
+        route('conversations.sendMessage', ['assistant' => $assistant->id, 'conversation' => $conversation->id]),
         ['message' => ['content' => '/change-background a futuristic park']],
     )->assertSuccessful();
 

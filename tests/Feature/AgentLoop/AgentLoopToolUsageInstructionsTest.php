@@ -17,7 +17,7 @@ test('every request in the loop tells the model how to treat an already-returned
     ]);
 
     $this->actingAs($user)->postJson(
-        route('conversations.sendMessage', ['assistant' => $assistant->id, 'id' => $conversation->id]),
+        route('conversations.sendMessage', ['assistant' => $assistant->id, 'conversation' => $conversation->id]),
         ['message' => ['content' => 'what is 1 + 1?']],
     )->assertSuccessful();
 
@@ -40,7 +40,7 @@ test('the tool-usage instruction is appended to the existing system prompt, not 
     ]);
 
     $this->actingAs($user)->postJson(
-        route('conversations.sendMessage', ['assistant' => $assistant->id, 'id' => $conversation->id]),
+        route('conversations.sendMessage', ['assistant' => $assistant->id, 'conversation' => $conversation->id]),
         ['message' => ['content' => 'hello']],
     )->assertSuccessful();
 
@@ -61,7 +61,7 @@ test('with cache marks on, the tool-usage instruction sits inside the cached unc
     ]);
 
     $this->actingAs($user)->postJson(
-        route('conversations.sendMessage', ['assistant' => $assistant->id, 'id' => $conversation->id]),
+        route('conversations.sendMessage', ['assistant' => $assistant->id, 'conversation' => $conversation->id]),
         ['message' => ['content' => 'hello']],
     )->assertSuccessful();
 

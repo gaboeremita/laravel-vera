@@ -66,6 +66,14 @@ class Conversation extends Model
         return $this->hasMany(Message::class);
     }
 
+    /**
+     * The messages the long-term memory doesn't cover yet.
+     */
+    public function unsummarizedMessages(): HasMany
+    {
+        return $this->messages()->where('id', '>', $this->memory_checkpoint_message_id ?? 0);
+    }
+
     public function observers(): HasMany
     {
         return $this->hasMany(ConversationObserver::class);
@@ -92,7 +100,7 @@ class Conversation extends Model
      */
     public static function withResident(WorldSession $session, WorldResident $resident): self
     {
-        $assistantUser = AssistantUser::where('assistant_id', $resident->assistant_id)->where('user_id', $session->worldUser->user_id)->firstOrFail();
+        $assistantUser = $session->assistantUserOf($resident);
 
         return $assistantUser->conversations()->where('world_session_id', $session->id)->first()
             ?? $assistantUser->conversations()->create(['title' => 'New conversation', 'world_session_id' => $session->id]);

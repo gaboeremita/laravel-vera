@@ -67,7 +67,7 @@ abstract class ProviderManager
         }
 
         $model = $this->modelClass()::with('provider')
-            ->whereRelation('provider', 'user_id', $assistantUser->user_id)
+            ->ownedBy($assistantUser->user_id)
             ->find($modelId);
 
         if ($model === null) {

@@ -16,7 +16,7 @@ test('pose names are added to the system prompt under a pose tags section when p
     ]);
 
     $this->actingAs($user)->postJson(
-        route('conversations.sendMessage', ['assistant' => $assistant->id, 'id' => $conversation->id]),
+        route('conversations.sendMessage', ['assistant' => $assistant->id, 'conversation' => $conversation->id]),
         ['message' => ['content' => 'hello']],
     );
 
@@ -35,7 +35,7 @@ test('the pose-tags section is omitted for an assistant with no poses configured
     ]);
 
     $this->actingAs($user)->postJson(
-        route('conversations.sendMessage', ['assistant' => $assistant->id, 'id' => $conversation->id]),
+        route('conversations.sendMessage', ['assistant' => $assistant->id, 'conversation' => $conversation->id]),
         ['message' => ['content' => 'hello']],
     );
 
@@ -51,7 +51,7 @@ test('the pose-tags section is omitted for an image-portrait assistant even with
     ]);
 
     $this->actingAs($user)->postJson(
-        route('conversations.sendMessage', ['assistant' => $assistant->id, 'id' => $conversation->id]),
+        route('conversations.sendMessage', ['assistant' => $assistant->id, 'conversation' => $conversation->id]),
         ['message' => ['content' => 'hello']],
     );
 
@@ -66,7 +66,7 @@ test('the emotion-tags section documents identified emotion tags', function () {
     ]);
 
     $this->actingAs($user)->postJson(
-        route('conversations.sendMessage', ['assistant' => $assistant->id, 'id' => $conversation->id]),
+        route('conversations.sendMessage', ['assistant' => $assistant->id, 'conversation' => $conversation->id]),
         ['message' => ['content' => 'hello']],
     );
 

@@ -12,7 +12,6 @@ use App\Models\Assistants\AssistantUser;
 use App\Models\Discord\DiscordChannel;
 use App\Services\Chat\Channels\DiscordChat;
 use App\Services\Chat\ChatMessageHandler;
-use App\Traits\ResolvesAssistantUser;
 use Illuminate\Http\JsonResponse;
 
 /**
@@ -20,12 +19,9 @@ use Illuminate\Http\JsonResponse;
  */
 class DiscordMessageController extends Controller
 {
-    use ResolvesAssistantUser;
-
-    public function store(SendDiscordMessageRequest $request, int $assistant, SttProvider $stt, ChatMessageHandler $chatMessageHandler, DiscordChat $channel): JsonResponse
+    public function store(SendDiscordMessageRequest $request, AssistantUser $assistantUser, SttProvider $stt, ChatMessageHandler $chatMessageHandler, DiscordChat $channel): JsonResponse
     {
         $validated = $request->validated();
-        $assistantUser = $this->resolveAssistantUser($request, $assistant);
 
         if (! empty($validated['dm_username'])) {
             DiscordChannel::updateOrCreate(
@@ -43,12 +39,7 @@ class DiscordMessageController extends Controller
                 return response()->json(['message' => 'Invalid audio payload.'], 422);
             }
 
-            try {
-                $transcription = $stt->transcribe($audioBytes, 'audio.'.$this->audioExtension($validated['audioContentType']));
-            } catch (\RuntimeException $e) {
-                return response()->json(['message' => $e->getMessage()], 502);
-            }
-
+            $transcription = $stt->transcribe($audioBytes, 'audio.'.$this->audioExtension($validated['audioContentType']));
             if (trim($transcription) === '') {
                 return response()->json(['content' => "Sorry, I couldn't make out what you said. Could you try again?"]);
             }

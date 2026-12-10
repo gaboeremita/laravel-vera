@@ -11,7 +11,7 @@ test('a message starting with an unknown command is rejected with the available 
     Http::fake();
 
     $this->actingAs($user)->postJson(
-        route('conversations.sendMessage', ['assistant' => $assistant->id, 'id' => $conversation->id]),
+        route('conversations.sendMessage', ['assistant' => $assistant->id, 'conversation' => $conversation->id]),
         ['message' => ['content' => '/create-background-image the library']],
     )
         ->assertStatus(422)
@@ -27,7 +27,7 @@ test('a message without a leading command reaches the assistant', function () {
     Http::fake(['fake-llm.test/*' => Http::response(finalAnswerResponse('Hello.'))]);
 
     $this->actingAs($user)->postJson(
-        route('conversations.sendMessage', ['assistant' => $assistant->id, 'id' => $conversation->id]),
+        route('conversations.sendMessage', ['assistant' => $assistant->id, 'conversation' => $conversation->id]),
         ['message' => ['content' => 'what does /create-background-image do?']],
     )->assertSuccessful();
 });

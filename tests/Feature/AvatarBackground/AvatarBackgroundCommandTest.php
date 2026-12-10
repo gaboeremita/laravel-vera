@@ -19,7 +19,7 @@ test('the /change-background command dispatches generation and replies in charac
     ]);
 
     $response = $this->actingAs($user)->postJson(
-        route('conversations.sendMessage', ['assistant' => $assistant->id, 'id' => $conversation->id]),
+        route('conversations.sendMessage', ['assistant' => $assistant->id, 'conversation' => $conversation->id]),
         ['message' => ['content' => '/change-background a futuristic park']],
     );
 
@@ -47,7 +47,7 @@ test('the first user message being a background command dispatches only the comm
     ]);
 
     $this->actingAs($user)->postJson(
-        route('conversations.sendMessage', ['assistant' => $assistant->id, 'id' => $conversation->id]),
+        route('conversations.sendMessage', ['assistant' => $assistant->id, 'conversation' => $conversation->id]),
         ['message' => ['content' => '/change-background a futuristic park']],
     )->assertSuccessful();
 
@@ -67,7 +67,7 @@ test('an identified pose tag in the /change-background reaction is stripped from
     ]);
 
     $response = $this->actingAs($user)->postJson(
-        route('conversations.sendMessage', ['assistant' => $assistant->id, 'id' => $conversation->id]),
+        route('conversations.sendMessage', ['assistant' => $assistant->id, 'conversation' => $conversation->id]),
         ['message' => ['content' => '/change-background a futuristic park']],
     );
 
@@ -86,7 +86,7 @@ test('the /change-background command requires a description', function () {
     Queue::fake();
 
     $response = $this->actingAs($user)->postJson(
-        route('conversations.sendMessage', ['assistant' => $assistant->id, 'id' => $conversation->id]),
+        route('conversations.sendMessage', ['assistant' => $assistant->id, 'conversation' => $conversation->id]),
         ['message' => ['content' => '/change-background']],
     );
 

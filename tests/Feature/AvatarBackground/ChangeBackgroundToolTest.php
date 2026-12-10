@@ -16,7 +16,7 @@ test('the background tool is offered to 3D avatar assistants in agent mode', fun
     Http::fake(['fake-llm.test/*' => Http::response(finalAnswerResponse('Hello.'))]);
 
     $this->actingAs($user)->postJson(
-        route('conversations.sendMessage', ['assistant' => $assistant->id, 'id' => $conversation->id]),
+        route('conversations.sendMessage', ['assistant' => $assistant->id, 'conversation' => $conversation->id]),
         ['message' => ['content' => 'hello']],
     )->assertSuccessful();
 
@@ -29,7 +29,7 @@ test('the background tool is left out for assistants without a 3D avatar', funct
     Http::fake(['fake-llm.test/*' => Http::response(finalAnswerResponse('Hello.'))]);
 
     $this->actingAs($user)->postJson(
-        route('conversations.sendMessage', ['assistant' => $assistant->id, 'id' => $conversation->id]),
+        route('conversations.sendMessage', ['assistant' => $assistant->id, 'conversation' => $conversation->id]),
         ['message' => ['content' => 'hello']],
     )->assertSuccessful();
 
@@ -47,7 +47,7 @@ test('calling the background tool queues a background for the described setting'
     ]);
 
     $this->actingAs($user)->postJson(
-        route('conversations.sendMessage', ['assistant' => $assistant->id, 'id' => $conversation->id]),
+        route('conversations.sendMessage', ['assistant' => $assistant->id, 'conversation' => $conversation->id]),
         ['message' => ['content' => 'change the background to the library']],
     )->assertSuccessful();
 

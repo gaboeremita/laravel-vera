@@ -3,10 +3,10 @@
 namespace App\Services\TtsProviders;
 
 use App\Contracts\TtsProvider;
+use App\Exceptions\ProviderFailed;
 use App\Models\Ai\VoiceModel;
 use Illuminate\Http\Client\ConnectionException;
 use Illuminate\Support\Facades\Http;
-use RuntimeException;
 
 /**
  * Sends the text to a voice service in one HTTP request that answers with the audio.
@@ -50,11 +50,11 @@ abstract class HttpTtsProvider implements TtsProvider
                 ->withHeaders($this->apiKey ? $this->keyHeader($this->apiKey) : [])
                 ->post($this->requestUrl($voice), $this->payload($text, $voice, $options));
         } catch (ConnectionException $e) {
-            throw new RuntimeException('Failed to connect to TTS provider: '.$e->getMessage(), previous: $e);
+            throw new ProviderFailed('Failed to connect to TTS provider: '.$e->getMessage(), previous: $e);
         }
 
         if ($response->failed()) {
-            throw new RuntimeException('TTS synthesis request failed: '.$response->body());
+            throw new ProviderFailed('TTS synthesis request failed: '.$response->body());
         }
 
         return $response->body();

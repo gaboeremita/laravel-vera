@@ -4,6 +4,7 @@ namespace App\Services\AgentLoop\Tools\World\Facts;
 
 use App\Actions\World\Creator\SetFactKnown;
 use App\Contracts\AgentTool;
+use App\Helpers\Names;
 use App\Models\World\Facts\Fact;
 use App\Models\World\Facts\KnownFact;
 use App\Models\World\Sessions\WorldSession;
@@ -47,8 +48,7 @@ class SetFactKnownTool implements AgentTool
 
     public function handle(array $arguments): array
     {
-        $wanted = mb_strtolower(trim((string) ($arguments['fact'] ?? '')));
-        $fact = $this->facts()->first(fn (Fact $candidate) => mb_strtolower($candidate->label()) === $wanted)
+        $fact = $this->facts()->first(fn (Fact $candidate) => Names::same($candidate->label(), (string) ($arguments['fact'] ?? '')))
             ?? throw new RuntimeException(sprintf('There is no secret called "%s" in this world.', $arguments['fact'] ?? ''));
         $known = (bool) ($arguments['known'] ?? true);
         $learned = app(SetFactKnown::class)->handle($this->session, $fact, $known);
@@ -78,8 +78,6 @@ class SetFactKnownTool implements AgentTool
      */
     private function facts(): Collection
     {
-        $worldId = $this->session->worldUser->world_id;
-
-        return $this->facts ??= Fact::with('holder.assistant')->whereHas('holder', fn ($query) => $query->where('world_id', $worldId))->orderBy('topic')->get();
+        return $this->facts ??= $this->session->facts()->with('holder.assistant')->orderBy('topic')->get();
     }
 }

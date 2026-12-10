@@ -17,7 +17,7 @@ import { speaks } from '../../utils/assistantBody.js';
 
 export default function WorldChat({ world, resident, onClose, addToast, onPoseTrigger, worldSessionId, getPositions, getResidentPosture, getResidentState, getUserState, getOccupiedSpots, getStackedSpots, onVoiceAudio, onSilentReply, onAction, actionSender: actionSenderRef, inventory, onInventory, onLearnedFacts, onHandoverRequest, questOffer = null, onQuestOffer, onOpenQuestOffer, openingLine = null }) {
 	const [conversationId, setConversationId] = useState(null);
-	const draftKey = `worldChatDraft:${worldSessionId ?? world.id}:${resident.id}`;
+	const draftKey = `worldChatDraft:${worldSessionId}:${resident.id}`;
 	const [input, setInput] = useState(() => localStorage.getItem(draftKey) || '');
 	const [pendingImage, setPendingImage] = useState(null);
 	const fileInputRef = useRef(null);
@@ -48,7 +48,7 @@ export default function WorldChat({ world, resident, onClose, addToast, onPoseTr
 
 	const worldId = world.id;
 	useEffect(() => () => {
-		if (!worldSessionId || !conversationIdRef.current) return;
+		if (!conversationIdRef.current) return;
 		void api.post(route('worlds.sessions.conversations.handover-requests.cancel', { world: worldId, session: worldSessionId, conversation: conversationIdRef.current }))
 			.then((response) => { if (!response.ok) throw new Error(); })
 			.catch(() => addToast('Unable to withdraw the unanswered request', 'error'));
@@ -58,7 +58,6 @@ export default function WorldChat({ world, resident, onClose, addToast, onPoseTr
 	}, [worldId, worldSessionId, addToast]);
 
 	useEffect(() => {
-		if (!worldSessionId) return undefined;
 		let active = true;
 		const loadGoods = async () => {
 			try {
@@ -101,7 +100,6 @@ export default function WorldChat({ world, resident, onClose, addToast, onPoseTr
 	}, [world.settings?.theme, setTheme]);
 
 	const fetchResidentEmotions = useEffectEvent((assistantId) => fetchEmotions(assistantId));
-	const createConversation = useEffectEvent((assistantId) => api.post(route('conversations.store', { assistant: assistantId }), { worldId: world.id, regionId: world.regionId, worldSessionId }));
 	const closeAfterError = useEffectEvent((error) => {
 		addToast(error.message || 'Unable to start a conversation', 'error');
 		onClose();
@@ -110,31 +108,22 @@ export default function WorldChat({ world, resident, onClose, addToast, onPoseTr
 	useEffect(() => {
 		let active = true;
 
-		const resolveConversation = async () => {
+		const startConversation = async () => {
 			try {
 				fetchResidentEmotions(resident.assistant.id);
 
-				const existing = await api.get(route('conversations.index', { assistant: resident.assistant.id, worldSessionId }));
-				if (existing.ok) {
-					const conversations = await existing.json();
-					if (conversations.length > 0) {
-						if (active) setConversationId(conversations[0].id);
-						return;
-					}
-				}
-
-				const created = await createConversation(resident.assistant.id);
-				if (!created.ok) throw new Error('Unable to start a conversation');
-				const conversation = await created.json();
+				const response = await api.post(route('worlds.sessions.residents.chat.store', { world: worldId, session: worldSessionId, resident: resident.id }));
+				if (!response.ok) throw new Error('Unable to start a conversation');
+				const conversation = await response.json();
 				if (active) setConversationId(conversation.id);
 			} catch (error) {
 				closeAfterError(error);
 			}
 		};
 
-		void resolveConversation();
+		void startConversation();
 		return () => { active = false; };
-	}, [resident.assistant.id, worldSessionId]);
+	}, [worldId, worldSessionId, resident.id, resident.assistant.id]);
 
 	const speakReply = async (rawText, ttsInstructions) => {
 		const text = stripForSpeech(rawText);
@@ -159,6 +148,7 @@ export default function WorldChat({ world, resident, onClose, addToast, onPoseTr
 	const { messages, isLoading, sendMessage } = useConversationChat({
 		assistantId: resident.assistant.id,
 		conversationId,
+		sendUrl: route('worlds.sessions.residents.chat.messages.store', { world: worldId, session: worldSessionId, resident: resident.id }),
 		portraitType,
 		poseNames,
 		onPoseChange: ({ name, triggerId }) => {
@@ -176,9 +166,15 @@ export default function WorldChat({ world, resident, onClose, addToast, onPoseTr
 			if (data.questOffer) onQuestOffer?.(data.questOffer);
 			if (goods.length > 0 || data.changes?.items?.length) setGoodsVersion((version) => version + 1);
 		},
-		extraParams: worldSessionId && getPositions
-			? { worldId: world.id, regionId: world.regionId, worldSessionId, get positions() { return getPositions(); }, get residentPosture() { return getResidentPosture(resident.id); }, get residentState() { return getResidentState?.(resident.id) ?? null; }, get userState() { return getUserState?.() ?? null; }, get occupiedSpots() { return getOccupiedSpots?.(resident.id) ?? []; }, get stackedSpots() { return getStackedSpots?.() ?? []; } }
-			: { worldId: world.id, regionId: world.regionId, get residentPosture() { return getResidentPosture(resident.id); }, get residentState() { return getResidentState?.(resident.id) ?? null; }, get userState() { return getUserState?.() ?? null; }, get occupiedSpots() { return getOccupiedSpots?.(resident.id) ?? []; }, get stackedSpots() { return getStackedSpots?.() ?? []; } },
+		extraParams: {
+			regionId: world.regionId,
+			get positions() { return getPositions(); },
+			get residentPosture() { return getResidentPosture(resident.id); },
+			get residentState() { return getResidentState(resident.id); },
+			get userState() { return getUserState(); },
+			get occupiedSpots() { return getOccupiedSpots(resident.id); },
+			get stackedSpots() { return getStackedSpots(); },
+		},
 	});
 
 	useEffect(() => {
@@ -305,11 +301,9 @@ export default function WorldChat({ world, resident, onClose, addToast, onPoseTr
 				</div>
 				<div className="flex items-center gap-3">
 					{voiceStatus && <span className="text-accent text-[0.6rem] hud-text tracking-[calc(var(--hud-label-tracking)*0.75)]">{voiceStatus}</span>}
-					{worldSessionId && (
-						<button type="button" onClick={() => setIsGiveOpen((open) => !open)} title={`Give ${resident.assistant.name} credits or items`} aria-pressed={isGiveOpen} className={`cursor-pointer transition-colors ${isGiveOpen ? 'text-accent' : 'text-fg-3 hover:text-fg-1'}`}>
-							<Gift size={16} />
-						</button>
-					)}
+					<button type="button" onClick={() => setIsGiveOpen((open) => !open)} title={`Give ${resident.assistant.name} credits or items`} aria-pressed={isGiveOpen} className={`cursor-pointer transition-colors ${isGiveOpen ? 'text-accent' : 'text-fg-3 hover:text-fg-1'}`}>
+						<Gift size={16} />
+					</button>
 					<button type="button" onClick={isListening ? stopVoiceMode : startVoiceMode} title={isListening ? 'Turn voice mode off (V)' : 'Turn voice mode on (V)'} className={`cursor-pointer ${isListening ? 'text-accent' : 'text-fg-3 hover:text-fg-1'}`}>
 						{isListening ? <Mic size={16} /> : <MicOff size={16} />}
 					</button>

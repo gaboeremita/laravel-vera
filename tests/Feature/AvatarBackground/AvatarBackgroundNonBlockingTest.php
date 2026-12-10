@@ -23,7 +23,7 @@ test('a background change request completes the HTTP response without the job ha
     Queue::fake();
 
     $response = $this->actingAs($user)->postJson(
-        route('conversations.sendMessage', ['assistant' => $assistant->id, 'id' => $conversation->id]),
+        route('conversations.sendMessage', ['assistant' => $assistant->id, 'conversation' => $conversation->id]),
         ['message' => ['content' => '/change-background a futuristic park']],
     );
 

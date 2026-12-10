@@ -8,9 +8,9 @@ use App\Actions\World\Quests\RecordQuestEvent;
 use App\Enums\World\QuestEventType;
 use App\Enums\World\QuestStatus;
 use App\Events\World\Quests\QuestStarted;
+use App\Exceptions\World\QuestChangeRejected;
 use App\Models\World\Quests\Quest;
 use App\Models\World\Sessions\WorldSession;
-use RuntimeException;
 
 /**
  * Finishes or undoes a beat of a quest in progress. Undoing a beat also
@@ -30,10 +30,10 @@ class SetQuestBeat
     {
         $run = $session->latestRunOf($quest);
         if ($run?->status !== QuestStatus::Active) {
-            throw new RuntimeException('That quest isn\'t going on.');
+            throw new QuestChangeRejected('That quest isn\'t going on.');
         }
         if ($quest->beat($beatId) === null) {
-            throw new RuntimeException('That quest has no beat "'.$beatId.'". Its beats are: '.collect($quest->beats())->pluck('id')->implode(', ').'.');
+            throw new QuestChangeRejected('That quest has no beat "'.$beatId.'". Its beats are: '.collect($quest->beats())->pluck('id')->implode(', ').'.');
         }
 
         if ($finished) {

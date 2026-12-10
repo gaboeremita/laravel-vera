@@ -6,6 +6,7 @@ use App\Enums\AssistantKind;
 use App\Models\Ai\AiModel;
 use App\Models\Media\Image;
 use App\Models\User;
+use App\Models\World\Facts\Fact;
 use App\Models\World\Inventory\Item;
 use App\Models\World\Inventory\StartingInventory;
 use App\Models\World\Quests\Campaign;
@@ -20,6 +21,7 @@ use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\BelongsToMany;
 use Illuminate\Database\Eloquent\Relations\HasMany;
+use Illuminate\Database\Eloquent\Relations\HasManyThrough;
 use Illuminate\Database\Eloquent\Relations\MorphOne;
 
 #[Fillable(['name', 'slug', 'description', 'assistant_context_prompt', 'npc_context_prompt', 'spawn_region_id', 'spawn_passage_id', 'narrator_model_id', 'review_reveals', 'sentiment_definitions', 'creator_password'])]
@@ -65,6 +67,11 @@ class World extends Model
     public function residents(): HasMany
     {
         return $this->hasMany(WorldResident::class);
+    }
+
+    public function facts(): HasManyThrough
+    {
+        return $this->hasManyThrough(Fact::class, WorldResident::class);
     }
 
     /**
@@ -126,7 +133,7 @@ class World extends Model
             return null;
         }
 
-        return $this->spawnRegion?->passage($this->spawn_passage_id);
+        return $this->spawnRegion?->regionLayout()->passage($this->spawn_passage_id);
     }
 
     protected static function booted(): void

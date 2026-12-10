@@ -2,6 +2,7 @@
 
 namespace App\Services\AgentLoop\Tools\World\Navigation;
 
+use App\Actions\World\Residents\ApplyResidentZoneAccess;
 use App\Services\AgentLoop\Tools\World\WorldTool;
 
 class DescribeTool extends WorldTool
@@ -21,7 +22,7 @@ class DescribeTool extends WorldTool
         return [
             'type' => 'object',
             'properties' => [
-                'id' => ['type' => 'string', 'enum' => $this->toolbox->targetIds(), 'description' => 'The id of the place, thing or spot.'],
+                'id' => ['type' => 'string', 'enum' => $this->toolbox->places->targetIds(), 'description' => 'The id of the place, thing or spot.'],
             ],
             'required' => ['id'],
         ];
@@ -31,27 +32,27 @@ class DescribeTool extends WorldTool
     {
         $written = (string) ($arguments['id'] ?? '');
 
-        $zone = $this->toolbox->findZone($written);
+        $zone = $this->toolbox->places->findZone($written);
         if ($zone !== null) {
             return [
                 'kind' => 'place',
                 'name' => $zone['name'],
                 'id' => $zone['id'],
                 'description' => $zone['description'],
-                'floor' => $this->toolbox->floorName($zone['floorId']),
-                'insideOf' => $this->toolbox->placeReference($zone['parentId']),
-                'access' => $this->toolbox->accessNote($zone),
+                'floor' => $this->toolbox->places->floorName($zone['floorId']),
+                'insideOf' => $this->toolbox->places->zoneReference($zone['parentId']),
+                'access' => ApplyResidentZoneAccess::note($zone),
             ];
         }
 
-        $object = $this->toolbox->findTarget($written);
+        $object = $this->toolbox->places->findTarget($written);
         if ($object !== null) {
             return [
                 'kind' => 'thing',
                 'name' => $object['name'],
                 'id' => $object['id'],
                 'description' => $object['description'],
-                'place' => $this->toolbox->placeReference($object['zoneId']),
+                'place' => $this->toolbox->places->zoneReference($object['zoneId']),
             ];
         }
 

@@ -2,7 +2,6 @@
 
 namespace App\Http\Requests\World;
 
-use App\Models\World\WorldUser;
 use Illuminate\Foundation\Http\FormRequest;
 use Illuminate\Validation\Rule;
 
@@ -18,8 +17,7 @@ class StoreHandoverRequest extends FormRequest
      */
     public function rules(): array
     {
-        $worldId = (int) $this->route('world');
-        WorldUser::where('world_id', $worldId)->where('user_id', $this->user()->id)->firstOrFail();
+        $worldId = $this->route('session')->worldUser->world_id;
 
         return [
             'residentId' => ['required', 'integer', Rule::exists('world_residents', 'id')->where('world_id', $worldId)],

@@ -40,7 +40,7 @@ export default function AssistantLayout() {
 		loadEmotions(Number(assistantId));
 
 
-		api.get(route('assistants.show', { id: assistantId }))
+		api.get(route('assistants.show', { assistant: assistantId }))
 			.then((res) => res.json())
 			.then((data) => {
 				setAssistantName(data.name);

@@ -21,7 +21,7 @@ class WanderTool extends WorldTool
         return [
             'type' => 'object',
             'properties' => [
-                'place' => ['type' => 'string', 'enum' => collect($this->toolbox->zones())->pluck('id')->all(), 'description' => 'The id of a place to wander around in. Leave it out to roam around where you are.'],
+                'place' => ['type' => 'string', 'enum' => collect($this->toolbox->places->zones())->pluck('id')->all(), 'description' => 'The id of a place to wander around in. Leave it out to roam around where you are.'],
             ],
         ];
     }
@@ -29,7 +29,7 @@ class WanderTool extends WorldTool
     public function handle(array $arguments): array
     {
         $written = trim((string) ($arguments['place'] ?? ''));
-        $zone = $written !== '' ? $this->toolbox->findZone($written) : null;
+        $zone = $written !== '' ? $this->toolbox->places->findZone($written) : null;
         if ($written !== '' && $zone === null) {
             throw new \RuntimeException(sprintf('There is no place called "%s" here. Use one of the place ids from the wander tool, or leave it out.', $written));
         }

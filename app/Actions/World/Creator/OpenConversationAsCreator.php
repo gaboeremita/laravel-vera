@@ -6,11 +6,10 @@ use App\Actions\AppendExpressionTags;
 use App\Actions\BuildConversationHistory;
 use App\Actions\ComposeChatRequest;
 use App\Actions\World\Residents\AppendWorldConversationContext;
-use App\Actions\World\Residents\BuildResidentWorldPrompt;
+use App\Actions\World\Residents\ResidentInstructions;
 use App\Actions\World\Residents\ResolveResidentRegion;
 use App\Directors\PromptDirector;
 use App\Enums\TurnSection;
-use App\Models\Assistants\AssistantUser;
 use App\Models\Conversations\Conversation;
 use App\Models\Conversations\Message;
 use App\Models\World\Residents\WorldResident;
@@ -46,7 +45,7 @@ class OpenConversationAsCreator
         $starter->loadMissing('assistant');
         $other->loadMissing('assistant');
         $assistant = $starter->assistant;
-        $assistantUser = AssistantUser::where('user_id', $session->worldUser->user_id)->where('assistant_id', $assistant->id)->firstOrFail();
+        $assistantUser = $session->assistantUserOf($starter);
         $userChat = Conversation::withResident($session, $starter);
         $region = $this->resolveResidentRegion->handle($session, $starter);
 
@@ -56,7 +55,7 @@ class OpenConversationAsCreator
 
         $director = (new PromptDirector($assistant->prompt))->withModelPrompts($aiModel);
         $this->appendWorldConversationContext->handle($director, $assistant, $region, null, $session, current: $earlier);
-        $director->except(BuildResidentWorldPrompt::RESIDENT_TURN_EXCLUDED_SECTIONS);
+        $director->except(ResidentInstructions::RESIDENT_TURN_EXCLUDED_SECTIONS);
         $this->appendExpressionTags->handle($director, $assistant);
         $director->withLongTermMemory($userChat);
         $director->addToTurn(TurnSection::CurrentState, 'what moves you', $this->urge($other->assistant->name));

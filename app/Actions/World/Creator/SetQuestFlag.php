@@ -6,9 +6,9 @@ use App\Actions\World\Quests\BroadcastQuestRuns;
 use App\Actions\World\Quests\RecordQuestEvent;
 use App\Enums\World\QuestEventType;
 use App\Events\World\Quests\QuestFlagChanged;
+use App\Exceptions\World\QuestChangeRejected;
 use App\Models\World\Quests\Quest;
 use App\Models\World\Sessions\WorldSession;
-use RuntimeException;
 
 class SetQuestFlag
 {
@@ -21,11 +21,11 @@ class SetQuestFlag
     {
         $run = $session->latestRunOf($quest);
         if ($run === null || ! $run->isOpen()) {
-            throw new RuntimeException('That quest isn\'t available or going on.');
+            throw new QuestChangeRejected('That quest isn\'t available or going on.');
         }
         $flag = trim($flag);
         if (preg_match('/^[A-Za-z][A-Za-z0-9]*$/', $flag) !== 1) {
-            throw new RuntimeException('Name the flag with letters and digits, starting with a letter.');
+            throw new QuestChangeRejected('Name the flag with letters and digits, starting with a letter.');
         }
 
         $flags = $run->state['flags'] ?? [];

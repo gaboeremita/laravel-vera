@@ -3,9 +3,9 @@
 namespace App\Providers\Embeddings;
 
 use App\Contracts\EmbeddingProvider;
+use App\Exceptions\ProviderFailed;
 use Illuminate\Http\Client\ConnectionException;
 use Illuminate\Support\Facades\Http;
-use RuntimeException;
 
 class OllamaEmbeddingProvider implements EmbeddingProvider
 {
@@ -29,17 +29,17 @@ class OllamaEmbeddingProvider implements EmbeddingProvider
                     'input' => $texts,
                 ]);
         } catch (ConnectionException $e) {
-            throw new RuntimeException('Failed to connect to Ollama: '.$e->getMessage());
+            throw new ProviderFailed('Failed to connect to Ollama: '.$e->getMessage());
         }
 
         if ($response->failed()) {
-            throw new RuntimeException('Ollama embedding request failed: '.$response->body());
+            throw new ProviderFailed('Ollama embedding request failed: '.$response->body());
         }
 
         $embeddings = $response->json('embeddings');
 
         if (! $embeddings || count($embeddings) !== count($texts)) {
-            throw new RuntimeException('Unexpected embedding response from Ollama');
+            throw new ProviderFailed('Unexpected embedding response from Ollama');
         }
 
         return $embeddings;

@@ -23,7 +23,7 @@ class WorldScenePrompt implements PromptContributor
         }
 
         $conversationSession = $turn->conversation()->worldSession;
-        if ($world?->session === null && $conversationSession !== null) {
+        if ($world === null && $conversationSession !== null) {
             $this->appendWorldConversationContext->appendConversationsWithOthers($director, $turn->assistant, $conversationSession, $turn->conversation());
         }
     }

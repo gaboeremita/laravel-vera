@@ -25,7 +25,7 @@ test('tool_call messages never reach the conversation message listing', function
     $conversation->messages()->create(['role' => 'assistant', 'content' => 'It is now.']);
 
     $response = $this->actingAs($user)->getJson(
-        route('conversations.show', ['assistant' => $assistant->id, 'id' => $conversation->id]),
+        route('conversations.show', ['assistant' => $assistant->id, 'conversation' => $conversation->id]),
     );
 
     $response->assertSuccessful();

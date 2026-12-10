@@ -145,6 +145,7 @@ it('answers a request only once', function () {
 it('cancels pending requests when the conversation ends or the session is resumed', function () {
     $scenario = inventoryScenario(playerCredits: 50);
     [$user, , $conversation, $region, , $session] = $scenario;
+    $conversation->update(['world_session_id' => $session->id]);
     $ended = pendingRequest($scenario, 5);
 
     $this->actingAs($user)->postJson(route('worlds.sessions.conversations.handover-requests.cancel', [$region->world_id, $session->id, $conversation->id]))->assertNoContent();

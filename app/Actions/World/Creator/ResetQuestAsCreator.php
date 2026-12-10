@@ -7,10 +7,10 @@ use App\Actions\World\Quests\RecordQuestEvent;
 use App\Actions\World\Quests\StartQuestRun;
 use App\Enums\World\QuestEventType;
 use App\Enums\World\QuestStatus;
+use App\Exceptions\World\QuestChangeRejected;
 use App\Models\World\Quests\Quest;
 use App\Models\World\Quests\WorldSessionQuest;
 use App\Models\World\Sessions\WorldSession;
-use RuntimeException;
 
 /**
  * Clears the latest run of a quest back to how it starts; its log keeps
@@ -26,7 +26,7 @@ class ResetQuestAsCreator
 
     public function handle(WorldSession $session, Quest $quest): WorldSessionQuest
     {
-        $run = $session->latestRunOf($quest) ?? throw new RuntimeException('That quest has no run to reset.');
+        $run = $session->latestRunOf($quest) ?? throw new QuestChangeRejected('That quest has no run to reset.');
 
         $run->update(['status' => QuestStatus::Available, 'state' => WorldSessionQuest::EMPTY_STATE, 'ending' => null, 'ending_status' => null, 'started_at' => null, 'ended_at' => null]);
         $this->recordQuestEvent->handle($run, QuestEventType::Reset, byCreator: true);

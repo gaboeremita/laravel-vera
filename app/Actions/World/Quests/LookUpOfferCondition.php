@@ -113,8 +113,8 @@ class LookUpOfferCondition
             'has' => (string) ($state->quantityOf((int) ($value['item'] ?? 0)) ?? 'unlimited'),
             'credits' => (string) ($state->credits() ?? 'unlimited'),
             'sentiment' => number_format($state->sentiment((int) ($value['resident'] ?? 0), (string) ($value['kind'] ?? '')), 1),
-            'questState' => $state->questState((string) ($value['quest'] ?? '')) ?? 'not available',
-            'declinedTimes' => (string) $state->declinedTimes((string) ($value['quest'] ?? '')),
+            'questState' => $state->quests->stateOf((string) ($value['quest'] ?? '')) ?? 'not available',
+            'declinedTimes' => (string) $state->quests->declinedTimes((string) ($value['quest'] ?? '')),
             'gaveTo' => (string) $state->gaveTo((int) ($value['resident'] ?? 0), (int) ($value['item'] ?? 0)),
             'spentWith' => (string) $state->spentWith((int) ($value['resident'] ?? 0)),
             'messagesWith' => (string) $this->messagesWith($value, $moment),
@@ -133,8 +133,7 @@ class LookUpOfferCondition
 
     private function giverZone(mixed $value, OfferMoment $moment, DescribeCondition $names): string
     {
-        $named = collect($moment->region?->id === ($value['region'] ?? null) ? $moment->region->layout['zones'] ?? [] : [])->firstWhere('id', $value['zone'] ?? null);
-        if ($named === null && $moment->region?->id === ($value['region'] ?? null)) {
+        if ($moment->region !== null && $moment->region->id === ($value['region'] ?? null) && $moment->region->regionLayout()->zone($value['zone'] ?? null) === null) {
             return "{$value['zone']} no longer exists in {$moment->region->name}";
         }
 

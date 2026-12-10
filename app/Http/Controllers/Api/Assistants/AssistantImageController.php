@@ -2,59 +2,34 @@
 
 namespace App\Http\Controllers\Api\Assistants;
 
+use App\Actions\StoreUploadedFile;
 use App\Http\Controllers\Controller;
+use App\Models\Assistants\AssistantUser;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
-use Illuminate\Support\Facades\Storage;
 
 class AssistantImageController extends Controller
 {
-    public function store(Request $request, int $id): JsonResponse
+    public function __construct(private readonly StoreUploadedFile $storeUploadedFile) {}
+
+    public function store(Request $request, AssistantUser $assistantUser): JsonResponse
     {
-        $assistant = $request->user()->assistants()->findOrFail($id);
+        $request->validate(['image' => ['required', 'file', 'image', 'max:10480']]);
 
-        $validated = $request->validate([
-            'image' => ['required', 'file', 'image', 'max:10480'],
-        ]);
-
-        $file = $validated['image'];
-        $previousPath = $assistant->cardImage?->path;
-        $previousDisk = $assistant->cardImage?->disk;
-
-        $path = $file->store("card/{$assistant->id}", 'public');
-
-        try {
-            $image = $assistant->cardImage()->updateOrCreate([], [
-                'path' => $path,
-                'disk' => 'public',
-                'mime_type' => $file->getMimeType(),
-                'size' => $file->getSize(),
-                'original_name' => $file->getClientOriginalName(),
-            ]);
-        } catch (\Throwable $e) {
-            Storage::disk('public')->delete($path);
-            throw $e;
-        }
-
-        if ($previousPath) {
-            Storage::disk($previousDisk)->delete($previousPath);
-        }
+        $image = $this->storeUploadedFile->handle($assistantUser->assistant->cardImage(), $request->file('image'), "card/{$assistantUser->assistant_id}");
 
         return response()->json(['image_url' => $image->url], 201);
     }
 
-    public function destroy(Request $request, int $id): JsonResponse
+    public function destroy(AssistantUser $assistantUser): JsonResponse
     {
-        $assistant = $request->user()->assistants()->findOrFail($id);
+        $image = $assistantUser->assistant->cardImage;
 
-        $image = $assistant->cardImage;
-
-        if (! $image) {
+        if ($image === null) {
             return response()->json(['message' => 'No card image found.'], 404);
         }
 
-        Storage::disk($image->disk)->delete($image->path);
-        $image->delete();
+        $this->storeUploadedFile->delete($image);
 
         return response()->json(['message' => 'Card image deleted.']);
     }

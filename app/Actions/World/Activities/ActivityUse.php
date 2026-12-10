@@ -38,17 +38,17 @@ class ActivityUse
 
     public function objectName(): string
     {
-        return $this->region->layoutObject($this->objectId)['name'] ?? $this->objectId;
+        return $this->region->regionLayout()->object($this->objectId)['name'] ?? $this->objectId;
     }
 
     public function objectDescription(): string
     {
-        return $this->region->layoutObject($this->objectId)['description'] ?? '';
+        return $this->region->regionLayout()->object($this->objectId)['description'] ?? '';
     }
 
     public function activityName(): string
     {
-        return $this->region->objectActivities($this->objectId)[$this->activityId]['name'] ?? $this->activityId;
+        return $this->region->regionLayout()->objectActivities($this->objectId)[$this->activityId]['name'] ?? $this->activityId;
     }
 
     /**

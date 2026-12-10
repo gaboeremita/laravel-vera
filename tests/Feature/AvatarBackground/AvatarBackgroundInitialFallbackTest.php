@@ -20,7 +20,7 @@ test('a conversation with no opening message never dispatches a background from 
     $newConversationId = $storeResponse->json('id');
 
     $this->actingAs($user)->postJson(
-        route('conversations.sendMessage', ['assistant' => $assistant->id, 'id' => $newConversationId]),
+        route('conversations.sendMessage', ['assistant' => $assistant->id, 'conversation' => $newConversationId]),
         ['message' => ['content' => 'hey, where are we?']],
     );
 
@@ -38,7 +38,7 @@ test('a non-empty opening message never dispatches a background on its own', fun
     $newConversationId = $storeResponse->json('id');
 
     $this->actingAs($user)->postJson(
-        route('conversations.sendMessage', ['assistant' => $assistant->id, 'id' => $newConversationId]),
+        route('conversations.sendMessage', ['assistant' => $assistant->id, 'conversation' => $newConversationId]),
         ['message' => ['content' => 'hi there']],
     );
 

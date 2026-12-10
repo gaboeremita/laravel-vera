@@ -78,4 +78,17 @@ class Pose extends Model
     {
         return $this->hasOne(PoseAnimationFile::class);
     }
+
+    /**
+     * Deletes the pose, and its stored animation when no other pose plays it.
+     */
+    public function deleteWithAnimation(): void
+    {
+        $animationFile = $this->animationFile;
+        $this->delete();
+
+        if ($animationFile !== null) {
+            PoseAnimationFile::releaseStorage($animationFile->disk, $animationFile->path);
+        }
+    }
 }

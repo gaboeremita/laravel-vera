@@ -59,7 +59,7 @@ test('an agent-mode assistant refuses a model without tool calling', function ()
     $assistantUser = AssistantUser::factory()->for(Assistant::factory()->state(['mode' => 'agent']))->create();
     $model = AiModel::factory()->for(AiProvider::factory()->for($assistantUser->user), 'provider')->create(['supports_tools' => false]);
 
-    $this->actingAs($assistantUser->user)->putJson(route('settings.selectModel', ['assistant' => $assistantUser->assistant_id]), [
+    $this->actingAs($assistantUser->user)->putJson(route('settings.update', ['assistant' => $assistantUser->assistant_id]), [
         'ai_model_id' => $model->id,
     ])->assertUnprocessable()->assertJsonPath('message', 'This assistant is in agent mode and requires a model that supports tool-calling.');
 

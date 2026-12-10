@@ -106,30 +106,12 @@ class QuestConditions
             'any' => collect($value)->contains(fn ($child, $index) => $this->holds(is_array($child) ? $child : null, $run, $state, $scope, "{$path}.any.{$index}", $moment)),
             'not' => ! $this->holds(is_array($value) ? $value : null, $run, $state, $scope, "{$path}.not", $moment),
             'enterRegion', 'enterZone', 'talkTo', 'use', 'residentDid' => $run->hasSeen(self::seenKey($scope, $path, $condition)),
-            'has' => $state->holds((int) ($value['item'] ?? 0), (int) ($value['atLeast'] ?? 1)),
-            'credits' => $state->hasCredits((int) ($value['atLeast'] ?? 0)),
-            'knows' => $state->knows((int) $value),
-            'acknowledged' => $state->acknowledged((int) ($value['fact'] ?? 0), (int) ($value['resident'] ?? 0)),
-            'flag' => is_string($value) ? $run->hasFlag($value) : $state->questEndedWithFlag((string) ($value['quest'] ?? ''), (string) ($value['name'] ?? '')),
+            'flag' => is_string($value) ? $run->hasFlag($value) : $state->meets($kind, $value),
             'question' => $run->questionMet((string) $value),
             'beat' => $run->hasFinished((string) $value),
-            'sentiment' => $this->withinBounds($state->sentiment((int) ($value['resident'] ?? 0), (string) ($value['kind'] ?? '')), $value),
-            'questState' => $state->questState((string) ($value['quest'] ?? '')) === ($value['state'] ?? null),
-            'declinedTimes' => $state->declinedTimes((string) ($value['quest'] ?? '')) >= (int) ($value['atLeast'] ?? 1),
-            'gaveTo' => $state->gaveTo((int) ($value['resident'] ?? 0), (int) ($value['item'] ?? 0)) >= (int) ($value['atLeast'] ?? 1),
-            'spentWith' => $state->spentWith((int) ($value['resident'] ?? 0)) >= (int) ($value['atLeast'] ?? 1),
             'messagesWith', 'giverIn', 'othersInTheZone' => $moment !== null && $this->holdsNow($kind, $value, $moment),
-            default => false,
+            default => $state->meets($kind, $value),
         };
-    }
-
-    /**
-     * @param  array{atLeast?: float|int, atMost?: float|int}  $bounds
-     */
-    private function withinBounds(float $sentiment, array $bounds): bool
-    {
-        return (! isset($bounds['atLeast']) || $sentiment >= $bounds['atLeast'])
-            && (! isset($bounds['atMost']) || $sentiment <= $bounds['atMost']);
     }
 
     /**

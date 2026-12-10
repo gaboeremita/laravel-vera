@@ -9,53 +9,46 @@ use App\Enums\World\HandoverRequestStatus;
 use App\Exceptions\World\InsufficientInventory;
 use App\Http\Controllers\Controller;
 use App\Http\Requests\World\StoreHandoverRequest;
+use App\Models\Conversations\Conversation;
 use App\Models\World\Inventory\HandoverRequest;
-use App\Models\World\Inventory\Inventory;
-use App\Traits\ResolvesWorldSession;
+use App\Models\World\Sessions\WorldSession;
+use App\Models\World\World;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 
 class HandoverController extends Controller
 {
-    use ResolvesWorldSession;
-
     public function __construct(
         private readonly ResolveInventory $resolveInventory,
         private readonly TransferInventory $transferInventory,
         private readonly DescribeHandover $describeHandover,
     ) {}
 
-    public function store(StoreHandoverRequest $request, int $world, int $session): JsonResponse
+    public function store(StoreHandoverRequest $request, World $world, WorldSession $session): JsonResponse
     {
-        $worldSession = $this->resolveWorldSession($request, $world, $session);
-        $resident = $worldSession->worldUser->world->residents()->with('assistant')->findOrFail($request->integer('residentId'));
-        $player = $this->resolveInventory->forPlayer($worldSession);
+        $resident = $session->residents()->findOrFail($request->integer('residentId'));
+        $player = $this->resolveInventory->forPlayer($session);
         $before = $player->summary();
         $credits = $request->integer('credits');
         $items = $request->itemQuantities();
 
-        try {
-            $this->transferInventory->handle($player, $this->resolveInventory->forResident($worldSession, $resident), $credits, $items, 'gift');
-        } catch (InsufficientInventory $exception) {
-            return response()->json(['message' => $exception->getMessage()], 422);
-        }
+        $this->transferInventory->handle($player, $this->resolveInventory->forResident($session, $resident), $credits, $items, 'gift');
 
         return response()->json([
             'line' => "[{$player->displayName()} hands you {$this->describeHandover->handle($credits, $items)}]",
-            ...$this->playerState($player, $before),
+            ...$player->changesSince($before),
         ]);
     }
 
-    public function answer(Request $request, int $world, int $session, int $handoverRequest): JsonResponse
+    public function answer(Request $request, World $world, WorldSession $session, int $handoverRequest): JsonResponse
     {
         $accept = $request->validate(['accept' => ['required', 'boolean']])['accept'];
-        $worldSession = $this->resolveWorldSession($request, $world, $session);
-        $player = $this->resolveInventory->forPlayer($worldSession);
+        $player = $this->resolveInventory->forPlayer($session);
         $before = $player->summary();
 
-        $answered = DB::transaction(function () use ($worldSession, $handoverRequest, $accept, $player): ?HandoverRequest {
-            $pending = $worldSession->handoverRequests()->with('inventory')->lockForUpdate()->findOrFail($handoverRequest);
+        $answered = DB::transaction(function () use ($session, $handoverRequest, $accept, $player): ?HandoverRequest {
+            $pending = $session->handoverRequests()->with('inventory')->lockForUpdate()->findOrFail($handoverRequest);
             if ($pending->status !== HandoverRequestStatus::Pending) {
                 return null;
             }
@@ -86,28 +79,16 @@ class HandoverController extends Controller
             default => "[{$name} declines to give you {$what} {$answered->reason}]",
         };
 
-        return response()->json(['status' => $answered->status->value, 'line' => $line, ...$this->playerState($player, $before)]);
+        return response()->json(['status' => $answered->status->value, 'line' => $line, ...$player->changesSince($before)]);
     }
 
-    public function cancel(Request $request, int $world, int $session, int $conversation): JsonResponse
+    public function cancel(World $world, WorldSession $session, Conversation $conversation): JsonResponse
     {
-        $worldSession = $this->resolveWorldSession($request, $world, $session);
-        $worldSession->handoverRequests()
-            ->where('conversation_id', $conversation)
+        $session->handoverRequests()
+            ->where('conversation_id', $conversation->id)
             ->where('status', HandoverRequestStatus::Pending)
             ->update(['status' => HandoverRequestStatus::Cancelled, 'answered_at' => now()]);
 
         return response()->json(status: 204);
-    }
-
-    /**
-     * @param  array{credits: ?int, items: array<int, array<string, mixed>>}  $before
-     * @return array{inventory: array<string, mixed>, changes: array<string, mixed>}
-     */
-    private function playerState(Inventory $player, array $before): array
-    {
-        $after = $player->summary();
-
-        return ['inventory' => $after, 'changes' => Inventory::changesBetween($before, $after)];
     }
 }

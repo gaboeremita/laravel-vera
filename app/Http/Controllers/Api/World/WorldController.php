@@ -3,6 +3,7 @@
 namespace App\Http\Controllers\Api\World;
 
 use App\Actions\RenameSentiment;
+use App\Helpers\SentimentDefinitions;
 use App\Http\Controllers\Controller;
 use App\Http\Requests\World\StoreWorldRequest;
 use App\Http\Requests\World\UpdateWorldRequest;
@@ -29,7 +30,7 @@ class WorldController extends Controller
             'description' => $validated['description'],
             'assistant_context_prompt' => $validated['assistantContextPrompt'],
             'npc_context_prompt' => $validated['npcContextPrompt'],
-            'sentiment_definitions' => $this->sentimentDefinitions($validated['sentimentDefinitions'] ?? []),
+            'sentiment_definitions' => SentimentDefinitions::toStore($validated['sentimentDefinitions'] ?? []),
             'creator_password' => filled($validated['creatorPassword'] ?? null) ? $validated['creatorPassword'] : null,
         ]));
 
@@ -51,15 +52,13 @@ class WorldController extends Controller
         ])))->resolve());
     }
 
-    public function update(UpdateWorldRequest $request, World $world): JsonResponse
+    public function update(UpdateWorldRequest $request, World $world, RenameSentiment $renameSentiment): JsonResponse
     {
         Gate::authorize('update', $world);
 
         $validated = $request->validated();
-        DB::transaction(function () use ($world, $validated) {
-            if (isset($validated['sentimentDefinitions'])) {
-                app(RenameSentiment::class)->handle($world, $validated['sentimentDefinitions']);
-            }
+        DB::transaction(function () use ($world, $validated, $renameSentiment) {
+            $renameSentiment->handle($world, $validated['sentimentDefinitions'] ?? []);
             $world->update([
                 'name' => $validated['name'],
                 'slug' => $validated['slug'],
@@ -70,7 +69,7 @@ class WorldController extends Controller
                 'spawn_passage_id' => $validated['spawnPassageId'] ?? null,
                 'narrator_model_id' => $validated['narratorModelId'] ?? null,
                 'review_reveals' => $validated['reviewReveals'] ?? $world->review_reveals,
-                'sentiment_definitions' => isset($validated['sentimentDefinitions']) ? $this->sentimentDefinitions($validated['sentimentDefinitions']) : $world->sentiment_definitions,
+                'sentiment_definitions' => isset($validated['sentimentDefinitions']) ? SentimentDefinitions::toStore($validated['sentimentDefinitions']) : $world->sentiment_definitions,
             ]);
             if (filled($validated['creatorPassword'] ?? null)) {
                 $world->update(['creator_password' => $validated['creatorPassword']]);
@@ -80,15 +79,6 @@ class WorldController extends Controller
         });
 
         return $this->show($world->fresh());
-    }
-
-    /**
-     * @param  array<int, array{name: string, description: string}>  $definitions
-     * @return array<int, array{name: string, description: string}>
-     */
-    private function sentimentDefinitions(array $definitions): array
-    {
-        return collect($definitions)->map(fn (array $definition) => ['name' => trim($definition['name']), 'description' => trim($definition['description'])])->values()->all();
     }
 
     public function destroy(World $world): JsonResponse

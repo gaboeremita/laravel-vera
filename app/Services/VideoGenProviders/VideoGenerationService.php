@@ -3,6 +3,7 @@
 namespace App\Services\VideoGenProviders;
 
 use App\Enums\VideoStatus;
+use App\Exceptions\ProviderFailed;
 use App\Jobs\PollVideoGeneration;
 use App\Models\Ai\VideoGenModel;
 use App\Models\Assistants\AssistantUser;
@@ -22,7 +23,7 @@ class VideoGenerationService
     /**
      * @return array{description: string, duration: ?int, aspectRatio: ?string, generateAudio: ?bool}
      *
-     * @throws \RuntimeException if the description request fails
+     * @throws ProviderFailed if the description request fails
      */
     public function improveDescription(AssistantUser $assistantUser, Conversation $conversation, string $rawPrompt): array
     {

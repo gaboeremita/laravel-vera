@@ -2,7 +2,6 @@
 
 namespace App\Actions\World\Quests;
 
-use App\Models\World\Facts\Fact;
 use App\Models\World\Regions\Region;
 use App\Models\World\Residents\WorldResident;
 use App\Models\World\World;
@@ -93,7 +92,7 @@ class DescribeCondition
     {
         $this->loadRegions();
         $region = $this->regions->get($value['region'] ?? null);
-        $zone = collect($region->layout['zones'] ?? [])->firstWhere('id', $value['zone'] ?? null);
+        $zone = $region?->regionLayout()->zone($value['zone'] ?? null);
 
         return ($zone['name'] ?? $value['zone'] ?? 'an unknown zone').($region !== null ? " in {$region->name}" : '');
     }
@@ -195,8 +194,9 @@ class DescribeCondition
     {
         $this->loadRegions();
         $region = $this->regions->get($value['region'] ?? null);
-        $object = $region?->layoutObject((string) ($value['object'] ?? ''));
-        $activity = $region?->objectActivities((string) ($value['object'] ?? ''))[$value['activity'] ?? ''] ?? null;
+        $layout = $region?->regionLayout();
+        $object = $layout?->object((string) ($value['object'] ?? ''));
+        $activity = $layout?->objectActivities((string) ($value['object'] ?? ''))[$value['activity'] ?? ''] ?? null;
 
         return ($activity['name'] ?? $value['activity'] ?? 'an activity').' at '.($object['name'] ?? $value['object'] ?? 'an object');
     }
@@ -236,7 +236,7 @@ class DescribeCondition
         $this->regions = $world->regions()->get(['id', 'name', 'layout'])->keyBy('id');
         $this->residentNames = $world->residents()->with('assistant')->get()->mapWithKeys(fn (WorldResident $resident) => [$resident->id => $resident->assistant->name])->all();
         $this->itemNames = $world->items()->pluck('name', 'id')->all();
-        $this->factTopics = Fact::whereHas('holder', fn ($query) => $query->where('world_id', $world->id))->pluck('topic', 'id')->all();
+        $this->factTopics = $world->facts()->pluck('topic', 'facts.id')->all();
         $this->questTitles = $world->quests()->pluck('title', 'key')->all();
     }
 

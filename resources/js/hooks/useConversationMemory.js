@@ -25,7 +25,7 @@ export default function useConversationMemory(addToast, assistantId, conversatio
 	};
 
 	const fetchStatus = useEffectEvent(async () => {
-		const res = await api.get(route('memory.show', { assistant: assistantId, id: conversationId }));
+		const res = await api.get(route('memory.show', { assistant: assistantId, conversation: conversationId }));
 		if (!res.ok) throw new Error('Failed to load memory');
 		return await res.json();
 	});
@@ -84,7 +84,7 @@ export default function useConversationMemory(addToast, assistantId, conversatio
 	const save = async () => {
 		setIsSaving(true);
 		try {
-			const res = await api.put(route('memory.update', { assistant: assistantId, id: conversationId }), {
+			const res = await api.put(route('memory.update', { assistant: assistantId, conversation: conversationId }), {
 				long_term_memory: memory,
 			});
 
@@ -109,7 +109,7 @@ export default function useConversationMemory(addToast, assistantId, conversatio
 	const summarize = async (mode) => {
 		setIsSummarizing(true);
 		try {
-			const res = await api.post(route('memory.summarize', { assistant: assistantId, id: conversationId }), { mode });
+			const res = await api.post(route('memory.summarize', { assistant: assistantId, conversation: conversationId }), { mode });
 			if (!res.ok) throw new Error('Failed to queue summarization');
 			const data = await res.json();
 
@@ -135,7 +135,7 @@ export default function useConversationMemory(addToast, assistantId, conversatio
 	const forceUnlock = async () => {
 		setIsUnlocking(true);
 		try {
-			const res = await api.post(route('memory.unlock', { assistant: assistantId, id: conversationId }));
+			const res = await api.post(route('memory.unlock', { assistant: assistantId, conversation: conversationId }));
 			if (!res.ok) throw new Error('Failed to clear lock');
 			const data = await res.json();
 			setMemory(data.long_term_memory ?? '');
@@ -152,7 +152,7 @@ export default function useConversationMemory(addToast, assistantId, conversatio
 		const next = !autoSummarizeEnabled;
 		setIsTogglingAutoSummarize(true);
 		try {
-			const res = await api.put(route('memory.update', { assistant: assistantId, id: conversationId }), {
+			const res = await api.put(route('memory.update', { assistant: assistantId, conversation: conversationId }), {
 				auto_summarize_enabled: next,
 			});
 

@@ -33,16 +33,16 @@ class UseActivity
     }
 
     /**
-     * @return array{allowed: bool, narration: ?string, action: ?string, use: ?ActivityUse}
+     * @return array{allowed: bool, use: ?ActivityUse}
      */
-    public function handle(WorldSession $session, Region $region, string $objectId, string $activityId, Inventory $player, string $playerName, ?string $attempt): array
+    public function handle(WorldSession $session, Region $region, string $objectId, string $activityId, Inventory $player, ?string $attempt): array
     {
         $responses = $this->terms($region, $objectId, $activityId)?->responseList() ?? [];
         if ($responses === []) {
-            return ['allowed' => true, 'narration' => null, 'action' => null, 'use' => null];
+            return ['allowed' => true, 'use' => null];
         }
 
-        $use = new ActivityUse($session, $region, $objectId, $activityId, $player, $this->resolveInventory->forObject($session, $region, $objectId), $playerName, $attempt);
+        $use = new ActivityUse($session, $region, $objectId, $activityId, $player, $this->resolveInventory->forObject($session, $region, $objectId), $player->displayName(), $attempt);
         $state = QuestSessionState::for($session);
         $met = collect($responses)->filter(fn (array $response) => $this->conditions->holds($response['condition'] ?? null, $use, $state))->values();
 
@@ -135,7 +135,7 @@ class UseActivity
      * Runs the effects of the response that happened; with none, the activity was refused.
      *
      * @param  ?array{condition: ?array, effects: array<int, array<string, mixed>>}  $response
-     * @return array{allowed: bool, narration: ?string, action: ?string, use: ActivityUse}
+     * @return array{allowed: bool, use: ActivityUse}
      */
     private function outcome(?array $response, ActivityUse $use): array
     {
@@ -147,6 +147,6 @@ class UseActivity
             });
         }
 
-        return ['allowed' => $response !== null, 'narration' => $use->narration, 'action' => $use->action, 'use' => $use];
+        return ['allowed' => $response !== null, 'use' => $use];
     }
 }

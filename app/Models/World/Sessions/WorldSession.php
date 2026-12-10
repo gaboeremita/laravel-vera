@@ -2,7 +2,10 @@
 
 namespace App\Models\World\Sessions;
 
+use App\Enums\ConversationStatus;
 use App\Enums\World\InventoryHolder;
+use App\Models\Assistants\Assistant;
+use App\Models\Assistants\AssistantUser;
 use App\Models\Conversations\Conversation;
 use App\Models\World\Facts\FactAcknowledgement;
 use App\Models\World\Facts\KnownFact;
@@ -15,6 +18,7 @@ use App\Models\World\Quests\QuestOffer;
 use App\Models\World\Quests\WorldSessionCampaign;
 use App\Models\World\Quests\WorldSessionQuest;
 use App\Models\World\Regions\Region;
+use App\Models\World\Residents\ResidentActivity;
 use App\Models\World\Residents\WorldResident;
 use App\Models\World\WorldUser;
 use Database\Factories\World\Sessions\WorldSessionFactory;
@@ -23,6 +27,7 @@ use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
+use Illuminate\Database\Eloquent\Relations\HasManyThrough;
 
 #[Fillable(['title', 'region_id', 'position', 'arrival_facing', 'creator_mode_at', 'frozen_resident_ids'])]
 class WorldSession extends Model
@@ -50,14 +55,67 @@ class WorldSession extends Model
         return $this->belongsTo(WorldUser::class);
     }
 
+    /**
+     * The residents, quests and facts of the session's world, so a link that
+     * names one inside a session only finds those of that world.
+     */
+    public function residents(): HasMany
+    {
+        return $this->worldUser->world->residents();
+    }
+
+    public function quests(): HasMany
+    {
+        return $this->worldUser->world->quests();
+    }
+
+    public function facts(): HasManyThrough
+    {
+        return $this->worldUser->world->facts();
+    }
+
+    /**
+     * The player's pair with the resident's assistant.
+     */
+    public function assistantUserOf(WorldResident $resident): AssistantUser
+    {
+        return AssistantUser::where('user_id', $this->worldUser->user_id)->where('assistant_id', $resident->assistant_id)->firstOrFail();
+    }
+
     public function conversations(): HasMany
     {
         return $this->hasMany(Conversation::class);
     }
 
+    /**
+     * The conversations residents have with each other.
+     */
+    public function residentConversations(): HasMany
+    {
+        $assistant = (new Assistant)->getMorphClass();
+
+        return $this->conversations()->where('owner_type', $assistant)->where('counterpart_type', $assistant);
+    }
+
+    /**
+     * Ends, as a pause, any conversation the resident is having with another resident.
+     */
+    public function pauseConversationsOf(WorldResident $resident): void
+    {
+        $this->residentConversations()
+            ->where('status', ConversationStatus::Active)
+            ->involving($resident->assistant)
+            ->update(['status' => ConversationStatus::Paused]);
+    }
+
     public function residentStates(): HasMany
     {
         return $this->hasMany(WorldSessionResident::class);
+    }
+
+    public function residentActivities(): HasMany
+    {
+        return $this->hasMany(ResidentActivity::class);
     }
 
     public function objectStates(): HasMany

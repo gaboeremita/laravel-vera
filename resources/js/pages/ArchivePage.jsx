@@ -66,7 +66,7 @@ export default function ArchivePage() {
 			setIsSearching(true);
 
 			try {
-				const res = await api.get(route('archives.search', { id: archiveId, q: searchQuery }));
+				const res = await api.get(route('archives.search', { archive: archiveId, q: searchQuery }));
 
 				if (!res.ok) throw new Error('Search failed');
 
@@ -91,7 +91,7 @@ export default function ArchivePage() {
 			}
 
 			try {
-				const res = await api.get(route('archives.show', { id: archiveId }));
+				const res = await api.get(route('archives.show', { archive: archiveId }));
 
 				if (!res.ok) throw new Error('Failed to load archive');
 
@@ -155,7 +155,7 @@ export default function ArchivePage() {
 				})),
 			};
 
-			const res = await api.post(route('archives.save', { id: archiveId }), payload);
+			const res = await api.put(route('archives.update', { archive: archiveId }), payload);
 
 			if (!res.ok) {
 				const error = await res.json().catch(() => ({}));
@@ -185,7 +185,7 @@ export default function ArchivePage() {
 		setIsExporting(true);
 
 		try {
-			const res = await api.get(route('archives.export', { id: archiveId }));
+			const res = await api.get(route('archives.export', { archive: archiveId }));
 
 			if (!res.ok) throw new Error('Export failed');
 

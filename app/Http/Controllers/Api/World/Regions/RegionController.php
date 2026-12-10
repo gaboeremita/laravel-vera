@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers\Api\World\Regions;
 
+use App\Actions\StoreUploadedFile;
 use App\Actions\World\Quests\FindQuestReferences;
 use App\Actions\World\Regions\ParseEnvironmentLayout;
 use App\Actions\World\Regions\ReconcilePassages;
@@ -12,40 +13,28 @@ use App\Http\Resources\World\RegionResource;
 use App\Models\World\Regions\Region;
 use App\Models\World\World;
 use Illuminate\Http\JsonResponse;
+use Illuminate\Http\Request;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Gate;
-use Illuminate\Support\Facades\Storage;
 
 class RegionController extends Controller
 {
-    public function store(StoreRegionRequest $request, World $world, ParseEnvironmentLayout $parseEnvironmentLayout): JsonResponse
+    public function __construct(
+        private readonly ParseEnvironmentLayout $parseEnvironmentLayout,
+        private readonly StoreUploadedFile $storeUploadedFile,
+    ) {}
+
+    public function store(StoreRegionRequest $request, World $world): JsonResponse
     {
         Gate::authorize('update', $world);
 
-        $validated = $request->validated();
-        $environment = $validated['environment'];
-        $parsed = $parseEnvironmentLayout->handle($environment->get());
-        $path = $environment->store("worlds/{$request->user()->id}", 'public');
-
-        try {
-            $region = DB::transaction(fn () => $world->regions()->create([
-                'name' => $validated['name'],
-                'slug' => $validated['slug'],
-                'description' => $validated['description'],
-                'assistant_context_prompt' => $validated['assistantContextPrompt'],
-                'npc_context_prompt' => $validated['npcContextPrompt'],
-                'settings' => $validated['settings'] ?? null,
-                'environment_disk' => 'public',
-                'environment_path' => $path,
-                'environment_original_name' => $environment->getClientOriginalName(),
-                'layout' => $parsed['layout'],
-            ]));
-        } catch (\Throwable $exception) {
-            Storage::disk('public')->delete($path);
-
-            throw $exception;
-        }
+        $environment = $request->file('environment');
+        $parsed = $this->parseEnvironmentLayout->handle($environment->get());
+        $region = $this->storeUploadedFile->saving($environment, $this->environmentDirectory($request), fn (string $path): Region => $world->regions()->create([
+            ...$this->details($request->validated()),
+            ...$this->environmentAttributes($environment, $path, $parsed['layout']),
+        ]));
 
         return response()->json([...(new RegionResource($region))->resolve(), 'layoutWarnings' => $parsed['warnings']], 201);
     }
@@ -57,58 +46,29 @@ class RegionController extends Controller
         return response()->json((new RegionResource($region->load(['cardImage', 'portraitImage', 'track', 'passageLinks.targetRegion', 'activityTerms'])))->resolve());
     }
 
-    public function update(UpdateRegionRequest $request, World $world, Region $region, ParseEnvironmentLayout $parseEnvironmentLayout, ReconcilePassages $reconcilePassages): JsonResponse
+    public function update(UpdateRegionRequest $request, World $world, Region $region, ReconcilePassages $reconcilePassages): JsonResponse
     {
         Gate::authorize('update', $world);
 
-        $validated = $request->validated();
-        $attributes = [
-            'name' => $validated['name'],
-            'slug' => $validated['slug'],
-            'description' => $validated['description'],
-            'assistant_context_prompt' => $validated['assistantContextPrompt'],
-            'npc_context_prompt' => $validated['npcContextPrompt'],
-            'settings' => $validated['settings'] ?? null,
-        ];
-        $previousEnvironment = null;
-        $layoutWarnings = [];
+        $environment = $request->file('environment');
+        $parsed = $environment === null ? null : $this->parseEnvironmentLayout->handle($environment->get());
+        $save = fn (array $environmentAttributes = []): array => DB::transaction(function () use ($request, $region, $reconcilePassages, $environmentAttributes): array {
+            $region->update([...$this->details($request->validated()), ...$environmentAttributes]);
 
-        if (($validated['environment'] ?? null) instanceof UploadedFile) {
-            $environment = $validated['environment'];
-            $path = $environment->store("worlds/{$request->user()->id}", 'public');
-            $previousEnvironment = [
-                'disk' => $region->environment_disk,
-                'path' => $region->environment_path,
-            ];
-            $attributes['environment_disk'] = 'public';
-            $attributes['environment_path'] = $path;
-            $attributes['environment_original_name'] = $environment->getClientOriginalName();
-            $parsed = $parseEnvironmentLayout->handle($environment->get());
-            $attributes['layout'] = $parsed['layout'];
-            $layoutWarnings = $parsed['warnings'];
-        }
+            return $reconcilePassages->handle($region);
+        });
 
-        try {
-            $removedLinks = DB::transaction(function () use ($region, $attributes, $reconcilePassages): array {
-                $region->update($attributes);
-
-                return $reconcilePassages->handle($region);
-            });
-        } catch (\Throwable $exception) {
-            if (isset($path)) {
-                Storage::disk('public')->delete($path);
-            }
-
-            throw $exception;
-        }
-
-        if ($previousEnvironment !== null) {
-            Storage::disk($previousEnvironment['disk'])->delete($previousEnvironment['path']);
-        }
+        $removedLinks = $environment === null ? $save() : $this->storeUploadedFile->saving(
+            $environment,
+            $this->environmentDirectory($request),
+            fn (string $path): array => $save($this->environmentAttributes($environment, $path, $parsed['layout'])),
+            $region->environment_disk,
+            $region->environment_path,
+        );
 
         return response()->json([
             ...(new RegionResource($region->fresh(['cardImage', 'portraitImage', 'track', 'passageLinks.targetRegion'])))->resolve(),
-            'layoutWarnings' => $layoutWarnings,
+            'layoutWarnings' => $parsed['warnings'] ?? [],
             'removedLinks' => $removedLinks,
         ]);
     }
@@ -126,5 +86,40 @@ class RegionController extends Controller
         });
 
         return response()->json(status: 204);
+    }
+
+    /**
+     * @param  array<string, mixed>  $validated
+     * @return array<string, mixed>
+     */
+    private function details(array $validated): array
+    {
+        return [
+            'name' => $validated['name'],
+            'slug' => $validated['slug'],
+            'description' => $validated['description'],
+            'assistant_context_prompt' => $validated['assistantContextPrompt'],
+            'npc_context_prompt' => $validated['npcContextPrompt'],
+            'settings' => $validated['settings'] ?? null,
+        ];
+    }
+
+    private function environmentDirectory(Request $request): string
+    {
+        return "worlds/{$request->user()->id}";
+    }
+
+    /**
+     * @param  array<string, mixed>  $layout
+     * @return array<string, mixed>
+     */
+    private function environmentAttributes(UploadedFile $environment, string $path, array $layout): array
+    {
+        return [
+            'environment_disk' => 'public',
+            'environment_path' => $path,
+            'environment_original_name' => $environment->getClientOriginalName(),
+            'layout' => $layout,
+        ];
     }
 }

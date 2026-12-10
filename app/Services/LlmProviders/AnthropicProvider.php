@@ -5,10 +5,10 @@ namespace App\Services\LlmProviders;
 use App\Contracts\LlmProvider;
 use App\DTOs\LlmResponse;
 use App\DTOs\ToolCallRequest;
+use App\Exceptions\ProviderFailed;
 use App\Models\Ai\AiModel;
 use Illuminate\Http\Client\ConnectionException;
 use Illuminate\Support\Facades\Http;
-use RuntimeException;
 
 class AnthropicProvider implements LlmProvider
 {
@@ -72,11 +72,11 @@ class AnthropicProvider implements LlmProvider
                 ])
                 ->post("{$this->url}/messages", $body);
         } catch (ConnectionException $e) {
-            throw new RuntimeException('Failed to connect to LLM provider: '.$e->getMessage(), previous: $e);
+            throw new ProviderFailed('Failed to connect to LLM provider: '.$e->getMessage(), previous: $e);
         }
 
         if ($response->failed()) {
-            throw new RuntimeException($response->body());
+            throw new ProviderFailed($response->body());
         }
 
         $data = $response->json();

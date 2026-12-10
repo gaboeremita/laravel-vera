@@ -3,6 +3,7 @@
 namespace App\Services\AgentLoop\Tools\World\Inventory;
 
 use App\Contracts\AgentTool;
+use App\Helpers\Names;
 use App\Models\World\Inventory\Item;
 use Illuminate\Support\Collection;
 use RuntimeException;
@@ -46,8 +47,7 @@ class OfferItemTool implements AgentTool
 
     public function handle(array $arguments): array
     {
-        $name = mb_strtolower(trim((string) ($arguments['item'] ?? '')));
-        $item = $this->items->first(fn (Item $candidate) => mb_strtolower($candidate->name) === $name)
+        $item = $this->items->first(fn (Item $candidate) => Names::same($candidate->name, (string) ($arguments['item'] ?? '')))
             ?? throw new RuntimeException(sprintf('You have no "%s" to offer.', $arguments['item'] ?? ''));
 
         $this->offered = $item;

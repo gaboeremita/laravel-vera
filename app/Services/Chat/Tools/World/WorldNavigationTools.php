@@ -2,22 +2,19 @@
 
 namespace App\Services\Chat\Tools\World;
 
-use App\Actions\World\Navigation\ResolveWorldState;
 use App\Contracts\ChoosesReplyAction;
 use App\Contracts\ToolProvider;
 use App\DTOs\ChatTurnContext;
 use App\Enums\AssistantKind;
 use App\Exceptions\ChatTurnRejected;
-use App\Models\World\Residents\WorldResident;
 use App\Services\AgentLoop\Tools\World\Activities\ActivityGate;
+use App\Services\AgentLoop\Tools\World\ResidentPoses;
+use App\Services\AgentLoop\Tools\World\WorldPlaces;
 use App\Services\AgentLoop\Tools\World\WorldToolbox;
-use Illuminate\Database\Eloquent\ModelNotFoundException;
 
 class WorldNavigationTools implements ChoosesReplyAction, ToolProvider
 {
     private ?WorldToolbox $toolbox = null;
-
-    public function __construct(private readonly ResolveWorldState $resolveWorldState) {}
 
     public function tools(ChatTurnContext $turn): array
     {
@@ -30,23 +27,19 @@ class WorldNavigationTools implements ChoosesReplyAction, ToolProvider
             throw new ChatTurnRejected('Assistants living in a world need a model that supports tool calling. Choose one in this assistant\'s settings.');
         }
 
-        $resident = $world->resident ?? throw (new ModelNotFoundException)->setModel(WorldResident::class);
         $point = $world->residentPoint();
-
-        $this->toolbox = new WorldToolbox(
-            $world->residentRegion,
-            $point !== null ? $this->resolveWorldState->locate($world->residentRegion->layout, $point)['zoneChain'] : [],
-            occupiedSpots: $world->occupiedSpots,
-            posePostures: $turn->assistant->posturesByPoseName(),
-            residentPoint: $point,
-            staysAtPost: ! $world->creatorTurn && $resident->staysAtPost(),
-            body: $turn->assistant->body,
+        $activityGate = $world->creatorTurn ? null : new ActivityGate(
+            $world->region,
+            $world->residentInventory,
+            $world->region->regionLayout()->residentIdsInRoom($point, $world->positions['residents'] ?? []),
         );
 
-        if ($world->residentInventory !== null && ! $world->creatorTurn) {
-            $residentIdsInRoom = $point !== null ? $this->resolveWorldState->residentIdsInRoom($world->region->layout ?? [], $point, $world->positions['residents'] ?? []) : [];
-            $this->toolbox->withActivityGate(new ActivityGate($world->region, $world->residentInventory, $residentIdsInRoom));
-        }
+        $this->toolbox = new WorldToolbox(
+            new WorldPlaces($world->residentRegion, $point, $world->occupiedSpots, $activityGate),
+            new ResidentPoses($turn->assistant->posturesByPoseName()),
+            $turn->assistant->body,
+            staysAtPost: ! $world->creatorTurn && $world->resident->staysAtPost(),
+        );
 
         return $this->toolbox->tools();
     }

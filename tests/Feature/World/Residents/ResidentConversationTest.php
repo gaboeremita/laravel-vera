@@ -414,7 +414,7 @@ it('reminds her of her conversations with others in conversation mode and on Dis
     say($conversation, $vera->assistant, 'The keytars are his.');
     Http::fake(['fake-llm.test/*' => Http::response(finalAnswerResponse('Hi.'))]);
 
-    $this->actingAs($user)->postJson(route('conversations.sendMessage', ['assistant' => $yinlin->id, 'id' => $userChat->id]), ['message' => ['content' => 'What did Vera say?']])->assertSuccessful();
+    $this->actingAs($user)->postJson(route('conversations.sendMessage', ['assistant' => $yinlin->id, 'conversation' => $userChat->id]), ['message' => ['content' => 'What did Vera say?']])->assertSuccessful();
     expect(sentPrompt())->toContain("With Vera:\nVera: The keytars are his.");
 
     $this->postJson(route('conversations.sendDiscordMessage', $yinlin), ['channel_id' => 'dm-1', 'content' => 'What did Vera say?'])->assertSuccessful();

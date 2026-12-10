@@ -20,7 +20,7 @@ class ReconcilePassages
      */
     public function handle(Region $region): array
     {
-        $passageIds = collect($region->layout['passages'] ?? [])->pluck('id')->all();
+        $passageIds = array_column($region->regionLayout()->passages, 'id');
         $removed = $region->passageLinks()->whereNotIn('passage_id', $passageIds)->pluck('passage_id')->all();
 
         foreach ($removed as $passageId) {
@@ -44,13 +44,14 @@ class ReconcilePassages
      */
     private function dropVanishedObjects(Region $region): void
     {
-        $objectIds = collect($region->layout['objects'] ?? [])->pluck('id')->all();
+        $layout = $region->regionLayout();
+        $objectIds = array_column($layout->objects, 'id');
 
         StartingInventory::where('region_id', $region->id)->whereNotIn('object_id', $objectIds)->delete();
         Inventory::where('region_id', $region->id)->whereNotIn('object_id', $objectIds)->delete();
         WorldSessionObject::where('region_id', $region->id)->whereNotIn('object_id', $objectIds)->delete();
         $region->activityTerms()->get()
-            ->reject(fn (ActivityTerms $terms) => array_key_exists($terms->activity_id, $region->objectActivities($terms->object_id)))
+            ->reject(fn (ActivityTerms $terms) => array_key_exists($terms->activity_id, $layout->objectActivities($terms->object_id)))
             ->each->delete();
     }
 }

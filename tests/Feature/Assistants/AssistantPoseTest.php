@@ -174,7 +174,7 @@ it('assistants.show includes poses', function () {
     Pose::factory()->create(['assistant_id' => $assistant->id, 'name' => 'spin']);
 
     $response = $this->actingAs($user)
-        ->getJson(route('assistants.show', ['id' => $assistant->id]));
+        ->getJson(route('assistants.show', ['assistant' => $assistant->id]));
 
     $response->assertStatus(200)
         ->assertJsonStructure(['poses'])
@@ -338,7 +338,7 @@ it('assistants.show marks restricted poses', function () {
     Pose::factory()->restricted()->create(['assistant_id' => $assistant->id, 'name' => 'tease']);
 
     $this->actingAs($user)
-        ->getJson(route('assistants.show', ['id' => $assistant->id]))
+        ->getJson(route('assistants.show', ['assistant' => $assistant->id]))
         ->assertSuccessful()
         ->assertJsonPath('poses.0.restricted', false)
         ->assertJsonPath('poses.1.name', 'tease')
@@ -407,7 +407,7 @@ it('assistants.show marks held poses', function () {
     Pose::factory()->held()->create(['assistant_id' => $assistant->id, 'name' => 'sleep']);
 
     $this->actingAs($user)
-        ->getJson(route('assistants.show', ['id' => $assistant->id]))
+        ->getJson(route('assistants.show', ['assistant' => $assistant->id]))
         ->assertSuccessful()
         ->assertJsonPath('poses.0.hold', false)
         ->assertJsonPath('poses.1.name', 'sleep')

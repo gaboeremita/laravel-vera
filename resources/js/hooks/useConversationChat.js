@@ -22,11 +22,13 @@ function mapMessage(msg, portraitType, poseNames, emotionNames) {
  * Shared conversation-loading and send-message logic behind both a normal
  * 1:1 chat (ChatPage) and in-world resident chat (WorldChat). Owns no input
  * field state — callers pass the text to send explicitly — so a draft/voice
- * transcription UI on top is entirely the caller's concern.
+ * transcription UI on top is entirely the caller's concern. A world chat passes
+ * its own sendUrl.
  */
 export function useConversationChat({
 	assistantId,
 	conversationId,
+	sendUrl = conversationId ? route('conversations.sendMessage', { assistant: assistantId, conversation: conversationId }) : null,
 	portraitType,
 	poseNames = [],
 	emotionNames = [],
@@ -76,7 +78,7 @@ export function useConversationChat({
 
 		const loadMessages = async () => {
 			try {
-				const res = await api.get(route('conversations.show', { assistant: assistantId, id: conversationId }));
+				const res = await api.get(route('conversations.show', { assistant: assistantId, conversation: conversationId }));
 				if (!res.ok) throw new Error('Conversation unavailable');
 
 				const data = await res.json();
@@ -100,7 +102,7 @@ export function useConversationChat({
 		const previousScrollHeight = scrollElement?.scrollHeight ?? 0;
 
 		try {
-			const url = route('conversations.show', { assistant: assistantId, id: conversationId }) + `?before=${oldestId}`;
+			const url = route('conversations.show', { assistant: assistantId, conversation: conversationId }) + `?before=${oldestId}`;
 			const res = await api.get(url);
 			if (!res.ok) return;
 
@@ -142,7 +144,7 @@ export function useConversationChat({
 
 		for (let attempt = 1; attempt <= maxRetries; attempt++) {
 			try {
-				const response = await api.post(route('conversations.sendMessage', { assistant: assistantId, id: conversationId }), {
+				const response = await api.post(sendUrl, {
 					message: apiMessage,
 					...(voiceMode ? { voice_mode: true } : {}),
 					...extraParams,
@@ -259,7 +261,7 @@ export function useConversationChat({
 		addToast?.(lastError?.message || 'Connection to The Bridge failed', 'error');
 		setMessages([...updatedMessages]);
 		setIsLoading(false);
-	}, [messages, isLoading, assistantId, conversationId, portraitType, poseNames, emotionNames, unlocked, extraParams, fetchEmotions, onPoseChange, onEmotionChange, onVoiceReply, onAction, onResponse, addToast]);
+	}, [messages, isLoading, assistantId, sendUrl, portraitType, poseNames, emotionNames, unlocked, extraParams, fetchEmotions, onPoseChange, onEmotionChange, onVoiceReply, onAction, onResponse, addToast]);
 
 	return { messages, setMessages, isLoading, hasError, hasMore, isLoadingMore, sendMessage, loadOlderMessages };
 }

@@ -26,31 +26,31 @@ class ApplyResidentZoneAccess
      */
     public function handle(Region $region, ?WorldResident $resident): Region
     {
-        $layout = $region->layout ?? [];
-        if ($resident === null || empty($layout['zones'])) {
+        $layout = $region->regionLayout();
+        if ($resident === null || ! $layout->hasZones()) {
             return $region;
         }
 
-        $zonesById = collect($layout['zones'])->keyBy('id')->all();
         $area = $resident->region_id === $region->id ? $resident->areaZoneIds() : [];
         $zones = [];
         $hiddenZoneIds = [];
-        foreach ($layout['zones'] as $zone) {
-            $access = $this->evaluate($zonesById, $zone['id'], $resident);
+        foreach ($layout->zones as $zone) {
+            $chain = $layout->zoneChain($zone['id']);
+            $access = $this->evaluate($chain, $resident);
             if ($access['hidden']) {
                 $hiddenZoneIds[] = $zone['id'];
 
                 continue;
             }
-            $outsideArea = $area !== [] && ! $this->withinArea($zonesById, $zone['id'], $area);
+            $outsideArea = $area !== [] && array_intersect(array_column($chain, 'id'), $area) === [];
             $zones[] = [...$zone, 'residentAccess' => $outsideArea && $access['state'] !== self::PRIVATE ? self::OUTSIDE_AREA : $access['state']];
         }
 
         $visible = clone $region;
         $visible->layout = [
-            ...$layout,
+            ...$region->layout,
             'zones' => $zones,
-            'objects' => collect($layout['objects'] ?? [])
+            'objects' => collect($layout->objects)
                 ->reject(fn (array $object) => in_array($object['zoneId'] ?? null, $hiddenZoneIds, true))
                 ->values()->all(),
         ];
@@ -59,12 +59,12 @@ class ApplyResidentZoneAccess
     }
 
     /**
-     * What she is told about entering a zone this action annotated; null for
+     * What they are told about entering a zone this action annotated; null for
      * a place anyone may enter.
      *
      * @param  array<string, mixed>  $zone
      */
-    public function note(array $zone): ?string
+    public static function note(array $zone): ?string
     {
         return match ($zone['residentAccess'] ?? self::OPEN) {
             self::ALLOWED => 'private, and you may go in',
@@ -75,43 +75,15 @@ class ApplyResidentZoneAccess
     }
 
     /**
-     * Whether the zone is one of the area's zones or lies inside one.
-     *
-     * @param  array<string, array<string, mixed>>  $zonesById
-     * @param  array<int, string>  $area
-     */
-    private function withinArea(array $zonesById, string $zoneId, array $area): bool
-    {
-        $seen = [];
-        while ($zoneId !== null && isset($zonesById[$zoneId]) && ! isset($seen[$zoneId])) {
-            if (in_array($zoneId, $area, true)) {
-                return true;
-            }
-            $seen[$zoneId] = true;
-            $zoneId = $zonesById[$zoneId]['parentId'] ?? null;
-        }
-
-        return false;
-    }
-
-    /**
      * Walks a zone's chain from the outermost zone in. Access granted to a
      * zone covers every zone inside it; a private zone nobody above it opened
-     * keeps her out, and a secret one also hides it from her.
+     * keeps them out, and a secret one also hides it from them.
      *
-     * @param  array<string, array<string, mixed>>  $zonesById
+     * @param  array<int, array<string, mixed>>  $chain  the zone and the zones around it, outermost first
      * @return array{state: string, hidden: bool}
      */
-    private function evaluate(array $zonesById, string $zoneId, WorldResident $resident): array
+    private function evaluate(array $chain, WorldResident $resident): array
     {
-        $chain = [];
-        $seen = [];
-        while ($zoneId !== null && isset($zonesById[$zoneId]) && ! isset($seen[$zoneId])) {
-            $seen[$zoneId] = true;
-            array_unshift($chain, $zonesById[$zoneId]);
-            $zoneId = $zonesById[$zoneId]['parentId'] ?? null;
-        }
-
         $tags = array_map(mb_strtolower(...), $resident->accessTags());
         $zoneIds = $resident->accessZoneIds();
         $granted = false;

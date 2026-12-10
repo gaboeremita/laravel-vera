@@ -103,7 +103,7 @@ it('gives a chat outside any world the assistant\'s sentiments and lets them cha
     Event::fake([ResidentSentimentsChanged::class]);
     fakeTurn(toolCallResponse('feel_1', 'adjust_sentiments', ['warmth' => 2, 'reason' => 'They remembered my birthday.']), finalAnswerResponse('Thank you.'));
 
-    $this->actingAs($user)->postJson(route('conversations.sendMessage', ['assistant' => $assistant->id, 'id' => $conversation->id]), ['message' => ['content' => 'Happy birthday!']])->assertOk();
+    $this->actingAs($user)->postJson(route('conversations.sendMessage', ['assistant' => $assistant->id, 'conversation' => $conversation->id]), ['message' => ['content' => 'Happy birthday!']])->assertOk();
 
     expect(promptOfRequest())->toContain('- warmth: -10 is ice cold toward them; 10 is glowing whenever they speak.')
         ->toContain('Right now: warmth 0.')
@@ -124,7 +124,7 @@ it('gives a chat with an assistant that has no sentiments no prompt, no tool and
     [$user, $assistant, $conversation] = setUpAgentAssistant('assistant');
     fakeTurn(finalAnswerResponse('Hello.'));
 
-    $this->actingAs($user)->postJson(route('conversations.sendMessage', ['assistant' => $assistant->id, 'id' => $conversation->id]), ['message' => ['content' => 'Hi']])->assertOk();
+    $this->actingAs($user)->postJson(route('conversations.sendMessage', ['assistant' => $assistant->id, 'conversation' => $conversation->id]), ['message' => ['content' => 'Hi']])->assertOk();
 
     expect(promptOfRequest())->not->toContain('How you feel about the user right now')
         ->and(Sentiment::where('conversation_id', $conversation->id)->exists())->toBeFalse();

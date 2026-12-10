@@ -2,7 +2,6 @@
 
 namespace App\Actions\World\Quests;
 
-use App\Actions\World\Navigation\ResolveWorldState;
 use App\Models\Conversations\Conversation;
 use App\Models\Conversations\Message;
 use App\Models\World\Regions\Region;
@@ -81,11 +80,6 @@ class OfferMoment
      */
     private function zoneChainOf(int $residentId): array
     {
-        $point = $this->positions['residents'][$residentId] ?? null;
-        if ($point === null || $this->region === null) {
-            return [];
-        }
-
-        return app(ResolveWorldState::class)->locate($this->region->layout ?? [], $point)['zoneChain'];
+        return $this->region?->regionLayout()->locate($this->positions['residents'][$residentId] ?? null)['zoneChain'] ?? [];
     }
 }

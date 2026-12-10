@@ -28,7 +28,7 @@ export default function VoiceModelAccordion({
 		model.prompt,
 		async (sections) => {
 			const res = await api.patch(
-				route('voice-models.updatePrompt', { provider: model.provider_id, model: model.id }),
+				route('voice-models.update', { provider: model.provider_id, model: model.id }),
 				{ prompt: sections }
 			);
 			if (!res.ok) throw new Error('Failed to save prompt');

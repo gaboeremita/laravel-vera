@@ -13,28 +13,25 @@ use App\Models\World\Quests\Campaign;
 use App\Models\World\Quests\QuestEvent;
 use App\Models\World\Quests\WorldSessionCampaign;
 use App\Models\World\Quests\WorldSessionQuest;
-use App\Traits\ResolvesWorldSession;
+use App\Models\World\Sessions\WorldSession;
+use App\Models\World\World;
 use Illuminate\Http\JsonResponse;
-use Illuminate\Http\Request;
 
 class QuestPlayController extends Controller
 {
-    use ResolvesWorldSession;
-
     /**
      * Every run in the session as the player sees it, and the world's
      * campaigns with their endings here.
      */
-    public function index(Request $request, int $world, int $session, PlayerRunView $playerRunView): JsonResponse
+    public function index(World $world, WorldSession $session, PlayerRunView $playerRunView): JsonResponse
     {
-        $worldSession = $this->resolveWorldSession($request, $world, $session);
-        $endings = $worldSession->campaignEndings()->get()->keyBy('campaign_id');
+        $endings = $session->campaignEndings()->get()->keyBy('campaign_id');
 
         return response()->json([
-            'runs' => $worldSession->questRuns()->with('quest')->where('status', '!=', QuestStatus::Available)->orderBy('id')->get()
+            'runs' => $session->questRuns()->with('quest')->where('status', '!=', QuestStatus::Available)->orderBy('id')->get()
                 ->map(fn (WorldSessionQuest $run) => $playerRunView->handle($run))
                 ->values(),
-            'campaigns' => $worldSession->worldUser->world->campaigns()->with('quests:id,campaign_id')->orderBy('title')->get()
+            'campaigns' => $world->campaigns()->with('quests:id,campaign_id')->orderBy('title')->get()
                 ->map(fn (Campaign $campaign) => $this->campaignView($campaign, $endings->get($campaign->id))),
         ]);
     }
@@ -42,12 +39,10 @@ class QuestPlayController extends Controller
     /**
      * Every quest event of the session, oldest first, for the world's author.
      */
-    public function events(Request $request, int $world, int $session): JsonResponse
+    public function events(World $world, WorldSession $session): JsonResponse
     {
-        $worldSession = $this->resolveWorldSession($request, $world, $session);
-
         return response()->json(QuestEvent::with('run.quest')
-            ->whereIn('world_session_quest_id', $worldSession->questRuns()->select('id'))
+            ->whereIn('world_session_quest_id', $session->questRuns()->select('id'))
             ->oldest('id')
             ->get()
             ->map(fn (QuestEvent $event) => [
@@ -65,16 +60,14 @@ class QuestPlayController extends Controller
     /**
      * The player gives up an active quest; its ending is written like any other.
      */
-    public function abandon(Request $request, int $world, int $session, int $run, EndQuestRun $endQuestRun, BroadcastQuestRuns $broadcastQuestRuns, PlayerRunView $playerRunView): JsonResponse
+    public function abandon(World $world, WorldSession $session, WorldSessionQuest $questRun, EndQuestRun $endQuestRun, BroadcastQuestRuns $broadcastQuestRuns, PlayerRunView $playerRunView): JsonResponse
     {
-        $worldSession = $this->resolveWorldSession($request, $world, $session);
-        $questRun = $worldSession->questRuns()->with('quest')->findOrFail($run);
         if ($questRun->status !== QuestStatus::Active) {
             return response()->json(['message' => 'Only a quest in progress can be abandoned.'], 422);
         }
 
         $endQuestRun->handle($questRun, QuestStatus::Abandoned, ['by' => 'player']);
-        $broadcastQuestRuns->handle($worldSession->id, [$questRun], [BroadcastQuestRuns::notice('questEnded', $questRun, QuestStatus::Abandoned->value)]);
+        $broadcastQuestRuns->handle($session->id, [$questRun], [BroadcastQuestRuns::notice('questEnded', $questRun, QuestStatus::Abandoned->value)]);
 
         return response()->json($playerRunView->handle($questRun->fresh('quest')));
     }
@@ -82,10 +75,8 @@ class QuestPlayController extends Controller
     /**
      * Writes a run's ending again after it couldn't be written.
      */
-    public function assess(Request $request, int $world, int $session, int $run): JsonResponse
+    public function assess(World $world, WorldSession $session, WorldSessionQuest $questRun): JsonResponse
     {
-        $worldSession = $this->resolveWorldSession($request, $world, $session);
-        $questRun = $worldSession->questRuns()->findOrFail($run);
         if ($questRun->ending_status !== EndingStatus::Failed) {
             return response()->json(['message' => 'Only an ending that couldn\'t be written can be written again.'], 422);
         }

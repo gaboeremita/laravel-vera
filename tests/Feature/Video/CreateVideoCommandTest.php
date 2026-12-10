@@ -23,7 +23,7 @@ function supportedVideoSettingsResponse(array $durations = [4, 5, 8, 12], array 
 function sendCreateVideo($test, $user, $assistant, $conversation, string $content, array $images = [])
 {
     return $test->actingAs($user)->postJson(
-        route('conversations.sendMessage', ['assistant' => $assistant->id, 'id' => $conversation->id]),
+        route('conversations.sendMessage', ['assistant' => $assistant->id, 'conversation' => $conversation->id]),
         ['message' => ['content' => $content, ...($images === [] ? [] : ['images' => $images])]],
     );
 }
@@ -168,7 +168,7 @@ test('the conversation shows the video on its message', function () {
     $video = Video::sole();
 
     $messages = $this->actingAs($user)
-        ->getJson(route('conversations.show', ['assistant' => $assistant->id, 'id' => $conversation->id]))
+        ->getJson(route('conversations.show', ['assistant' => $assistant->id, 'conversation' => $conversation->id]))
         ->assertSuccessful()
         ->json('messages');
 

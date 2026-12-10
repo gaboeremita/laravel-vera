@@ -6,7 +6,6 @@ use App\Actions\ComposeChatRequest;
 use App\Actions\World\Inventory\BuildVendorsPrompt;
 use App\Actions\World\Inventory\ResolveInventory;
 use App\Actions\World\Navigation\ResolveUserActivity;
-use App\Actions\World\Navigation\ResolveWorldState;
 use App\Actions\World\Quests\BuildQuestsPrompt;
 use App\Directors\PromptDirector;
 use App\DTOs\ModelRunResult;
@@ -16,15 +15,15 @@ use App\Enums\TurnMode;
 use App\Enums\TurnSection;
 use App\Exceptions\ChatTurnRejected;
 use App\Models\Assistants\Assistant;
-use App\Models\Assistants\AssistantUser;
 use App\Models\Conversations\Conversation;
 use App\Models\Conversations\Message;
-use App\Models\User;
 use App\Models\World\Regions\Region;
 use App\Models\World\Residents\WorldResident;
 use App\Models\World\Sessions\WorldSession;
 use App\Services\AgentLoop\Tools\World\Activities\ActivityGate;
 use App\Services\AgentLoop\Tools\World\Inventory\MakeItemTool;
+use App\Services\AgentLoop\Tools\World\ResidentPoses;
+use App\Services\AgentLoop\Tools\World\WorldPlaces;
 use App\Services\AgentLoop\Tools\World\WorldToolbox;
 use App\Services\Chat\ChatModelRunner;
 use App\Services\ImageGenProviders\ImageGenerationService;
@@ -48,10 +47,11 @@ class MakeResidentDecision
     public function __construct(
         private readonly ResolveResidentRegion $resolveResidentRegion,
         private readonly ApplyResidentZoneAccess $applyResidentZoneAccess,
-        private readonly ResolveWorldState $resolveWorldState,
         private readonly ResolveUserActivity $resolveUserActivity,
         private readonly AppendWorldConversationContext $appendWorldConversationContext,
-        private readonly BuildResidentWorldPrompt $buildResidentWorldPrompt,
+        private readonly DescribeSurroundings $describeSurroundings,
+        private readonly DescribeResidentHistory $describeResidentHistory,
+        private readonly ResidentInstructions $residentInstructions,
         private readonly BuildVendorsPrompt $buildVendorsPrompt,
         private readonly BuildQuestsPrompt $buildQuestsPrompt,
         private readonly ResolveInventory $resolveInventory,
@@ -70,29 +70,24 @@ class MakeResidentDecision
      *
      * @throws ChatTurnRejected when the resident's model can't use the world tools
      */
-    public function handle(User $user, WorldSession $session, WorldResident $resident, array $validated): array
+    public function handle(WorldSession $session, WorldResident $resident, array $validated): array
     {
         $world = $session->worldUser->world;
         $assistant = $resident->assistant;
         $region = $this->resolveResidentRegion->inCurrentRegion($session, $resident);
         $residentRegion = $this->applyResidentZoneAccess->handle($region, $resident);
 
-        $assistantUser = AssistantUser::where('assistant_id', $assistant->id)->where('user_id', $user->id)->firstOrFail();
+        $assistantUser = $session->assistantUserOf($resident);
         $aiModel = $this->llmManager->selectedModel($assistantUser);
         if ($assistant->kind !== AssistantKind::WorldNpc && ! $aiModel?->supports_tools) {
             throw new ChatTurnRejected('Assistants living in a world need a model that supports tool calling. Choose one in this assistant\'s settings.');
         }
 
-        $conversation = $assistantUser->conversations()->firstOrCreate(
-            ['world_session_id' => $session->id],
-            ['title' => 'New conversation'],
-        );
+        $conversation = Conversation::withResident($session, $resident);
 
         $positions = $validated['positions'] ?? null;
         $residentPoint = $positions['residents'][$resident->id] ?? null;
-        $location = $residentPoint !== null
-            ? $this->resolveWorldState->locate($residentRegion->layout ?? [], $residentPoint)
-            : ['floor' => null, 'zone' => null, 'zoneChain' => []];
+        $residentLayout = $residentRegion->regionLayout();
         $occupiedSpots = $validated['occupiedSpots'] ?? [];
         $posture = Posture::from($validated['residentPosture'] ?? Posture::Standing->value);
 
@@ -105,29 +100,35 @@ class MakeResidentDecision
         $busyWithOthers = collect($validated['busyResidents'] ?? [])->mapWithKeys(fn (array $busy) => [(int) $busy['id'] => $busy['talkingWith'] ?? null])->all();
         $director = (new PromptDirector($assistant->prompt))->withModelPrompts($aiModel);
         $this->appendWorldConversationContext->handle($director, $assistant, $residentRegion, $positions, $session, $userActivity, $validated['stackedSpots'] ?? [], $busyWith, $residentActivity, $busyWithOthers, $conversation);
-        $director->addToTurn(TurnSection::CurrentState, 'available activities', $this->buildResidentWorldPrompt->availableActivities($residentRegion, $assistant, $location, $occupiedSpots, $posture, $positions['user'] ?? null, $validated['userState']['spotId'] ?? null));
+        $director->addToTurn(TurnSection::CurrentState, 'available activities', $this->describeSurroundings->availableActivities($residentRegion, $assistant, $residentPoint, $occupiedSpots, $posture, $positions['user'] ?? null, $validated['userState']['spotId'] ?? null));
         $vendors = $assistant->body->trades() ? $this->buildVendorsPrompt->handle($session, $region, $resident, $positions) : null;
         if ($vendors !== null) {
             $director->addToTurn(TurnSection::CurrentState, 'for sale nearby', $vendors);
         }
         $companions = $this->companions($residentRegion, $resident, $session, $positions, array_keys($busyWithOthers));
-        $userInSight = $residentPoint !== null && isset($positions['user']) && $this->resolveWorldState->sharesRoom($residentRegion->layout ?? [], $residentPoint, $positions['user']);
         $questsPrompt = $assistant->body->trades() ? $this->buildQuestsPrompt->handle($session, $resident, TurnMode::BetweenResidents) : null;
         if ($questsPrompt !== null) {
             $director->addToTurn(TurnSection::RecentActivity, 'quests', $questsPrompt);
         }
-        $recentConversation = $this->buildResidentWorldPrompt->recentConversation($conversation);
+        $recentConversation = $this->describeResidentHistory->recentConversation($conversation);
         if ($recentConversation !== null) {
             $director->addToTurn(TurnSection::RecentActivity, 'recent conversation', $recentConversation);
         }
-        $director->append('next step', $this->buildResidentWorldPrompt->idleInstruction($assistant->body));
-        $director->except([...BuildResidentWorldPrompt::RESIDENT_TURN_EXCLUDED_SECTIONS, 'emotion tags', 'pose tags']);
+        $director->append('next step', $this->residentInstructions->nextStep($assistant->body));
+        $director->except([...ResidentInstructions::RESIDENT_TURN_EXCLUDED_SECTIONS, 'emotion tags', 'pose tags']);
         $director->withLongTermMemory($conversation);
 
-        $toolbox = new WorldToolbox($residentRegion, $location['zoneChain'], $occupiedSpots, $assistant->posturesByPoseName(), $companions, userAvailable: $busyWith === null, userInSight: $userInSight, residentPoint: $residentPoint, recall: fn () => $this->recallResidentMemory->handle($assistant, $user), body: $assistant->body);
-        $residentIdsInRoom = $residentPoint !== null ? $this->resolveWorldState->residentIdsInRoom($region->layout ?? [], $residentPoint, $positions['residents'] ?? []) : [];
         $residentInventory = $this->resolveInventory->forResident($session, $resident);
-        $toolbox->withActivityGate(new ActivityGate($region, $residentInventory, $residentIdsInRoom));
+        $residentIdsInRoom = $region->regionLayout()->residentIdsInRoom($residentPoint, $positions['residents'] ?? []);
+        $toolbox = new WorldToolbox(
+            new WorldPlaces($residentRegion, $residentPoint, $occupiedSpots, new ActivityGate($region, $residentInventory, $residentIdsInRoom)),
+            new ResidentPoses($assistant->posturesByPoseName()),
+            $assistant->body,
+            $companions,
+            userAvailable: $busyWith === null,
+            userInSight: $residentLayout->sharesRoom($residentPoint, $positions['user'] ?? null),
+            recall: fn () => $this->recallResidentMemory->handle($assistant, $session->worldUser->user),
+        );
         $tools = $toolbox->idleTools();
         if (in_array($residentActivity['activity']['id'] ?? null, $resident->makesItemsAt(), true) && $this->imageGenerationService->isAvailableFor($assistantUser)) {
             $tools[] = new MakeItemTool($this->imageGenerationService, $assistantUser, $conversation, $residentInventory);
@@ -141,7 +142,7 @@ class MakeResidentDecision
             $tools,
         );
 
-        return $this->record($result, $toolbox, $assistant, $conversation, $session, $resident, $region, $location);
+        return $this->record($result, $toolbox, $assistant, $conversation, $session, $resident, $region, $residentLayout->zoneAt($residentPoint)['id'] ?? null);
     }
 
     /**
@@ -175,19 +176,21 @@ class MakeResidentDecision
             ->flatMap(fn (Conversation $conversation) => [$conversation->owner_id, $conversation->counterpart_id]);
         $talkedToNpcLately = Assistant::whereIn('id', $recentPartnerIds)->whereKeyNot($resident->assistant_id)->where('kind', AssistantKind::WorldNpc)->exists();
 
+        $layout = $region->regionLayout();
+
         return $region->world->residents()->with('assistant')->whereKeyNot($resident->id)->get()
             ->reject(fn (WorldResident $other) => in_array($other->assistant_id, $busyAssistantIds, true) || in_array($other->id, $busyResidentIds, true))
             ->reject(fn (WorldResident $other) => $talkedToNpcLately && $other->assistant->kind === AssistantKind::WorldNpc)
-            ->filter(fn (WorldResident $other) => isset($positions['residents'][$other->id]) && $this->resolveWorldState->sharesRoom($region->layout ?? [], $own, $positions['residents'][$other->id]))
+            ->filter(fn (WorldResident $other) => $layout->sharesRoom($own, $positions['residents'][$other->id] ?? null))
             ->mapWithKeys(fn (WorldResident $other) => [$other->assistant->name => $other->id])
             ->all();
     }
 
     /**
-     * @param  array{floor: ?array, zone: ?array, zoneChain: array<int, array>}  $location
+     * @param  ?string  $zoneId  the zone they were in when they decided
      * @return array{line: string, action: ?array<string, mixed>, pose: ?string, activityId: int, messageId: ?int}
      */
-    private function record(ModelRunResult $result, WorldToolbox $toolbox, Assistant $assistant, Conversation $conversation, WorldSession $session, WorldResident $resident, Region $region, array $location): array
+    private function record(ModelRunResult $result, WorldToolbox $toolbox, Assistant $assistant, Conversation $conversation, WorldSession $session, WorldResident $resident, Region $region, ?string $zoneId): array
     {
         $parsed = $this->tagParser->parse($result->content, $assistant);
         $line = trim($parsed['content']);
@@ -220,7 +223,7 @@ class MakeResidentDecision
             'activity' => $action['activity'] ?? null,
             'reason' => $reason !== null ? mb_substr($reason, 0, 500) : null,
             'narration' => $narration !== '' ? $narration : null,
-            'zone_id' => $location['zone']['id'] ?? null,
+            'zone_id' => $zoneId,
         ]);
 
         $message = $line !== '' ? $conversation->messages()->create(['role' => 'assistant', 'source' => 'idle', 'content' => $line, 'expression' => Message::expressionFrom($parsed, $action === null ? null : Arr::except($action, ['expression']))]) : null;

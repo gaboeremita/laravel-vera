@@ -2,49 +2,30 @@
 
 namespace App\Http\Controllers\Api\World\Residents;
 
+use App\Actions\CreateAssistant;
 use App\Actions\DeleteAssistantAssets;
 use App\Actions\World\Quests\FindQuestReferences;
 use App\Enums\AssistantKind;
-use App\Enums\AssistantMode;
-use App\Http\Controllers\Api\Assistants\AssistantController;
 use App\Http\Controllers\Controller;
+use App\Http\Requests\World\StoreNpcRequest;
+use App\Http\Resources\Assistants\AssistantSummaryResource;
 use App\Models\Assistants\Assistant;
 use App\Models\World\Residents\WorldResident;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
-use Illuminate\Support\Str;
 
 class NpcController extends Controller
 {
-    public function __construct(private readonly AssistantController $assistantController) {}
-
     public function index(Request $request): JsonResponse
     {
-        $npcs = $request->user()->assistants()->where('kind', AssistantKind::WorldNpc)->with(['vrm', 'cardImage'])->get()
-            ->map(fn (Assistant $npc) => [
-                'id' => $npc->id,
-                'name' => $npc->name,
-                'slug' => $npc->slug,
-                'description' => $npc->description,
-                'kind' => $npc->kind->value,
-                'body' => $npc->body->value,
-                'portrait_type' => $npc->portrait_type->value,
-                'vrm_url' => $npc->vrm?->url,
-                'image_url' => $npc->cardImage?->url,
-            ]);
+        $npcs = $request->user()->assistants()->where('kind', AssistantKind::WorldNpc)->with(['vrm', 'cardImage'])->get();
 
-        return response()->json($npcs);
+        return response()->json(AssistantSummaryResource::collection($npcs));
     }
 
-    public function store(Request $request): JsonResponse
+    public function store(StoreNpcRequest $request, CreateAssistant $createAssistant): JsonResponse
     {
-        $request->merge([
-            'slug' => Str::slug($request->string('name')->toString()).'-'.Str::lower(Str::random(6)),
-            'mode' => AssistantMode::Agent->value,
-            'portrait_type' => 'avatar3d',
-        ]);
-
-        return $this->assistantController->store($request, AssistantKind::WorldNpc);
+        return response()->json($createAssistant->handle($request->user(), AssistantKind::WorldNpc, $request->validated()), 201);
     }
 
     public function show(Request $request, Assistant $npc): JsonResponse

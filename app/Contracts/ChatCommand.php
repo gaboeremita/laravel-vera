@@ -4,8 +4,8 @@ namespace App\Contracts;
 
 use App\DTOs\ChatTurnReply;
 use App\DTOs\IncomingChatMessage;
-use App\Exceptions\ChatProviderFailed;
 use App\Exceptions\ChatTurnRejected;
+use App\Exceptions\ProviderFailed;
 
 /**
  * A slash command a chat message can start with.
@@ -21,7 +21,7 @@ interface ChatCommand
      * @param  string  $argument  what the user wrote after the command
      *
      * @throws ChatTurnRejected
-     * @throws ChatProviderFailed
+     * @throws ProviderFailed
      */
     public function handle(IncomingChatMessage $message, string $argument): ChatTurnReply;
 }

@@ -5,11 +5,11 @@ namespace App\Services\LlmProviders;
 use App\Contracts\LlmProvider;
 use App\DTOs\LlmResponse;
 use App\DTOs\ToolCallRequest;
+use App\Exceptions\ProviderFailed;
 use App\Models\Ai\AiModel;
 use Illuminate\Http\Client\ConnectionException;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Log;
-use RuntimeException;
 
 class GenericProvider implements LlmProvider
 {
@@ -55,19 +55,19 @@ class GenericProvider implements LlmProvider
                 ->withHeaders($this->apiKey ? ['Authorization' => "Bearer {$this->apiKey}"] : [])
                 ->post($this->url, $payload);
         } catch (ConnectionException $e) {
-            throw new RuntimeException('Failed to connect to LLM provider: '.$e->getMessage(), previous: $e);
+            throw new ProviderFailed('Failed to connect to LLM provider: '.$e->getMessage(), previous: $e);
         }
 
         if ($response->failed()) {
             Log::error('[GenericProvider] LLM request failed', ['status' => $response->status(), 'body' => $response->body()]);
-            throw new RuntimeException('LLM request failed: '.$response->body());
+            throw new ProviderFailed('LLM request failed: '.$response->body());
         }
 
         $data = $response->json();
 
         if (isset($data['error'])) {
             Log::error('[GenericProvider] LLM error', ['error' => $data['error']]);
-            throw new RuntimeException('LLM error: '.($data['error']['message'] ?? 'Unknown error'));
+            throw new ProviderFailed('LLM error: '.($data['error']['message'] ?? 'Unknown error'));
         }
 
         $choice = $data['choices'][0]['message'] ?? [];

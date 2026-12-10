@@ -2,20 +2,17 @@
 
 namespace App\Http\Controllers\Api\Assistants;
 
+use App\Actions\StoreUploadedFile;
 use App\Http\Controllers\Controller;
+use App\Models\Assistants\AssistantUser;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
-use Illuminate\Support\Facades\Storage;
 
-/**
- * The low-detail version of an assistant's VRM, drawn in worlds when she is
- * far from the user.
- */
 class AssistantVrmLodController extends Controller
 {
-    public function store(Request $request, int $id): JsonResponse
+    public function store(Request $request, AssistantUser $assistantUser, StoreUploadedFile $storeUploadedFile): JsonResponse
     {
-        $assistant = $request->user()->assistants()->findOrFail($id);
+        $assistant = $assistantUser->assistant;
         $vrm = $assistant->vrm;
         abort_if($vrm === null, 422, 'Upload the full VRM model before its low-detail version.');
 
@@ -24,26 +21,14 @@ class AssistantVrmLodController extends Controller
         ]);
 
         $file = $request->file('vrm');
-        $path = $file->store("vrm/{$assistant->id}", $vrm->disk);
-        $previousPath = $vrm->lod_path;
-
-        try {
-            $vrm->update(['lod_path' => $path, 'lod_size' => $file->getSize()]);
-        } catch (\Throwable $e) {
-            Storage::disk($vrm->disk)->delete($path);
-            throw $e;
-        }
-
-        if ($previousPath !== null) {
-            Storage::disk($vrm->disk)->delete($previousPath);
-        }
+        $storeUploadedFile->saving($file, "vrm/{$assistant->id}", fn (string $path) => $vrm->update(['lod_path' => $path, 'lod_size' => $file->getSize()]), $vrm->disk, $vrm->lod_path);
 
         return response()->json(['vrm_lod_url' => $vrm->lod_url], 201);
     }
 
-    public function destroy(Request $request, int $id): JsonResponse
+    public function destroy(AssistantUser $assistantUser): JsonResponse
     {
-        $vrm = $request->user()->assistants()->findOrFail($id)->vrm;
+        $vrm = $assistantUser->assistant->vrm;
         abort_if($vrm?->lod_path === null, 404, 'No low-detail VRM file found.');
 
         $vrm->forgetLod();

@@ -93,7 +93,7 @@ export function useResidentConversations({ enabled, paused = false, voiceEnabled
 			let response;
 			try {
 				const postures = Object.fromEntries(conversation.residentIds.map((residentId) => [residentId, residentCommands.current.get(residentId)?.posture() ?? 'standing']));
-				response = await api.post(route('worlds.sessions.conversations.turns.store', { world: worldId, session: sessionId, conversation: conversation.id }), { positions: latestRef.current.getPositions(), postures });
+				response = await api.post(route('worlds.sessions.conversations.turns.store', { world: worldId, session: sessionId, residentConversation: conversation.id }), { positions: latestRef.current.getPositions(), postures });
 			} catch (error) {
 				latestRef.current.addToast(`${conversation.names.join(' and ')} stopped talking: ${error.message}`, 'error');
 				finish(conversation.id);
@@ -149,7 +149,7 @@ export function useResidentConversations({ enabled, paused = false, voiceEnabled
 		if (!conversationsRef.current.has(conversationId)) return;
 		finish(conversationId);
 		try {
-			await api.post(route('worlds.sessions.conversations.pause', { world: worldId, session: sessionId, conversation: conversationId }));
+			await api.post(route('worlds.sessions.conversations.pause', { world: worldId, session: sessionId, residentConversation: conversationId }));
 		} catch (error) {
 			console.error('[useResidentConversations] could not stop a conversation', error);
 		}

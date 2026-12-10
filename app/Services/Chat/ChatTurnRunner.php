@@ -130,7 +130,7 @@ class ChatTurnRunner
     private function sentiment(IncomingChatMessage $message): ?Sentiment
     {
         $world = $message->world;
-        $resident = $world?->sessionResident();
+        $resident = $world?->resident;
 
         return match (true) {
             $resident !== null && $world->world->sentimentNames() !== [] => Sentiment::inSession($world->session, $resident),

@@ -3,7 +3,6 @@
 namespace App\Http\Resources\World;
 
 use App\Actions\World\Activities\ResponseItems;
-use App\Http\Controllers\Api\World\Activities\ActivityTermsController;
 use App\Models\World\Activities\ActivityTerms;
 use App\Models\World\Inventory\Item;
 use App\Models\World\Regions\PassageLink;
@@ -35,12 +34,12 @@ class RegionResource extends JsonResource
             'portraitImageUrl' => $this->whenLoaded('portraitImage', fn () => $this->portraitImage?->url),
             'trackUrl' => $this->whenLoaded('track', fn () => $this->track?->url),
             'trackOriginalName' => $this->whenLoaded('track', fn () => $this->track?->original_name),
-            'activityTerms' => $this->whenLoaded('activityTerms', function () {
+            'activityTerms' => $this->whenLoaded('activityTerms', function () use ($request) {
                 $responseItems = app(ResponseItems::class);
                 $items = Item::with('cardImage')->whereKey($this->activityTerms->flatMap(fn (ActivityTerms $terms) => $responseItems->ids($terms->responseList())))->get()->keyBy('id');
 
                 return $this->activityTerms->map(fn (ActivityTerms $terms) => [
-                    ...ActivityTermsController::present($terms),
+                    ...(new ActivityTermsResource($terms))->resolve($request),
                     'items' => collect($responseItems->ids($terms->responseList()))
                         ->filter(fn (int $itemId) => $items->has($itemId))
                         ->mapWithKeys(fn (int $itemId) => [$itemId => ['name' => $items[$itemId]->name, 'cardImageUrl' => $items[$itemId]->cardImage?->url]]),
@@ -51,7 +50,7 @@ class RegionResource extends JsonResource
                 'targetRegionId' => $link->target_region_id,
                 'targetRegionName' => $link->targetRegion->name,
                 'targetPassageId' => $link->target_passage_id,
-                'targetPassageName' => $link->targetRegion->passage($link->target_passage_id)['name'] ?? $link->target_passage_id,
+                'targetPassageName' => $link->targetRegion->regionLayout()->passage($link->target_passage_id)['name'] ?? $link->target_passage_id,
             ])->values()),
         ];
     }

@@ -23,7 +23,7 @@ export default function AgentProgressIndicator({ assistantId, conversationId, ac
 		const poll = async () => {
 			try {
 				const res = await api.get(
-					route('conversations.agent-progress', { assistant: assistantId, id: conversationId })
+					route('conversations.agent-progress', { assistant: assistantId, conversation: conversationId })
 				);
 				if (!res.ok || cancelled) return;
 				const data = await res.json();

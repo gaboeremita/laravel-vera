@@ -94,7 +94,7 @@ it('keeps a pose for each clip of a new model and drops the rest', function () {
     [$user, $pet] = ownedPet(['idle-01', 'walk', 'wag-tail']);
     $walk = $pet->poses()->where('name', 'walk')->sole();
 
-    $this->actingAs($user)->postJson(route('assistants.vrm.store', ['id' => $pet->id]), [
+    $this->actingAs($user)->postJson(route('assistants.vrm.store', ['assistant' => $pet->id]), [
         'vrm' => clipModel(['walk', 'eat']),
     ])->assertCreated();
 
@@ -105,11 +105,11 @@ it('keeps a pose for each clip of a new model and drops the rest', function () {
 it('takes a low-detail GLB for a four-legged body and refuses a VRM', function () {
     Storage::fake('public');
     [$user, $pet] = ownedPet();
-    $this->actingAs($user)->postJson(route('assistants.vrm.store', ['id' => $pet->id]), ['vrm' => clipModel(['walk'])])->assertCreated();
+    $this->actingAs($user)->postJson(route('assistants.vrm.store', ['assistant' => $pet->id]), ['vrm' => clipModel(['walk'])])->assertCreated();
 
-    $this->actingAs($user)->postJson(route('assistants.vrm.lod.store', ['id' => $pet->id]), ['vrm' => UploadedFile::fake()->create('dog-far.vrm', 10)])
+    $this->actingAs($user)->postJson(route('assistants.vrm.lod.store', ['assistant' => $pet->id]), ['vrm' => UploadedFile::fake()->create('dog-far.vrm', 10)])
         ->assertUnprocessable();
-    $this->actingAs($user)->postJson(route('assistants.vrm.lod.store', ['id' => $pet->id]), ['vrm' => clipModel(['walk'], 'dog-far.glb')])
+    $this->actingAs($user)->postJson(route('assistants.vrm.lod.store', ['assistant' => $pet->id]), ['vrm' => clipModel(['walk'], 'dog-far.glb')])
         ->assertSuccessful();
 });
 

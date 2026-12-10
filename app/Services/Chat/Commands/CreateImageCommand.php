@@ -5,13 +5,11 @@ namespace App\Services\Chat\Commands;
 use App\Contracts\ChatCommand;
 use App\DTOs\ChatTurnReply;
 use App\DTOs\IncomingChatMessage;
-use App\Exceptions\ChatProviderFailed;
 use App\Exceptions\ChatTurnRejected;
 use App\Models\Media\Image;
 use App\Services\Chat\ReactToChatEvent;
 use App\Services\Chat\StoreUserMessage;
 use App\Services\ImageGenProviders\ImageGenerationService;
-use RuntimeException;
 
 class CreateImageCommand implements ChatCommand
 {
@@ -33,13 +31,7 @@ class CreateImageCommand implements ChatCommand
         }
 
         $userMessage = $this->storeUserMessage->handle($message);
-
-        try {
-            $generated = $this->imageGenerationService->generate($message->assistantUser, $message->conversation, $argument);
-        } catch (RuntimeException $e) {
-            throw ChatProviderFailed::from($e);
-        }
-
+        $generated = $this->imageGenerationService->generate($message->assistantUser, $message->conversation, $argument);
         $reaction = $this->reactToChatEvent->handle($message, $argument, "[You just generated and are sending an image. What it depicts: \"{$generated['enhancedPrompt']}\"]");
         $image = Image::storeFromBase64($generated['imageData'], $reaction->message, $message->mediaPath());
 

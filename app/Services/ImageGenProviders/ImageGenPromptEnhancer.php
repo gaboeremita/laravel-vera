@@ -3,6 +3,7 @@
 namespace App\Services\ImageGenProviders;
 
 use App\Actions\ComposeGenerationRequest;
+use App\Exceptions\ProviderFailed;
 use App\Models\Ai\ImageGenModel;
 use App\Models\Assistants\AssistantUser;
 use App\Models\Conversations\Conversation;
@@ -24,7 +25,7 @@ class ImageGenPromptEnhancer
     ) {}
 
     /**
-     * @throws \RuntimeException if the underlying LLM request fails
+     * @throws ProviderFailed if the underlying LLM request fails
      */
     public function enhance(string $rawPrompt, AssistantUser $assistantUser, Conversation $conversation, ?ImageGenModel $imageGenModel = null): string
     {

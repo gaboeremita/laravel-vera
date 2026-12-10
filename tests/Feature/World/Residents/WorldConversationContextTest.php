@@ -8,6 +8,7 @@ use App\Models\Assistants\AssistantUser;
 use App\Models\Conversations\Conversation;
 use App\Models\User;
 use App\Models\World\Regions\Region;
+use App\Models\World\Sessions\WorldSession;
 use App\Models\World\World;
 use Illuminate\Auth\Access\AuthorizationException;
 use Illuminate\Foundation\Testing\RefreshDatabase;
@@ -17,7 +18,7 @@ uses(RefreshDatabase::class);
 function worldContextPrompt(Assistant $assistant, ?Region $region): string
 {
     $director = new PromptDirector($assistant->prompt);
-    (new AppendWorldConversationContext)->handle($director, $assistant, $region);
+    app(AppendWorldConversationContext::class)->handle($director, $assistant, $region);
 
     return $director->build()->unchanging();
 }
@@ -88,14 +89,16 @@ it('uses a resident-specific opening message when starting a fresh world convers
     $world = Region::factory()->forUser($user)->create();
     $assistant = Assistant::factory()->create(['opening_message' => 'Base greeting']);
     AssistantUser::factory()->create(['assistant_id' => $assistant->id, 'user_id' => $user->id]);
-    $world->residents()->create([
+    $resident = $world->residents()->create([
         'assistant_id' => $assistant->id,
         'position' => ['x' => 0, 'y' => 0, 'z' => 0],
         'behavior' => 'stationary',
         'opening_message' => 'World-specific greeting',
     ]);
 
-    $response = $this->actingAs($user)->postJson(route('conversations.store', $assistant), ['worldId' => $world->world_id, 'regionId' => $world->id]);
+    $session = WorldSession::factory()->create(['world_user_id' => $world->world->worldUsers()->value('id'), 'region_id' => $world->id]);
+
+    $response = $this->actingAs($user)->postJson(route('worlds.sessions.residents.chat.store', [$world->world_id, $session->id, $resident->id]));
 
     $response->assertCreated();
     $conversation = Conversation::findOrFail($response->json('id'));
@@ -107,9 +110,11 @@ it('uses an empty opening message in a world when the resident has no override, 
     $world = Region::factory()->forUser($user)->create();
     $assistant = Assistant::factory()->create(['opening_message' => 'Base greeting']);
     AssistantUser::factory()->create(['assistant_id' => $assistant->id, 'user_id' => $user->id]);
-    $world->residents()->create(['assistant_id' => $assistant->id, 'position' => ['x' => 0, 'y' => 0, 'z' => 0], 'behavior' => 'stationary']);
+    $resident = $world->residents()->create(['assistant_id' => $assistant->id, 'position' => ['x' => 0, 'y' => 0, 'z' => 0], 'behavior' => 'stationary']);
 
-    $response = $this->actingAs($user)->postJson(route('conversations.store', $assistant), ['worldId' => $world->world_id, 'regionId' => $world->id]);
+    $session = WorldSession::factory()->create(['world_user_id' => $world->world->worldUsers()->value('id'), 'region_id' => $world->id]);
+
+    $response = $this->actingAs($user)->postJson(route('worlds.sessions.residents.chat.store', [$world->world_id, $session->id, $resident->id]));
 
     $response->assertCreated();
     $conversation = Conversation::findOrFail($response->json('id'));

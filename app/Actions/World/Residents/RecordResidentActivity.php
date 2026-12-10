@@ -26,18 +26,12 @@ class RecordResidentActivity
         ]);
 
         $objectId = $attributes['verb'] === 'use' && $attributes['activity'] !== null && $attributes['target'] !== null
-            ? $this->objectOfSpot($region, $attributes['target'])
+            ? $region->regionLayout()->objectWithSpot($attributes['target'])['id'] ?? null
             : null;
         if ($objectId !== null) {
             ResidentUsedActivity::dispatch($session->id, $resident->id, $region->id, $objectId, $attributes['activity']);
         }
 
         return $activity;
-    }
-
-    private function objectOfSpot(Region $region, string $spotId): ?string
-    {
-        return collect($region->layout['objects'] ?? [])
-            ->first(fn (array $object) => collect($object['spots'] ?? [])->contains('id', $spotId))['id'] ?? null;
     }
 }

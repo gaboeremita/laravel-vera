@@ -28,14 +28,14 @@ class SyncSessionQuests
      */
     public function handle(WorldSession $session): array
     {
-        $state = QuestSessionState::for($session);
+        $history = QuestHistory::for($session);
         $created = [];
         $notices = [];
 
         foreach ($session->worldUser->world->quests()->get() as $quest) {
             // Starting a quest can end another and sync again before this loop moves on, so the snapshot may be behind.
-            $latest = $session->questRuns()->where('quest_id', $quest->id)->orderByDesc('run')->first();
-            if (! $this->canHaveNewRun($quest, $latest) || ! $state->requirementsMet($quest)) {
+            $latest = $session->latestRunOf($quest);
+            if (! $this->canHaveNewRun($quest, $latest) || ! $history->requirementsMet($quest)) {
                 continue;
             }
 

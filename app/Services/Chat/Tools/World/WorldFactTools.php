@@ -3,7 +3,6 @@
 namespace App\Services\Chat\Tools\World;
 
 use App\Actions\World\Facts\SummarizeLearnedFact;
-use App\Actions\World\Navigation\ResolveWorldState;
 use App\Contracts\AgentTool;
 use App\Contracts\ReportsTurnOutcome;
 use App\Contracts\ToolProvider;
@@ -23,7 +22,6 @@ class WorldFactTools implements ReportsTurnOutcome, ToolProvider
     private array $tools = [];
 
     public function __construct(
-        private readonly ResolveWorldState $resolveWorldState,
         private readonly SummarizeLearnedFact $summarizeLearnedFact,
         private readonly LlmResponseTagParser $tagParser,
     ) {}
@@ -34,13 +32,12 @@ class WorldFactTools implements ReportsTurnOutcome, ToolProvider
     public function tools(ChatTurnContext $turn): array
     {
         $world = $turn->world();
-        $resident = $world?->sessionResident();
+        $resident = $world?->resident;
         if ($resident === null || ! $turn->supportsTools()) {
             return [];
         }
 
-        $point = $world->residentPoint();
-        $zone = $point !== null ? $this->resolveWorldState->locate($world->region->layout ?? [], $point)['zone'] : null;
+        $zone = $world->region->regionLayout()->zoneAt($world->residentPoint());
 
         if ($turn->turnMode === TurnMode::Creator || $resident->facts()->exists()) {
             $this->tools['reveal'] = new RevealTool($world->session, $turn->conversation(), $resident, $turn->turnMode, $world->region, $zone['name'] ?? $zone['id'] ?? null);
@@ -65,7 +62,7 @@ class WorldFactTools implements ReportsTurnOutcome, ToolProvider
     public function outcome(ChatTurnContext $turn, string $reply): array
     {
         $world = $turn->world();
-        if ($world?->session === null) {
+        if ($world === null) {
             return [];
         }
 

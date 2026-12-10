@@ -36,20 +36,4 @@ class SaveStartingInventory
             return $starting->load('items');
         });
     }
-
-    /**
-     * @return array{credits: ?int, items: array<int, array{itemId: int, quantity: ?int, forSale: bool, takeable: bool}>}
-     */
-    public static function present(?StartingInventory $starting): array
-    {
-        return [
-            'credits' => $starting === null ? 0 : $starting->credits,
-            'items' => $starting === null ? [] : $starting->items->map(fn ($entry) => [
-                'itemId' => $entry->item_id,
-                'quantity' => $entry->quantity,
-                'forSale' => $entry->for_sale,
-                'takeable' => $entry->takeable,
-            ])->values()->all(),
-        ];
-    }
 }

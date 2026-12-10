@@ -9,6 +9,7 @@ import PosturePoseSections from '../components/assistants/PosturePoseSections.js
 import ModelVoiceFields from '../components/ai/ModelVoiceFields.jsx';
 import TermRuleSettings from '../components/assistants/TermRuleSettings.jsx';
 import SentimentsEditor from '../components/assistants/SentimentsEditor.jsx';
+import { modelVoiceSettings, toModelVoice } from '../utils/modelVoiceSettings.js';
 import { toSentimentRows, toSentimentPayload } from '../utils/sentiments.js';
 import { carriesClips, modelExtension } from '../utils/assistantBody.js';
 import ConfirmationModal from '../components/common/ConfirmationModal.jsx';
@@ -77,28 +78,14 @@ export default function EditAssistantPage({ kind = 'assistant' }) {
 				if (!res.ok) throw new Error(`HTTP ${res.status}`);
 				return res.json();
 			})
-			.then((settings) => setModelVoice({ aiModelId: settings.ai_model_id ?? null, imageGenModelId: settings.image_gen_model_id ?? null, ttsModelId: settings.tts_model_id ?? null, ttsVoice: settings.tts_voice ?? null }))
+			.then((settings) => setModelVoice(toModelVoice(settings)))
 			.catch((error) => addToast(`Failed to load the model and voice (${error.message})`, 'error'));
 	}, [id, isNpc, addToast]);
 
 	const handleModelVoiceChange = async (changes) => {
 		try {
-			if ('aiModelId' in changes) {
-				const res = await api.put(route('settings.selectModel', { assistant: id }), { ai_model_id: changes.aiModelId });
-				if (!res.ok) throw new Error((await res.json().catch(() => ({}))).message || 'Failed to save the LLM model');
-			}
-			if ('imageGenModelId' in changes) {
-				const res = await api.put(route('settings.selectImageGenModel', { assistant: id }), { image_gen_model_id: changes.imageGenModelId });
-				if (!res.ok) throw new Error((await res.json().catch(() => ({}))).message || 'Failed to save the image model');
-			}
-			if ('ttsModelId' in changes) {
-				const res = await api.put(route('settings.selectVoiceModel', { assistant: id }), { tts_model_id: changes.ttsModelId });
-				if (!res.ok) throw new Error((await res.json().catch(() => ({}))).message || 'Failed to save the voice model');
-			}
-			if ('ttsVoice' in changes) {
-				const res = await api.put(route('settings.updateVoice', { assistant: id }), { tts_voice: changes.ttsVoice });
-				if (!res.ok) throw new Error((await res.json().catch(() => ({}))).message || 'Failed to save the voice');
-			}
+			const res = await api.put(route('settings.update', { assistant: id }), modelVoiceSettings(changes));
+			if (!res.ok) throw new Error((await res.json().catch(() => ({}))).message || 'Failed to save the model and voice');
 			setModelVoice((current) => ({ ...current, ...changes }));
 			addToast('Saved', 'success');
 		} catch (error) {
@@ -112,7 +99,7 @@ export default function EditAssistantPage({ kind = 'assistant' }) {
 	useEffect(() => {
 		const load = async () => {
 			try {
-				const res = await api.get(route('assistants.show', { id }));
+				const res = await api.get(route('assistants.show', { assistant: id }));
 				if (!res.ok) {
 					leaveToCollection();
 					return;
@@ -157,7 +144,7 @@ export default function EditAssistantPage({ kind = 'assistant' }) {
 
 		setIsSaving(true);
 		try {
-			const res = await api.patch(route('assistants.update', { id }), {
+			const res = await api.patch(route('assistants.update', { assistant: id }), {
 				name: name.trim(),
 				slug: slug.trim(),
 				description: description.trim() || null,
@@ -191,7 +178,7 @@ export default function EditAssistantPage({ kind = 'assistant' }) {
 		try {
 			const formData = new FormData();
 			formData.append('vrm', file);
-			const res = await api.postForm(route('assistants.vrm.store', { id }), formData);
+			const res = await api.postForm(route('assistants.vrm.store', { assistant: id }), formData);
 			if (!res.ok) {
 				const error = await res.json().catch(() => ({}));
 				throw new Error(error.message || 'Upload failed');
@@ -199,7 +186,7 @@ export default function EditAssistantPage({ kind = 'assistant' }) {
 			setVrmFilename(file.name);
 			setHasLod(false);
 			if (bodyCarriesClips) {
-				const refreshed = await api.get(route('assistants.show', { id }));
+				const refreshed = await api.get(route('assistants.show', { assistant: id }));
 				if (refreshed.ok) setPoses((await refreshed.json()).poses || []);
 			}
 			addToast(`${modelFileType} file uploaded`, 'success');
@@ -215,7 +202,7 @@ export default function EditAssistantPage({ kind = 'assistant' }) {
 		setConfirmingVrmDelete(false);
 		setIsDeletingVrm(true);
 		try {
-			const res = await api.delete(route('assistants.vrm.destroy', { id }));
+			const res = await api.delete(route('assistants.vrm.destroy', { assistant: id }));
 			if (!res.ok) throw new Error('Delete failed');
 			setVrmFilename(null);
 			setHasLod(false);
@@ -234,7 +221,7 @@ export default function EditAssistantPage({ kind = 'assistant' }) {
 		try {
 			const formData = new FormData();
 			formData.append('vrm', file);
-			const res = await api.postForm(route('assistants.vrm.lod.store', { id }), formData);
+			const res = await api.postForm(route('assistants.vrm.lod.store', { assistant: id }), formData);
 			if (!res.ok) {
 				const error = await res.json().catch(() => ({}));
 				throw new Error(error.message || 'Upload failed');
@@ -252,7 +239,7 @@ export default function EditAssistantPage({ kind = 'assistant' }) {
 	const handleLodDelete = async () => {
 		setIsDeletingLod(true);
 		try {
-			const res = await api.delete(route('assistants.vrm.lod.destroy', { id }));
+			const res = await api.delete(route('assistants.vrm.lod.destroy', { assistant: id }));
 			if (!res.ok) throw new Error('Delete failed');
 			setHasLod(false);
 			addToast('Low-detail model deleted', 'success');
@@ -270,7 +257,7 @@ export default function EditAssistantPage({ kind = 'assistant' }) {
 		try {
 			const formData = new FormData();
 			formData.append('image', file);
-			const res = await api.postForm(route('assistants.image.store', { id }), formData);
+			const res = await api.postForm(route('assistants.image.store', { assistant: id }), formData);
 			if (!res.ok) {
 				const error = await res.json().catch(() => ({}));
 				throw new Error(error.message || 'Upload failed');

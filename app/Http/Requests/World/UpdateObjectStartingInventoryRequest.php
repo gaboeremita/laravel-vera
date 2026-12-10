@@ -26,7 +26,7 @@ class UpdateObjectStartingInventoryRequest extends StartingInventoryRequest
             function (Validator $validator): void {
                 /** @var Region $region */
                 $region = $this->route('region');
-                if ($region->layoutObject((string) $this->route('object')) === null) {
+                if ($region->regionLayout()->object((string) $this->route('object')) === null) {
                     $validator->errors()->add('object', 'There is no object with this id in the region.');
                 }
             },

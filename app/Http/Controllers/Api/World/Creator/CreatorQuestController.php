@@ -11,78 +11,47 @@ use App\Enums\World\QuestStatus;
 use App\Http\Controllers\Controller;
 use App\Models\World\Quests\Quest;
 use App\Models\World\Sessions\WorldSession;
-use App\Traits\ResolvesCreatorSession;
-use Closure;
+use App\Models\World\World;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Http\Response;
-use RuntimeException;
 
 class CreatorQuestController extends Controller
 {
-    use ResolvesCreatorSession;
-
-    public function start(Request $request, int $world, int $session, int $quest, StartQuestAsCreator $startQuest): Response|JsonResponse
+    public function start(World $world, WorldSession $session, Quest $quest, StartQuestAsCreator $startQuest): Response
     {
-        return $this->attempt($request, $world, $session, $quest, function (WorldSession $worldSession, Quest $questModel) use ($startQuest) {
-            $startQuest->handle($worldSession, $questModel);
+        $startQuest->handle($session, $quest);
 
-            return response()->noContent();
-        });
+        return response()->noContent();
     }
 
-    public function end(Request $request, int $world, int $session, int $quest, EndQuestAsCreator $endQuest): Response|JsonResponse
+    public function end(Request $request, World $world, WorldSession $session, Quest $quest, EndQuestAsCreator $endQuest): Response
     {
         $outcome = $request->validate(['outcome' => ['required', 'in:completed,failed']])['outcome'];
+        $endQuest->handle($session, $quest, QuestStatus::from($outcome));
 
-        return $this->attempt($request, $world, $session, $quest, function (WorldSession $worldSession, Quest $questModel) use ($endQuest, $outcome) {
-            $endQuest->handle($worldSession, $questModel, QuestStatus::from($outcome));
-
-            return response()->noContent();
-        });
+        return response()->noContent();
     }
 
-    public function reset(Request $request, int $world, int $session, int $quest, ResetQuestAsCreator $resetQuest): Response|JsonResponse
+    public function reset(World $world, WorldSession $session, Quest $quest, ResetQuestAsCreator $resetQuest): Response
     {
-        return $this->attempt($request, $world, $session, $quest, function (WorldSession $worldSession, Quest $questModel) use ($resetQuest) {
-            $resetQuest->handle($worldSession, $questModel);
+        $resetQuest->handle($session, $quest);
 
-            return response()->noContent();
-        });
+        return response()->noContent();
     }
 
-    public function updateBeat(Request $request, int $world, int $session, int $quest, string $beat, SetQuestBeat $setQuestBeat): Response|JsonResponse
+    public function updateBeat(Request $request, World $world, WorldSession $session, Quest $quest, string $beat, SetQuestBeat $setQuestBeat): JsonResponse
     {
         $finished = $request->validate(['finished' => ['required', 'boolean']])['finished'];
 
-        return $this->attempt($request, $world, $session, $quest, fn (WorldSession $worldSession, Quest $questModel) => response()->json([
-            'undone' => $setQuestBeat->handle($worldSession, $questModel, $beat, $finished),
-        ]));
+        return response()->json(['undone' => $setQuestBeat->handle($session, $quest, $beat, $finished)]);
     }
 
-    public function updateFlag(Request $request, int $world, int $session, int $quest, string $flag, SetQuestFlag $setQuestFlag): Response|JsonResponse
+    public function updateFlag(Request $request, World $world, WorldSession $session, Quest $quest, string $flag, SetQuestFlag $setQuestFlag): Response
     {
         $on = $request->validate(['on' => ['required', 'boolean']])['on'];
+        $setQuestFlag->handle($session, $quest, $flag, $on);
 
-        return $this->attempt($request, $world, $session, $quest, function (WorldSession $worldSession, Quest $questModel) use ($setQuestFlag, $flag, $on) {
-            $setQuestFlag->handle($worldSession, $questModel, $flag, $on);
-
-            return response()->noContent();
-        });
-    }
-
-    /**
-     * @param  Closure(WorldSession, Quest): (Response|JsonResponse)  $change
-     */
-    private function attempt(Request $request, int $world, int $session, int $quest, Closure $change): Response|JsonResponse
-    {
-        $worldSession = $this->resolveCreatorSession($request, $world, $session);
-        $questModel = $worldSession->worldUser->world->quests()->findOrFail($quest);
-
-        try {
-            return $change($worldSession, $questModel);
-        } catch (RuntimeException $exception) {
-            return response()->json(['message' => $exception->getMessage()], 422);
-        }
+        return response()->noContent();
     }
 }

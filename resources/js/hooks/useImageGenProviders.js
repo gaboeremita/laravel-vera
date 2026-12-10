@@ -99,7 +99,7 @@ export default function useImageGenProviders(addToast, assistantId) {
 
 			let res;
 			if (provider.id) {
-				res = await api.patch(route('image-gen-providers.update', { id: provider.id }), payload);
+				res = await api.patch(route('image-gen-providers.update', { provider: provider.id }), payload);
 			} else {
 				payload.api_key = provider.api_key || '';
 				res = await api.post(route('image-gen-providers.store'), payload);
@@ -142,7 +142,7 @@ export default function useImageGenProviders(addToast, assistantId) {
 
 		try {
 			if (provider.id) {
-				const res = await api.delete(route('image-gen-providers.destroy', { id: provider.id }));
+				const res = await api.delete(route('image-gen-providers.destroy', { provider: provider.id }));
 				if (!res.ok) throw new Error('Delete failed');
 			}
 			setProviders((prev) => prev.filter((_, i) => i !== providerIndex));
@@ -278,13 +278,12 @@ export default function useImageGenProviders(addToast, assistantId) {
 
 	const selectModel = async (modelId) => {
 		try {
-			await api.put(route('settings.selectImageGenModel', { assistant: assistantId }), {
-				image_gen_model_id: modelId,
-			});
+			const res = await api.put(route('settings.update', { assistant: assistantId }), { image_gen_model_id: modelId });
+			if (!res.ok) throw new Error((await res.json().catch(() => ({}))).message);
 			setActiveModelId(modelId);
 			addToast('Model selected', 'success');
-		} catch {
-			addToast('Failed to select model', 'error');
+		} catch (error) {
+			addToast(error.message || 'Failed to select model', 'error');
 		}
 	};
 

@@ -51,7 +51,7 @@ export default function VoiceProviderAccordion({
 	const promptTree = usePromptTree(
 		provider.prompt,
 		async (sections) => {
-			const res = await api.patch(route('voice-providers.updatePrompt', { id: provider.id }), { prompt: sections });
+			const res = await api.patch(route('voice-providers.update', { provider: provider.id }), { prompt: sections });
 			if (!res.ok) throw new Error('Failed to save prompt');
 		},
 		addToast

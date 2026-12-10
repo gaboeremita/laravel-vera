@@ -16,7 +16,7 @@ class WorldQuestsPrompt implements PromptContributor
     public function contribute(ChatTurnContext $turn, PromptDirector $director): void
     {
         $world = $turn->world();
-        $resident = $world?->sessionResident();
+        $resident = $world?->resident;
 
         if ($resident === null || ! ($turn->assistant->body->trades() || $turn->turnMode === TurnMode::Creator)) {
             return;

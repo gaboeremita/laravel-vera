@@ -13,7 +13,7 @@ test('reopening a conversation with no cached background never regenerates on it
     Queue::fake();
 
     $this->actingAs($user)->getJson(
-        route('conversations.show', ['assistant' => $assistant->id, 'id' => $conversation->id])
+        route('conversations.show', ['assistant' => $assistant->id, 'conversation' => $conversation->id])
     )->assertSuccessful();
 
     Queue::assertNotPushed(GenerateAvatarBackground::class);
@@ -33,7 +33,7 @@ test('reopening a conversation with an already-cached background does not regene
     Queue::fake();
 
     $this->actingAs($user)->getJson(
-        route('conversations.show', ['assistant' => $assistant->id, 'id' => $conversation->id])
+        route('conversations.show', ['assistant' => $assistant->id, 'conversation' => $conversation->id])
     )->assertSuccessful();
 
     Queue::assertNotPushed(GenerateAvatarBackground::class);
@@ -47,7 +47,7 @@ test('reopening a conversation during the failure cooldown does not regenerate',
     Queue::fake();
 
     $this->actingAs($user)->getJson(
-        route('conversations.show', ['assistant' => $assistant->id, 'id' => $conversation->id])
+        route('conversations.show', ['assistant' => $assistant->id, 'conversation' => $conversation->id])
     )->assertSuccessful();
 
     Queue::assertNotPushed(GenerateAvatarBackground::class);
@@ -60,7 +60,7 @@ test('loading an older page of messages does not trigger background generation',
     Queue::fake();
 
     $this->actingAs($user)->getJson(
-        route('conversations.show', ['assistant' => $assistant->id, 'id' => $conversation->id]).'?before='.($message->id + 1)
+        route('conversations.show', ['assistant' => $assistant->id, 'conversation' => $conversation->id]).'?before='.($message->id + 1)
     )->assertSuccessful();
 
     Queue::assertNotPushed(GenerateAvatarBackground::class);

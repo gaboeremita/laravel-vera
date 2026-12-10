@@ -40,6 +40,16 @@ class AssistantUser extends Pivot
         return $this->belongsTo(User::class);
     }
 
+    public function emotions(): HasMany
+    {
+        return $this->hasMany(Emotion::class, 'assistant_id', 'assistant_id');
+    }
+
+    public function poses(): HasMany
+    {
+        return $this->hasMany(Pose::class, 'assistant_id', 'assistant_id');
+    }
+
     /**
      * The user's chats with this assistant: the user owns them and the
      * assistant is the counterpart.

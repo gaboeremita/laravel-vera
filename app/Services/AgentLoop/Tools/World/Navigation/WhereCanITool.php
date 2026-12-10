@@ -2,6 +2,7 @@
 
 namespace App\Services\AgentLoop\Tools\World\Navigation;
 
+use App\Helpers\Names;
 use App\Services\AgentLoop\Tools\World\WorldTool;
 
 class WhereCanITool extends WorldTool
@@ -37,21 +38,21 @@ class WhereCanITool extends WorldTool
         $matches = fn (array $activity) => array_intersect($words, [...$this->words($activity['id']), ...$this->words($activity['name'])]) !== [];
         $results = [];
 
-        foreach ($this->toolbox->zones() as $zone) {
+        foreach ($this->toolbox->places->zones() as $zone) {
             foreach (array_filter($zone['activities'], $matches) as $activity) {
                 $results[] = [
                     'point' => $zone['entry'],
                     'place' => $zone['name'],
                     'placeId' => $zone['id'],
-                    'floor' => $this->toolbox->floorName($zone['floorId']),
+                    'floor' => $this->toolbox->places->floorName($zone['floorId']),
                     'activity' => $activity['name'],
                     'activityId' => $activity['id'],
                 ];
             }
         }
 
-        foreach ($this->toolbox->objects() as $object) {
-            $place = $this->toolbox->placeReference($object['zoneId']);
+        foreach ($this->toolbox->places->objects() as $object) {
+            $place = $this->toolbox->places->zoneReference($object['zoneId']);
             foreach ($object['spots'] as $spot) {
                 foreach (array_filter($spot['activities'], $matches) as $activity) {
                     $results[] = [
@@ -71,7 +72,7 @@ class WhereCanITool extends WorldTool
 
         $matches = collect($results)
             ->map(function (array $result): array {
-                $distance = $this->toolbox->distanceTo($result['point']);
+                $distance = $this->toolbox->places->distanceTo($result['point']);
                 unset($result['point']);
 
                 return [...$result, 'metersAway' => $distance === null ? null : (int) round($distance)];
@@ -88,6 +89,6 @@ class WhereCanITool extends WorldTool
      */
     private function words(string $value): array
     {
-        return array_values(array_filter(explode('-', $this->toolbox->normalize($value))));
+        return array_values(array_filter(explode('-', Names::normalize($value))));
     }
 }

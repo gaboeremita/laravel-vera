@@ -5,7 +5,6 @@ namespace App\Services\Chat\Tools\World;
 use App\Contracts\ReportsTurnOutcome;
 use App\Contracts\ToolProvider;
 use App\DTOs\ChatTurnContext;
-use App\Models\World\Inventory\Inventory;
 use App\Services\AgentLoop\Tools\World\Inventory\AskForTool;
 use App\Services\AgentLoop\Tools\World\Inventory\CheckHoldsTool;
 use App\Services\AgentLoop\Tools\World\Inventory\GiveTool;
@@ -56,11 +55,8 @@ class WorldInventoryTools implements ReportsTurnOutcome, ToolProvider
             return [];
         }
 
-        $after = $player->summary();
-
         return [
-            'inventory' => $after,
-            'changes' => Inventory::changesBetween($this->playerBefore, $after),
+            ...$player->changesSince($this->playerBefore),
             ...($this->askFor?->request !== null ? ['handoverRequest' => $this->askFor->request->toPayload($player)] : []),
         ];
     }

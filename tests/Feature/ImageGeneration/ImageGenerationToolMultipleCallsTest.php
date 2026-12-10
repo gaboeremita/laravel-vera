@@ -21,7 +21,7 @@ test('two generate_image calls in one task each produce their own independent im
     ]);
 
     $response = $this->actingAs($user)->postJson(
-        route('conversations.sendMessage', ['assistant' => $assistant->id, 'id' => $conversation->id]),
+        route('conversations.sendMessage', ['assistant' => $assistant->id, 'conversation' => $conversation->id]),
         ['message' => ['content' => 'show me a cat, then a dog']],
     );
 

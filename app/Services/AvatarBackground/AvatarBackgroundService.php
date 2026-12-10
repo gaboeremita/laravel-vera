@@ -3,6 +3,7 @@
 namespace App\Services\AvatarBackground;
 
 use App\DTOs\ImageGenResult;
+use App\Exceptions\ProviderFailed;
 use App\Models\Assistants\AssistantUser;
 use App\Models\Conversations\Conversation;
 use App\Services\ImageGenProviders\ImageGenManager;
@@ -19,7 +20,7 @@ class AvatarBackgroundService
     /**
      * @return array{floor_url: string, surroundings_url: string, source_description: string}
      *
-     * @throws \RuntimeException if enhancement or generation fails
+     * @throws ProviderFailed if enhancement or generation fails
      */
     public function generate(AssistantUser $assistantUser, Conversation $conversation, string $rawDescription): array
     {

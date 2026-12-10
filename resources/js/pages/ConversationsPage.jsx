@@ -30,7 +30,7 @@ export default function ConversationsPage() {
 
 	const handleRename = async (id, title) => {
 		try {
-			await api.patch(route('conversations.update', { assistant: assistantId, id }), { title });
+			await api.patch(route('conversations.update', { assistant: assistantId, conversation: id }), { title });
 			setConversations((prev) =>
 				prev.map((c) => (c.id === id ? { ...c, title } : c))
 			);

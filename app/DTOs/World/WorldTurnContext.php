@@ -15,7 +15,7 @@ use App\Models\World\World;
 class WorldTurnContext
 {
     /**
-     * @param  ?WorldResident  $resident  the assistant's resident in this world
+     * @param  WorldResident  $resident  the assistant's resident in this world
      * @param  Region  $residentRegion  the region as far as the resident may go this turn
      * @param  ?array{user?: array{x: float, y: float, z: float}, residents?: array<int|string, array{x: float, y: float, z: float}>}  $positions
      * @param  array<int, string>  $occupiedSpots
@@ -28,8 +28,8 @@ class WorldTurnContext
         public readonly World $world,
         public readonly Region $region,
         public readonly Region $residentRegion,
-        public readonly ?WorldSession $session,
-        public readonly ?WorldResident $resident,
+        public readonly WorldSession $session,
+        public readonly WorldResident $resident,
         public readonly ?array $positions,
         public readonly Posture $residentPosture,
         public readonly array $occupiedSpots,
@@ -38,8 +38,8 @@ class WorldTurnContext
         public readonly ?array $residentActivity,
         public readonly ?string $userSpotId,
         public readonly bool $creatorTurn,
-        public readonly ?Inventory $playerInventory,
-        public readonly ?Inventory $residentInventory,
+        public readonly Inventory $playerInventory,
+        public readonly Inventory $residentInventory,
     ) {}
 
     /**
@@ -47,19 +47,11 @@ class WorldTurnContext
      */
     public function residentPoint(): ?array
     {
-        return $this->resident !== null ? ($this->positions['residents'][$this->resident->id] ?? null) : null;
-    }
-
-    /**
-     * The resident in a session the player is playing, where they keep inventory, facts and quests.
-     */
-    public function sessionResident(): ?WorldResident
-    {
-        return $this->session !== null ? $this->resident : null;
+        return $this->positions['residents'][$this->resident->id] ?? null;
     }
 
     public function hasZones(): bool
     {
-        return ! empty($this->region->layout['zones']);
+        return $this->region->regionLayout()->hasZones();
     }
 }

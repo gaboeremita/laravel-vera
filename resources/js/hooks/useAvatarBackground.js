@@ -32,7 +32,7 @@ export default function useAvatarBackground(assistantId, conversationId, active)
 		(async () => {
 			try {
 				const res = await api.get(
-					route('conversations.avatar-background', { assistant: assistantId, id: conversationId })
+					route('conversations.avatar-background', { assistant: assistantId, conversation: conversationId })
 				);
 				if (!res.ok || cancelled) return;
 				applyStatus(await res.json());

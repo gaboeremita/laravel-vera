@@ -88,7 +88,7 @@ export default function useVoiceProviders(addToast, assistantId) {
 
 			let res;
 			if (provider.id) {
-				res = await api.put(route('voice-providers.update', { id: provider.id }), payload);
+				res = await api.patch(route('voice-providers.update', { provider: provider.id }), payload);
 			} else {
 				res = await api.post(route('voice-providers.store'), payload);
 			}
@@ -122,7 +122,7 @@ export default function useVoiceProviders(addToast, assistantId) {
 
 		try {
 			if (provider.id) {
-				const res = await api.delete(route('voice-providers.destroy', { id: provider.id }));
+				const res = await api.delete(route('voice-providers.destroy', { provider: provider.id }));
 				if (!res.ok) throw new Error('Delete failed');
 			}
 			setProviders((prev) => prev.filter((_, i) => i !== providerIndex));
@@ -189,7 +189,7 @@ export default function useVoiceProviders(addToast, assistantId) {
 
 			let res;
 			if (model.id) {
-				res = await api.put(
+				res = await api.patch(
 					route('voice-models.update', { provider: provider.id, model: model.id }),
 					payload
 				);
@@ -248,22 +248,17 @@ export default function useVoiceProviders(addToast, assistantId) {
 		}
 	};
 
-	// Picking a voice for a model that isn't active yet activates it in the same action —
-	// forcing a separate SELECT click before the voice dropdown works was pointless friction.
+	// Picking a voice for a model that isn't active yet activates it in the same action.
+	const selectVoice = async (modelId, voice) => {
+		const res = await api.put(route('settings.update', { assistant: assistantId }), { tts_model_id: modelId, tts_voice: voice });
+		if (!res.ok) throw new Error('Save failed');
+		setActiveModelId(modelId);
+		setActiveVoice(voice);
+	};
+
 	const chooseVoice = async (modelId, voice) => {
 		try {
-			if (modelId !== activeModelId) {
-				await api.put(route('settings.selectVoiceModel', { assistant: assistantId }), {
-					tts_model_id: modelId,
-				});
-				setActiveModelId(modelId);
-			}
-
-			await api.put(route('settings.updateVoice', { assistant: assistantId }), {
-				tts_voice: voice,
-			});
-			setActiveVoice(voice);
-
+			await selectVoice(modelId, voice);
 			addToast('Voice selected', 'success');
 		} catch {
 			addToast('Failed to select voice', 'error');
@@ -272,14 +267,7 @@ export default function useVoiceProviders(addToast, assistantId) {
 
 	const deactivateModel = async () => {
 		try {
-			await api.put(route('settings.selectVoiceModel', { assistant: assistantId }), {
-				tts_model_id: null,
-			});
-			await api.put(route('settings.updateVoice', { assistant: assistantId }), {
-				tts_voice: null,
-			});
-			setActiveModelId(null);
-			setActiveVoice(null);
+			await selectVoice(null, null);
 			addToast('Voice model deselected', 'success');
 		} catch {
 			addToast('Failed to deselect voice model', 'error');

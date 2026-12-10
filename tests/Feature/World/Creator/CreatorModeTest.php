@@ -52,7 +52,7 @@ function sendChat($test, array $chat, string $content, array $history = []): Tes
         $conversation->messages()->create($message);
     }
 
-    return $test->actingAs($user)->postJson(route('conversations.sendMessage', ['assistant' => $assistant->id, 'id' => $conversation->id]), [
+    return $test->actingAs($user)->postJson(route('conversations.sendMessage', ['assistant' => $assistant->id, 'conversation' => $conversation->id]), [
         'message' => ['content' => $content],
     ]);
 }
@@ -78,8 +78,7 @@ it('leaves creator mode to the character outside any world: both sections go out
 
     sendChat($this, $chat, '[creator mode: "tsuru tuneado"] hello')
         ->assertOk()
-        ->assertJsonPath('creatorMode.active', false)
-        ->assertJsonPath('creatorMode.notice', null);
+        ->assertJsonMissingPath('creatorMode');
 
     expect($chat[2]->fresh()->creator_mode_at)->toBeNull()
         ->and($chat[2]->messages()->where('role', 'user')->value('content'))->toBe('[creator mode: "tsuru tuneado"] hello')

@@ -3,6 +3,7 @@
 namespace App\Services\VideoGenProviders;
 
 use App\Actions\ComposeGenerationRequest;
+use App\Exceptions\ProviderFailed;
 use App\Models\Ai\VideoGenModel;
 use App\Models\Assistants\AssistantUser;
 use App\Models\Conversations\Conversation;
@@ -28,7 +29,7 @@ class VideoGenPromptEnhancer
     /**
      * @return array{description: string, duration: ?int, aspectRatio: ?string, generateAudio: ?bool}
      *
-     * @throws \RuntimeException if the underlying LLM request fails
+     * @throws ProviderFailed if the underlying LLM request fails
      */
     public function enhance(string $rawPrompt, AssistantUser $assistantUser, Conversation $conversation, ?VideoGenModel $videoGenModel = null): array
     {

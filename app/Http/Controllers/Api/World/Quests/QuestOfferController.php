@@ -12,16 +12,16 @@ use App\Enums\World\QuestOfferStatus;
 use App\Enums\World\QuestStatus;
 use App\Events\World\Quests\QuestStateChanged;
 use App\Http\Controllers\Controller;
+use App\Models\Conversations\Conversation;
 use App\Models\World\Quests\QuestOffer;
-use App\Traits\ResolvesWorldSession;
+use App\Models\World\Sessions\WorldSession;
+use App\Models\World\World;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 
 class QuestOfferController extends Controller
 {
-    use ResolvesWorldSession;
-
     public function __construct(
         private readonly StartQuestRun $startQuestRun,
         private readonly RecordQuestEvent $recordQuestEvent,
@@ -33,13 +33,12 @@ class QuestOfferController extends Controller
      * The player accepts or declines a giver's offer; the line tells the
      * giver as the player's next message.
      */
-    public function answer(Request $request, int $world, int $session, int $offer): JsonResponse
+    public function answer(Request $request, World $world, WorldSession $session, int $offer): JsonResponse
     {
         $accept = $request->validate(['accept' => ['required', 'boolean']])['accept'];
-        $worldSession = $this->resolveWorldSession($request, $world, $session);
 
-        $answered = DB::transaction(function () use ($worldSession, $offer, $accept): ?QuestOffer {
-            $pending = $worldSession->questOffers()->with('run.quest')->lockForUpdate()->findOrFail($offer);
+        $answered = DB::transaction(function () use ($session, $offer, $accept): ?QuestOffer {
+            $pending = $session->questOffers()->with('run.quest')->lockForUpdate()->findOrFail($offer);
             if ($pending->status !== QuestOfferStatus::Pending || $pending->run->status !== QuestStatus::Available) {
                 return null;
             }
@@ -49,7 +48,7 @@ class QuestOfferController extends Controller
                 $this->startQuestRun->handle($pending->run, 'offer');
             } else {
                 $this->recordQuestEvent->handle($pending->run, QuestEventType::OfferDeclined);
-                QuestStateChanged::dispatch($worldSession->id, "The user declined \"{$pending->run->quest->title}\"");
+                QuestStateChanged::dispatch($session->id, "The user declined \"{$pending->run->quest->title}\"");
             }
 
             return $pending;
@@ -62,7 +61,7 @@ class QuestOfferController extends Controller
         $run = $answered->run->fresh('quest');
         $title = $run->quest->title;
         if ($accept) {
-            $this->broadcastQuestRuns->handle($worldSession->id, [$run], [BroadcastQuestRuns::notice('questStarted', $run, $run->quest->description())]);
+            $this->broadcastQuestRuns->handle($session->id, [$run], [BroadcastQuestRuns::notice('questStarted', $run, $run->quest->description())]);
         }
 
         return response()->json([
@@ -75,10 +74,9 @@ class QuestOfferController extends Controller
     /**
      * Offers still waiting when the player leaves the conversation are withdrawn.
      */
-    public function withdraw(Request $request, int $world, int $session, int $conversation, WithdrawQuestOffers $withdrawQuestOffers): JsonResponse
+    public function withdraw(World $world, WorldSession $session, Conversation $conversation, WithdrawQuestOffers $withdrawQuestOffers): JsonResponse
     {
-        $worldSession = $this->resolveWorldSession($request, $world, $session);
-        $withdrawQuestOffers->handle($worldSession->questOffers()->where('conversation_id', $conversation));
+        $withdrawQuestOffers->handle($session->questOffers()->where('conversation_id', $conversation->id));
 
         return response()->json(status: 204);
     }

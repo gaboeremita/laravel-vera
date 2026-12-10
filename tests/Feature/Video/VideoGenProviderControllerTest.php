@@ -28,12 +28,12 @@ it('creates, lists, updates and deletes a provider without ever returning its ke
         ->assertJsonPath('0.name', 'OpenRouter')
         ->assertJsonMissingPath('0.api_key');
 
-    $this->actingAs($user)->patchJson(route('video-gen-providers.update', ['id' => $providerId]), [
+    $this->actingAs($user)->patchJson(route('video-gen-providers.update', ['provider' => $providerId]), [
         'name' => 'OpenRouter Video',
         'format' => 'openrouter',
     ])->assertSuccessful()->assertJsonPath('name', 'OpenRouter Video');
 
-    $this->actingAs($user)->deleteJson(route('video-gen-providers.destroy', ['id' => $providerId]))->assertSuccessful();
+    $this->actingAs($user)->deleteJson(route('video-gen-providers.destroy', ['provider' => $providerId]))->assertSuccessful();
 
     expect(VideoGenProvider::count())->toBe(0);
 });
@@ -80,7 +80,7 @@ it('hides another user\'s providers and models', function () {
     $model = VideoGenModel::factory()->for(VideoGenProvider::factory()->for($owner), 'provider')->create();
 
     $this->actingAs($intruder)->getJson(route('video-gen-providers.index'))->assertSuccessful()->assertJsonCount(0);
-    $this->actingAs($intruder)->patchJson(route('video-gen-providers.update', ['id' => $model->provider_id]), ['name' => 'Taken', 'format' => 'openrouter'])->assertNotFound();
+    $this->actingAs($intruder)->patchJson(route('video-gen-providers.update', ['provider' => $model->provider_id]), ['name' => 'Taken', 'format' => 'openrouter'])->assertNotFound();
     $this->actingAs($intruder)->deleteJson(route('video-gen-models.destroy', ['provider' => $model->provider_id, 'model' => $model->id]))->assertNotFound();
 });
 
@@ -89,7 +89,7 @@ it('selects, shows and clears the assistant\'s video model', function () {
     $user = $assistantUser->user;
     $model = VideoGenModel::factory()->for(VideoGenProvider::factory()->for($user), 'provider')->create();
 
-    $this->actingAs($user)->putJson(route('settings.selectVideoGenModel', ['assistant' => $assistantUser->assistant_id]), [
+    $this->actingAs($user)->putJson(route('settings.update', ['assistant' => $assistantUser->assistant_id]), [
         'video_gen_model_id' => $model->id,
     ])->assertSuccessful();
 
@@ -99,7 +99,7 @@ it('selects, shows and clears the assistant\'s video model', function () {
 
     expect(app(VideoGenManager::class)->selectedModel($assistantUser)?->id)->toBe($model->id);
 
-    $this->actingAs($user)->putJson(route('settings.selectVideoGenModel', ['assistant' => $assistantUser->assistant_id]), [
+    $this->actingAs($user)->putJson(route('settings.update', ['assistant' => $assistantUser->assistant_id]), [
         'video_gen_model_id' => null,
     ])->assertSuccessful();
 
@@ -110,7 +110,7 @@ it('refuses to select another user\'s video model', function () {
     $assistantUser = AssistantUser::factory()->create();
     $foreignModel = VideoGenModel::factory()->create();
 
-    $this->actingAs($assistantUser->user)->putJson(route('settings.selectVideoGenModel', ['assistant' => $assistantUser->assistant_id]), [
+    $this->actingAs($assistantUser->user)->putJson(route('settings.update', ['assistant' => $assistantUser->assistant_id]), [
         'video_gen_model_id' => $foreignModel->id,
     ])->assertUnprocessable()->assertJsonValidationErrors('video_gen_model_id');
 });
@@ -120,7 +120,7 @@ it('leaves the assistant with no video model when the selected one is deleted', 
     $user = $assistantUser->user;
     $model = VideoGenModel::factory()->for(VideoGenProvider::factory()->for($user), 'provider')->create();
 
-    $this->actingAs($user)->putJson(route('settings.selectVideoGenModel', ['assistant' => $assistantUser->assistant_id]), [
+    $this->actingAs($user)->putJson(route('settings.update', ['assistant' => $assistantUser->assistant_id]), [
         'video_gen_model_id' => $model->id,
     ])->assertSuccessful();
 

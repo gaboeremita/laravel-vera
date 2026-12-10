@@ -321,12 +321,16 @@ export default function WorldPage() {
 	}, []);
 
 	const openChat = useCallback((resident) => {
+		if (!sessionId) {
+			addToast(`Open a session of this world to talk with ${resident.assistant.name}`, 'error');
+			return;
+		}
 		setChatResident(resident);
 		setPickedResidentId(null);
 		setObserved(null);
 		setMapExpanded(false);
 		setInvite((current) => (current?.residentId === resident.id ? null : current));
-	}, []);
+	}, [sessionId, addToast]);
 	const talkToVendor = useCallback((resident, line) => {
 		openChat(resident);
 		setChatOpeningLine({ key: Date.now(), residentId: resident.id, text: line });
@@ -439,7 +443,7 @@ export default function WorldPage() {
 
 	const abandonQuest = useCallback(async (runId) => {
 		try {
-			const response = await api.post(route('worlds.sessions.quest-runs.abandon', { world: worldId, session: sessionId, run: runId }), {});
+			const response = await api.post(route('worlds.sessions.quest-runs.abandon', { world: worldId, session: sessionId, questRun: runId }), {});
 			const body = await response.json();
 			if (!response.ok) throw new Error(body.message);
 			applyQuestRun(body);

@@ -13,6 +13,11 @@ class VoiceModel extends ProviderModel
     /** @use HasFactory<VoiceModelFactory> */
     use HasFactory;
 
+    protected $attributes = [
+        'voices' => '[]',
+        'config' => '[]',
+    ];
+
     protected function casts(): array
     {
         return [

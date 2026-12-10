@@ -24,7 +24,7 @@ it('saves the term rule settings and keeps the other agent settings', function (
     );
 
     $this->actingAs($user)
-        ->patchJson(route('assistants.update', ['id' => $assistant->id]), [
+        ->patchJson(route('assistants.update', ['assistant' => $assistant->id]), [
             'agent_config' => ['termRules' => ['section' => 'termRuleSection', 'markTerms' => true, 'swapInvariant' => false, 'highlightMissing' => true]],
         ])
         ->assertOk();
@@ -38,7 +38,7 @@ it('returns the stored term rule settings', function () {
     [$user, $assistant] = ownedTermRulesAssistant(Assistant::factory()->withTermRules('alpha -> beta', ['markTerms' => true])->create());
 
     $this->actingAs($user)
-        ->getJson(route('assistants.show', ['id' => $assistant->id]))
+        ->getJson(route('assistants.show', ['assistant' => $assistant->id]))
         ->assertOk()
         ->assertJsonPath('agent_config.termRules.section', 'termRuleSection')
         ->assertJsonPath('agent_config.termRules.markTerms', true)
@@ -49,7 +49,7 @@ it('returns default term rule settings when none are stored', function () {
     [$user, $assistant] = ownedTermRulesAssistant(Assistant::factory()->create());
 
     $this->actingAs($user)
-        ->getJson(route('assistants.show', ['id' => $assistant->id]))
+        ->getJson(route('assistants.show', ['assistant' => $assistant->id]))
         ->assertOk()
         ->assertJsonPath('agent_config.termRules', ['section' => null, 'markTerms' => false, 'swapInvariant' => false, 'highlightMissing' => false]);
 });
@@ -76,7 +76,7 @@ it('refuses a section that is missing or holds no text', function (array $prompt
     [$user, $assistant] = ownedTermRulesAssistant(Assistant::factory()->create(['prompt' => $prompt]));
 
     $this->actingAs($user)
-        ->patchJson(route('assistants.update', ['id' => $assistant->id]), [
+        ->patchJson(route('assistants.update', ['assistant' => $assistant->id]), [
             'agent_config' => ['termRules' => ['section' => 'picked']],
         ])
         ->assertUnprocessable()
@@ -93,7 +93,7 @@ it('refuses settings while a rule line fails to parse, naming each failing line'
     ]));
 
     $response = $this->actingAs($user)
-        ->patchJson(route('assistants.update', ['id' => $assistant->id]), [
+        ->patchJson(route('assistants.update', ['assistant' => $assistant->id]), [
             'agent_config' => ['termRules' => ['section' => 'picked']],
         ])
         ->assertUnprocessable();
@@ -140,7 +140,7 @@ it('hides another user\'s assistant', function () {
     $assistant = Assistant::factory()->withTermRules('alpha -> beta')->create();
 
     $this->actingAs(User::factory()->create())
-        ->patchJson(route('assistants.update', ['id' => $assistant->id]), [
+        ->patchJson(route('assistants.update', ['assistant' => $assistant->id]), [
             'agent_config' => ['termRules' => ['markTerms' => true]],
         ])
         ->assertNotFound();

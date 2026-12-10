@@ -5,6 +5,7 @@ namespace App\Services\AgentLoop\Tools\World\Inventory;
 use App\Actions\World\Inventory\DescribeHandover;
 use App\Actions\World\Inventory\ResolveInventory;
 use App\Contracts\AgentTool;
+use App\Helpers\Names;
 use App\Models\World\Inventory\Inventory;
 use App\Models\World\Inventory\Item;
 use App\Models\World\Residents\WorldResident;
@@ -59,7 +60,7 @@ abstract class CreatorInventoryTool implements AgentTool
     protected function holder(string $name): Inventory
     {
         $resolveInventory = app(ResolveInventory::class);
-        if (mb_strtolower(trim($name)) === self::USER) {
+        if (Names::same(self::USER, $name)) {
             return $resolveInventory->forPlayer($this->session);
         }
 
@@ -79,7 +80,7 @@ abstract class CreatorInventoryTool implements AgentTool
     {
         $items = [];
         foreach ($arguments['items'] ?? [] as $entry) {
-            $item = Item::availableIn($this->session)->whereRaw('lower(name) = ?', [mb_strtolower(trim((string) ($entry['item'] ?? '')))])->first()
+            $item = Item::availableIn($this->session)->named((string) ($entry['item'] ?? ''))->first()
                 ?? throw new RuntimeException(sprintf('There is no item called "%s" in this world.', $entry['item'] ?? ''));
             $items[$item->id] = ($items[$item->id] ?? 0) + max(1, (int) ($entry['quantity'] ?? 1));
         }

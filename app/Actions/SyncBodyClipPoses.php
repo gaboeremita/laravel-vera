@@ -5,7 +5,6 @@ namespace App\Actions;
 use App\Enums\Posture;
 use App\Models\Assistants\Assistant;
 use App\Models\Assistants\Pose;
-use App\Models\Assistants\PoseAnimationFile;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
@@ -22,14 +21,8 @@ class SyncBodyClipPoses
     public function handle(Assistant $assistant, array $clipNames): void
     {
         DB::transaction(function () use ($assistant, $clipNames): void {
-            $gone = $assistant->poses()->with('animationFile')->whereNotIn('name', $clipNames)->get();
-            foreach ($gone as $pose) {
-                $animationFile = $pose->animationFile;
-                $pose->delete();
-                if ($animationFile) {
-                    PoseAnimationFile::releaseStorage($animationFile->disk, $animationFile->path);
-                }
-            }
+            $assistant->poses()->with('animationFile')->whereNotIn('name', $clipNames)->get()
+                ->each(fn (Pose $pose) => $pose->deleteWithAnimation());
 
             $existing = $assistant->poses()->pluck('name')->all();
             foreach (array_diff($clipNames, $existing) as $name) {

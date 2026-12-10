@@ -4,7 +4,6 @@ namespace App\Actions\World\Quests;
 
 use App\Actions\CheckToolCallingSupport;
 use App\Models\User;
-use App\Models\World\Facts\Fact;
 use App\Models\World\Quests\Quest;
 use App\Models\World\Regions\Region;
 use App\Models\World\Residents\WorldResident;
@@ -135,7 +134,7 @@ class ValidateQuestDefinition
         $this->residents = $world->residents()->with('assistant')->get()->keyBy('id');
         $this->itemIds = $world->items()->pluck('id')->all();
         $this->sentimentNames = $world->sentimentNames();
-        $this->factIds = Fact::whereHas('holder', fn ($query) => $query->where('world_id', $world->id))->pluck('id')->all();
+        $this->factIds = $world->facts()->pluck('facts.id')->all();
         $this->otherQuests = $world->quests()->when($quest !== null, fn ($query) => $query->whereKeyNot($quest->id))->get()->keyBy('key');
         $this->campaignQuests = $world->campaigns()->with('quests:id,campaign_id,key')->get()
             ->mapWithKeys(fn ($campaign) => [$campaign->key => $campaign->quests->pluck('key')->all()])
@@ -405,7 +404,7 @@ class ValidateQuestDefinition
     private function zone(mixed $value, string $path): void
     {
         $region = $this->region($value['region'] ?? null, "{$path}.region");
-        if ($region !== null && ! collect($region->layout['zones'] ?? [])->contains('id', $value['zone'] ?? null)) {
+        if ($region !== null && $region->regionLayout()->zone($value['zone'] ?? null) === null) {
             $this->error("{$path}.zone", "{$region->name} has no zone \"{$this->text($value['zone'] ?? '')}\".");
         }
     }
@@ -417,12 +416,12 @@ class ValidateQuestDefinition
             return;
         }
         $objectId = $value['object'] ?? null;
-        if (! is_string($objectId) || $region->layoutObject($objectId) === null) {
+        if (! is_string($objectId) || $region->regionLayout()->object($objectId) === null) {
             $this->error("{$path}.object", "{$region->name} has no object \"{$this->text($objectId ?? '')}\".");
 
             return;
         }
-        if (! array_key_exists($value['activity'] ?? '', $region->objectActivities($objectId))) {
+        if (! array_key_exists($value['activity'] ?? '', $region->regionLayout()->objectActivities($objectId))) {
             $this->error("{$path}.activity", "That object has no activity \"{$this->text($value['activity'] ?? '')}\".");
         }
     }
@@ -587,7 +586,7 @@ class ValidateQuestDefinition
 
         $region = $this->region($from['object']['region'] ?? null, 'reward.from.object.region');
         $objectId = $from['object']['object'] ?? null;
-        if ($region !== null && (! is_string($objectId) || $region->layoutObject($objectId) === null)) {
+        if ($region !== null && (! is_string($objectId) || $region->regionLayout()->object($objectId) === null)) {
             $this->error('reward.from.object.object', "{$region->name} has no object \"{$this->text($objectId ?? '')}\".");
         }
     }

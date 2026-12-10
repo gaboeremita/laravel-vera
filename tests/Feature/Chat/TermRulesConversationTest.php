@@ -36,7 +36,7 @@ function sendTermRulesMessage(User $user, Assistant $assistant, Conversation $co
     }
 
     return test()->actingAs($user)->postJson(
-        route('conversations.sendMessage', ['assistant' => $assistant->id, 'id' => $conversation->id]),
+        route('conversations.sendMessage', ['assistant' => $assistant->id, 'conversation' => $conversation->id]),
         ['message' => ['content' => $current['content']]],
     );
 }

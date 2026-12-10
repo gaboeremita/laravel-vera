@@ -2,6 +2,7 @@
 
 namespace App\Services\AgentLoop\Tools\World\Navigation;
 
+use App\Actions\World\Residents\ApplyResidentZoneAccess;
 use App\Services\AgentLoop\Tools\World\WorldTool;
 
 class WhatIsInTool extends WorldTool
@@ -21,7 +22,7 @@ class WhatIsInTool extends WorldTool
         return [
             'type' => 'object',
             'properties' => [
-                'place' => ['type' => 'string', 'enum' => collect($this->toolbox->zones())->pluck('id')->all(), 'description' => 'The id of the place.'],
+                'place' => ['type' => 'string', 'enum' => collect($this->toolbox->places->zones())->pluck('id')->all(), 'description' => 'The id of the place.'],
             ],
             'required' => ['place'],
         ];
@@ -30,7 +31,7 @@ class WhatIsInTool extends WorldTool
     public function handle(array $arguments): array
     {
         $written = (string) ($arguments['place'] ?? '');
-        $zone = $this->toolbox->findZone($written);
+        $zone = $this->toolbox->places->findZone($written);
         if ($zone === null) {
             throw new \RuntimeException(sprintf('There is no place called "%s" here. Use one of the place ids from the what_is_in tool.', $written));
         }
@@ -39,12 +40,12 @@ class WhatIsInTool extends WorldTool
             'name' => $zone['name'],
             'id' => $zone['id'],
             'description' => $zone['description'],
-            'floor' => $this->toolbox->floorName($zone['floorId']),
-            'insideOf' => $this->toolbox->placeReference($zone['parentId']),
-            'access' => $this->toolbox->accessNote($zone),
+            'floor' => $this->toolbox->places->floorName($zone['floorId']),
+            'insideOf' => $this->toolbox->places->zoneReference($zone['parentId']),
+            'access' => ApplyResidentZoneAccess::note($zone),
             'activities' => collect($zone['activities'])->map(fn (array $activity) => ['name' => $activity['name'], 'id' => $activity['id']])->all(),
-            'placesInside' => collect($this->toolbox->zones())->where('parentId', $zone['id'])->map(fn (array $child) => ['name' => $child['name'], 'id' => $child['id']])->values()->all(),
-            'things' => collect($this->toolbox->objects())->where('zoneId', $zone['id'])->map(fn (array $object) => [
+            'placesInside' => collect($this->toolbox->places->zones())->where('parentId', $zone['id'])->map(fn (array $child) => ['name' => $child['name'], 'id' => $child['id']])->values()->all(),
+            'things' => collect($this->toolbox->places->objects())->where('zoneId', $zone['id'])->map(fn (array $object) => [
                 'name' => $object['name'],
                 'id' => $object['id'],
                 'description' => $object['description'],

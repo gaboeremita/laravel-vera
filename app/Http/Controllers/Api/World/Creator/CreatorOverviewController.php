@@ -3,7 +3,6 @@
 namespace App\Http\Controllers\Api\World\Creator;
 
 use App\Actions\World\Inventory\ResolveInventory;
-use App\Actions\World\Navigation\ResolveWorldState;
 use App\Actions\World\Residents\ResolveResidentRegion;
 use App\Http\Controllers\Controller;
 use App\Models\Assistants\AssistantUser;
@@ -18,9 +17,8 @@ use App\Models\World\Residents\WorldResident;
 use App\Models\World\Sessions\WorldSession;
 use App\Models\World\Sessions\WorldSessionObject;
 use App\Models\World\Sessions\WorldSessionResident;
-use App\Traits\ResolvesCreatorSession;
+use App\Models\World\World;
 use Illuminate\Http\JsonResponse;
-use Illuminate\Http\Request;
 use Illuminate\Support\Str;
 
 /**
@@ -28,36 +26,32 @@ use Illuminate\Support\Str;
  */
 class CreatorOverviewController extends Controller
 {
-    use ResolvesCreatorSession;
-
     private const RECENT_ACTIVITIES = 5;
 
-    public function show(Request $request, int $world, int $session, ResolveResidentRegion $resolveResidentRegion, ResolveWorldState $resolveWorldState, ResolveInventory $resolveInventory): JsonResponse
+    public function show(World $world, WorldSession $session, ResolveResidentRegion $resolveResidentRegion, ResolveInventory $resolveInventory): JsonResponse
     {
-        $worldSession = $this->resolveCreatorSession($request, $world, $session);
-        $worldModel = $worldSession->worldUser->world;
-        $regions = $worldModel->regions()->with('activityTerms')->orderBy('id')->get();
-        $objectStates = $worldSession->objectStates()->get()->keyBy(fn (WorldSessionObject $state) => "{$state->region_id}:{$state->object_id}");
-        $residentStates = $worldSession->residentStates()->get()->keyBy('world_resident_id');
+        $regions = $world->regions()->with('activityTerms')->orderBy('id')->get();
+        $objectStates = $session->objectStates()->get()->keyBy(fn (WorldSessionObject $state) => "{$state->region_id}:{$state->object_id}");
+        $residentStates = $session->residentStates()->get()->keyBy('world_resident_id');
 
         return response()->json([
             'regions' => $regions->map(fn (Region $region) => $this->regionView($region, $objectStates->all()))->values(),
-            'spawn' => ['regionId' => $worldModel->spawn_region_id, 'passageId' => $worldModel->spawn_passage_id],
-            'residents' => $worldModel->residents()->with('assistant.cardImage')->get()
+            'spawn' => ['regionId' => $world->spawn_region_id, 'passageId' => $world->spawn_passage_id],
+            'residents' => $world->residents()->with('assistant.cardImage')->get()
                 ->sortBy(fn (WorldResident $resident) => $resident->assistant->name)
-                ->map(fn (WorldResident $resident) => $this->residentView($worldSession, $resident, $residentStates->get($resident->id), $resolveResidentRegion, $resolveWorldState))
+                ->map(fn (WorldResident $resident) => $this->residentView($session, $resident, $residentStates->get($resident->id), $resolveResidentRegion))
                 ->values(),
-            'sentimentNames' => $worldModel->sentimentNames(),
-            'quests' => $worldModel->quests()->orderBy('title')->get()->map(fn (Quest $quest) => $this->questView($worldSession, $quest))->values(),
-            'facts' => Fact::with('holder.assistant')->whereHas('holder', fn ($query) => $query->where('world_id', $worldModel->id))->orderBy('topic')->get()
+            'sentimentNames' => $world->sentimentNames(),
+            'quests' => $world->quests()->orderBy('title')->get()->map(fn (Quest $quest) => $this->questView($session, $quest))->values(),
+            'facts' => $session->facts()->with('holder.assistant')->orderBy('topic')->get()
                 ->map(fn (Fact $fact) => [
                     'id' => $fact->id,
                     'label' => $fact->label(),
-                    'known' => $worldSession->knownFacts()->where('fact_id', $fact->id)->exists(),
+                    'known' => $session->knownFacts()->where('fact_id', $fact->id)->exists(),
                 ])->values(),
-            'items' => Item::availableIn($worldSession)->with('cardImage')->orderBy('name')->get()
+            'items' => Item::availableIn($session)->with('cardImage')->orderBy('name')->get()
                 ->map(fn (Item $item) => ['id' => $item->id, 'name' => $item->name, 'cardImageUrl' => $item->cardImage?->url])->values(),
-            'credits' => $resolveInventory->forPlayer($worldSession)->credits,
+            'credits' => $resolveInventory->forPlayer($session)->credits,
         ]);
     }
 
@@ -67,20 +61,20 @@ class CreatorOverviewController extends Controller
      */
     private function regionView(Region $region, array $objectStates): array
     {
-        $layout = $region->layout ?? [];
+        $layout = $region->regionLayout();
         $termsByObject = $region->activityTerms->groupBy('object_id');
 
         return [
             'id' => $region->id,
             'name' => $region->name,
-            'zones' => collect($layout['zones'] ?? [])->map(fn (array $zone) => [
+            'zones' => collect($layout->zones)->map(fn (array $zone) => [
                 'id' => $zone['id'],
                 'name' => $zone['name'],
                 'parentId' => $zone['parentId'] ?? null,
                 'outline' => $zone['outline'] ?? [],
             ])->values(),
-            'passages' => collect($layout['passages'] ?? [])->map(fn (array $passage) => ['id' => $passage['id'], 'name' => $passage['name']])->values(),
-            'objects' => collect($layout['objects'] ?? [])->map(function (array $object) use ($region, $termsByObject, $objectStates) {
+            'passages' => collect($layout->passages)->map(fn (array $passage) => ['id' => $passage['id'], 'name' => $passage['name']])->values(),
+            'objects' => collect($layout->objects)->map(function (array $object) use ($region, $layout, $termsByObject, $objectStates) {
                 $terms = $termsByObject->get($object['id'], collect());
 
                 return [
@@ -88,7 +82,7 @@ class CreatorOverviewController extends Controller
                     'name' => $object['name'] ?? $object['id'],
                     'blocks' => $terms->contains(fn (ActivityTerms $activityTerms) => $this->opens($activityTerms)),
                     'passable' => (bool) ($objectStates["{$region->id}:{$object['id']}"]?->state['passable'] ?? false),
-                    'activities' => collect($region->objectActivities($object['id']))->map(fn (array $activity) => [
+                    'activities' => collect($layout->objectActivities($object['id']))->map(fn (array $activity) => [
                         'id' => $activity['id'],
                         'name' => $activity['name'] ?? $activity['id'],
                         'responses' => collect($terms->firstWhere('activity_id', $activity['id'])?->responseList() ?? [])
@@ -118,11 +112,10 @@ class CreatorOverviewController extends Controller
     /**
      * @return array<string, mixed>
      */
-    private function residentView(WorldSession $session, WorldResident $resident, ?WorldSessionResident $state, ResolveResidentRegion $resolveResidentRegion, ResolveWorldState $resolveWorldState): array
+    private function residentView(WorldSession $session, WorldResident $resident, ?WorldSessionResident $state, ResolveResidentRegion $resolveResidentRegion): array
     {
         $region = $resolveResidentRegion->handle($session, $resident);
         $position = $state?->position ?? $resident->position;
-        $zone = $position !== null ? $resolveWorldState->locate($region->layout ?? [], $position)['zone'] : null;
 
         return [
             'id' => $resident->id,
@@ -130,10 +123,10 @@ class CreatorOverviewController extends Controller
             'portraitUrl' => $resident->assistant->cardImage?->url,
             'regionId' => $region->id,
             'position' => $position,
-            'zoneName' => $zone['name'] ?? null,
+            'zoneName' => $region->regionLayout()->zoneAt($position)['name'] ?? null,
             'frozen' => $session->isFrozen($resident),
             'sentiments' => $this->sentiments($session, $resident),
-            'recentActivities' => ResidentActivity::where('world_session_id', $session->id)->where('world_resident_id', $resident->id)
+            'recentActivities' => $session->residentActivities()->where('world_resident_id', $resident->id)
                 ->latest('id')->limit(self::RECENT_ACTIVITIES)->get()
                 ->map(fn (ResidentActivity $activity) => [
                     'verb' => $activity->verb,

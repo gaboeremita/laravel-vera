@@ -39,7 +39,7 @@ class CheckHoldsTool implements AgentTool
 
     public function handle(array $arguments): array
     {
-        $item = Item::availableIn($this->player->worldSession)->whereRaw('lower(name) = ?', [mb_strtolower(trim((string) ($arguments['item'] ?? '')))])->first()
+        $item = Item::availableIn($this->player->worldSession)->named((string) ($arguments['item'] ?? ''))->first()
             ?? throw new RuntimeException(sprintf('There is no item called "%s" in this world.', $arguments['item'] ?? ''));
         $held = $this->player->items()->where('item_id', $item->id)->first();
         $holds = $held !== null && ($held->quantity === null || $held->quantity > 0);

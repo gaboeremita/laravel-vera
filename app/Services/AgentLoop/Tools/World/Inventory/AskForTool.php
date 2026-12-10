@@ -60,7 +60,7 @@ class AskForTool implements AgentTool
         }
 
         $items = collect($arguments['items'] ?? [])->map(function (array $entry): array {
-            $item = Item::availableIn($this->asker->worldSession)->whereRaw('lower(name) = ?', [mb_strtolower(trim((string) ($entry['item'] ?? '')))])->first()
+            $item = Item::availableIn($this->asker->worldSession)->named((string) ($entry['item'] ?? ''))->first()
                 ?? throw new RuntimeException(sprintf('There is no item called "%s" in this world.', $entry['item'] ?? ''));
 
             return ['itemId' => $item->id, 'quantity' => max(1, (int) ($entry['quantity'] ?? 1))];

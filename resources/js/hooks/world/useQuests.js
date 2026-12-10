@@ -71,7 +71,7 @@ export default function useQuests(worldId, sessionId, addToast, onInventory) {
 	/** Queues the ending to be written again after it failed. */
 	const retryEnding = useCallback(async (runId) => {
 		try {
-			const response = await api.post(route('worlds.sessions.quest-runs.assess', { world: worldId, session: sessionId, run: runId }), {});
+			const response = await api.post(route('worlds.sessions.quest-runs.assess', { world: worldId, session: sessionId, questRun: runId }), {});
 			if (!response.ok) throw new Error((await response.json().catch(() => ({}))).message);
 			setRuns((current) => current.map((run) => (run.id === runId ? { ...run, endingStatus: 'pending' } : run)));
 		} catch (error) { addToast(error.message || 'Unable to write the ending again', 'error'); }

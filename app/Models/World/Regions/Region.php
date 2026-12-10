@@ -2,6 +2,7 @@
 
 namespace App\Models\World\Regions;
 
+use App\DTOs\World\RegionLayout;
 use App\Enums\AssistantKind;
 use App\Models\Media\Image;
 use App\Models\Media\Track;
@@ -59,37 +60,16 @@ class Region extends Model
     }
 
     /**
-     * @return ?array<string, mixed>
+     * What the region's 3D environment holds, read from its layout as it is now.
      */
-    public function layoutObject(string $objectId): ?array
+    public function regionLayout(): RegionLayout
     {
-        return collect($this->layout['objects'] ?? [])->firstWhere('id', $objectId);
-    }
-
-    /**
-     * The activities an object offers across its spots, by id.
-     *
-     * @return array<string, array<string, mixed>>
-     */
-    public function objectActivities(string $objectId): array
-    {
-        return collect($this->layoutObject($objectId)['spots'] ?? [])
-            ->flatMap(fn (array $spot) => $spot['activities'])
-            ->keyBy('id')
-            ->all();
+        return new RegionLayout($this->layout);
     }
 
     public function passageLinks(): HasMany
     {
         return $this->hasMany(PassageLink::class);
-    }
-
-    /**
-     * @return ?array{id: string, name: string, position: array{x: float, y: float, z: float}, facing: float, radius: float, arrival: array{x: float, y: float, z: float}, zoneId: ?string}
-     */
-    public function passage(string $passageId): ?array
-    {
-        return collect($this->layout['passages'] ?? [])->firstWhere('id', $passageId);
     }
 
     public function contextPromptFor(AssistantKind $kind): string

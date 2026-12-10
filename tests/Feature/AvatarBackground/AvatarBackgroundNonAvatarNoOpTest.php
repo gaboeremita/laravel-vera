@@ -14,7 +14,7 @@ test('the /change-background command has no effect for a non-3D-avatar assistant
     Queue::fake();
 
     $response = $this->actingAs($user)->postJson(
-        route('conversations.sendMessage', ['assistant' => $assistant->id, 'id' => $conversation->id]),
+        route('conversations.sendMessage', ['assistant' => $assistant->id, 'conversation' => $conversation->id]),
         ['message' => ['content' => '/change-background a futuristic park']],
     );
 
@@ -32,7 +32,7 @@ test('the background tool is not offered to a non-3D-avatar agent-mode assistant
     ]);
 
     $response = $this->actingAs($user)->postJson(
-        route('conversations.sendMessage', ['assistant' => $assistant->id, 'id' => $conversation->id]),
+        route('conversations.sendMessage', ['assistant' => $assistant->id, 'conversation' => $conversation->id]),
         ['message' => ['content' => 'hello']],
     );
 

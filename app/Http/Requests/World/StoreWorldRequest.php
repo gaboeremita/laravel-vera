@@ -2,6 +2,7 @@
 
 namespace App\Http\Requests\World;
 
+use App\Helpers\SentimentDefinitions;
 use Illuminate\Foundation\Http\FormRequest;
 use Illuminate\Validation\Rule;
 
@@ -29,7 +30,7 @@ class StoreWorldRequest extends FormRequest
             'assistantContextPrompt' => ['required', 'string'],
             'npcContextPrompt' => ['required', 'string'],
             'creatorPassword' => ['nullable', 'string', 'min:8', 'max:200'],
-            ...UpdateWorldRequest::sentimentDefinitionRules(),
+            ...SentimentDefinitions::rules(),
         ];
     }
 }

@@ -5,22 +5,18 @@ namespace App\Http\Controllers\Api\World\Residents;
 use App\Actions\World\Residents\ResolveResidentRegion;
 use App\Enums\Posture;
 use App\Http\Controllers\Controller;
-use App\Models\World\Sessions\WorldSessionResident;
-use App\Traits\ResolvesWorldUser;
+use App\Models\World\Residents\WorldResident;
+use App\Models\World\Sessions\WorldSession;
+use App\Models\World\World;
 use Illuminate\Http\Request;
 use Illuminate\Http\Response;
 use Illuminate\Validation\Rule;
 
 class ResidentStateController extends Controller
 {
-    use ResolvesWorldUser;
-
-    public function update(Request $request, int $world, int $session, int $resident, ResolveResidentRegion $resolveResidentRegion): Response
+    public function update(Request $request, World $world, WorldSession $session, WorldResident $resident, ResolveResidentRegion $resolveResidentRegion): Response
     {
-        $worldUser = $this->resolveWorldUser($request, $world);
-        $worldSession = $worldUser->sessions()->findOrFail($session);
-        $worldResident = $worldUser->world->residents()->findOrFail($resident);
-        $region = $resolveResidentRegion->inCurrentRegion($worldSession, $worldResident);
+        $region = $resolveResidentRegion->inCurrentRegion($session, $resident);
 
         $validated = $request->validate([
             'position' => ['required', 'array:x,y,z'],
@@ -34,8 +30,8 @@ class ResidentStateController extends Controller
             'exitPosition.*' => ['required', 'numeric'],
         ]);
 
-        WorldSessionResident::updateOrCreate(
-            ['world_session_id' => $worldSession->id, 'world_resident_id' => $worldResident->id],
+        $session->residentStates()->updateOrCreate(
+            ['world_resident_id' => $resident->id],
             [
                 'region_id' => $region->id,
                 'position' => $validated['position'],

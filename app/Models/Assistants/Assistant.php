@@ -7,6 +7,7 @@ use App\Enums\AssistantKind;
 use App\Enums\AssistantMode;
 use App\Enums\AssistantPortraitType;
 use App\Enums\Posture;
+use App\Exceptions\PoseChangeRejected;
 use App\Models\Archives\Archive;
 use App\Models\Conversations\Conversation;
 use App\Models\Media\Image;
@@ -77,7 +78,7 @@ class Assistant extends Model
 
     public function emotions(): HasMany
     {
-        return $this->hasMany(Emotion::class);
+        return $this->hasMany(Emotion::class)->orderBy('id');
     }
 
     public function poses(): HasMany
@@ -103,9 +104,44 @@ class Assistant extends Model
         return $this->morphMany(Conversation::class, 'owner');
     }
 
+    /**
+     * Conversations another party started with this assistant.
+     */
+    public function receivedConversations(): MorphMany
+    {
+        return $this->morphMany(Conversation::class, 'counterpart');
+    }
+
     public function worldResidents(): HasMany
     {
         return $this->hasMany(WorldResident::class);
+    }
+
+    /**
+     * Refuses a change to which poses there are, or to their animations, when
+     * the body's model carries them.
+     *
+     * @throws PoseChangeRejected
+     */
+    public function ensurePosesAreEditable(): void
+    {
+        if ($this->body->carriesClips()) {
+            throw new PoseChangeRejected("This body's poses come from its model's animation clips; upload a new model to change them.");
+        }
+    }
+
+    /**
+     * Refuses a pose or an animation for an assistant that can't play it.
+     *
+     * @throws PoseChangeRejected
+     */
+    public function ensureTakesPoses(): void
+    {
+        $this->ensurePosesAreEditable();
+
+        if ($this->portrait_type !== AssistantPortraitType::Avatar3D) {
+            throw new PoseChangeRejected('Poses are only available for 3D avatar assistants.');
+        }
     }
 
     /**

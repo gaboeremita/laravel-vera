@@ -8,13 +8,12 @@ use App\Actions\World\Inventory\TransferInventory;
 use App\Actions\World\Narration\Narrate;
 use App\Actions\World\Narration\ResolveNarratorModel;
 use App\Actions\World\Residents\AppendWorldConversationContext;
-use App\Actions\World\Residents\BuildResidentWorldPrompt;
+use App\Actions\World\Residents\ResidentInstructions;
 use App\Actions\World\Residents\ResolveResidentRegion;
 use App\Contracts\LlmProvider;
 use App\Directors\PromptDirector;
 use App\Enums\World\QuestEventType;
 use App\Enums\World\QuestStatus;
-use App\Models\Assistants\AssistantUser;
 use App\Models\Assistants\Sentiment;
 use App\Models\Conversations\Conversation;
 use App\Models\World\Inventory\Inventory;
@@ -35,7 +34,7 @@ use RuntimeException;
  */
 class GiveQuestRewardAction
 {
-    private const EXCLUDED_PROMPT_SECTIONS = ['world_awareness', 'poses and movement', 'world_places', 'emotion tags', 'pose tags', ...BuildResidentWorldPrompt::RESIDENT_TURN_EXCLUDED_SECTIONS];
+    private const EXCLUDED_PROMPT_SECTIONS = ['world_awareness', 'poses and movement', 'world_places', 'emotion tags', 'pose tags', ...ResidentInstructions::RESIDENT_TURN_EXCLUDED_SECTIONS];
 
     public function __construct(
         private readonly ResolveInventory $resolveInventory,
@@ -60,7 +59,7 @@ class GiveQuestRewardAction
         $giver = $resident !== null
             ? $this->resolveInventory->forResident($session, $resident)
             : $this->resolveInventory->forObject($session, $region, $reward['from']['object']['object']);
-        $giverName = $resident?->assistant->name ?? ($region->layoutObject($reward['from']['object']['object'])['name'] ?? $reward['from']['object']['object']);
+        $giverName = $resident?->assistant->name ?? ($region->regionLayout()->object($reward['from']['object']['object'])['name'] ?? $reward['from']['object']['object']);
 
         $sentiment = $resident !== null && $world->sentimentNames() !== [] ? Sentiment::inSession($session, $resident) : null;
         $tool = new GiveRewardTool($this->held($giver), $giver->holder->countsCredits() ? $giver->credits : null, sentiments: $sentiment?->names() ?? []);
@@ -108,7 +107,7 @@ class GiveQuestRewardAction
     private function asResident(WorldSessionQuest $run, WorldResident $resident): array
     {
         $session = $run->worldSession;
-        $assistantUser = AssistantUser::where('assistant_id', $resident->assistant_id)->where('user_id', $session->worldUser->user_id)->firstOrFail();
+        $assistantUser = $session->assistantUserOf($resident);
         $region = app(ResolveResidentRegion::class)->handle($session, $resident);
         $aiModel = $this->llmManager->selectedModel($assistantUser);
 

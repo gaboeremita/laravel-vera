@@ -35,7 +35,7 @@ it('returns ranked results for a valid query', function () {
     ]);
 
     $response = $this->actingAs($user)->getJson(
-        route('archives.search', ['id' => $archive->id]).'?q=lighthouse'
+        route('archives.search', ['archive' => $archive->id]).'?q=lighthouse'
     );
 
     $response->assertSuccessful();
@@ -49,7 +49,7 @@ it('returns 404 for an archive not owned by the authenticated user', function ()
     $otherUser = User::factory()->create();
 
     $response = $this->actingAs($otherUser)->getJson(
-        route('archives.search', ['id' => $archive->id]).'?q=lighthouse'
+        route('archives.search', ['archive' => $archive->id]).'?q=lighthouse'
     );
 
     $response->assertNotFound();
@@ -60,7 +60,7 @@ it('returns 422 when the query is under 2 characters', function () {
     [$user, , $archive] = setUpAssistantWithArchive();
 
     $response = $this->actingAs($user)->getJson(
-        route('archives.search', ['id' => $archive->id]).'?q=a'
+        route('archives.search', ['archive' => $archive->id]).'?q=a'
     );
 
     $response->assertUnprocessable();
@@ -78,7 +78,7 @@ it('finds an entry with no embedding yet via the keyword leg alone', function ()
     ]);
 
     $response = $this->actingAs($user)->getJson(
-        route('archives.search', ['id' => $archive->id]).'?q=pines'
+        route('archives.search', ['archive' => $archive->id]).'?q=pines'
     );
 
     $response->assertSuccessful();
@@ -102,7 +102,7 @@ it('excludes entries belonging to a different archive owned by the same user', f
     ]);
 
     $response = $this->actingAs($user)->getJson(
-        route('archives.search', ['id' => $archive->id]).'?q=crimson'
+        route('archives.search', ['archive' => $archive->id]).'?q=crimson'
     );
 
     $response->assertSuccessful();

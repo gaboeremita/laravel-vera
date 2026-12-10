@@ -99,7 +99,7 @@ export default function useProviders(addToast, assistantId) {
 
 			let res;
 			if (provider.id) {
-				res = await api.patch(route('ai-providers.update', { id: provider.id }), payload);
+				res = await api.patch(route('ai-providers.update', { provider: provider.id }), payload);
 			} else {
 				payload.api_key = provider.api_key || '';
 				res = await api.post(route('ai-providers.store'), payload);
@@ -142,7 +142,7 @@ export default function useProviders(addToast, assistantId) {
 
 		try {
 			if (provider.id) {
-				const res = await api.delete(route('ai-providers.destroy', { id: provider.id }));
+				const res = await api.delete(route('ai-providers.destroy', { provider: provider.id }));
 				if (!res.ok) throw new Error('Delete failed');
 			}
 			setProviders((prev) => prev.filter((_, i) => i !== providerIndex));
@@ -284,13 +284,12 @@ export default function useProviders(addToast, assistantId) {
 
 	const selectModel = async (modelId) => {
 		try {
-			await api.put(route('settings.selectModel', { assistant: assistantId }), {
-				ai_model_id: modelId,
-			});
+			const res = await api.put(route('settings.update', { assistant: assistantId }), { ai_model_id: modelId });
+			if (!res.ok) throw new Error((await res.json().catch(() => ({}))).message);
 			setActiveModelId(modelId);
 			addToast('Model selected', 'success');
-		} catch {
-			addToast('Failed to select model', 'error');
+		} catch (error) {
+			addToast(error.message || 'Failed to select model', 'error');
 		}
 	};
 

@@ -86,7 +86,7 @@ class BuildFactsPrompt
 
     private function everyFact(WorldResident $resident): ?string
     {
-        $facts = Fact::with('holder.assistant')->whereHas('holder', fn ($query) => $query->where('world_id', $resident->world_id))->orderBy('topic')->get();
+        $facts = $resident->world->facts()->with('holder.assistant')->orderBy('topic')->get();
 
         return $facts->isEmpty() ? null : "The creator of this world is directing you. You know every secret in it, and you reveal any of them with the reveal tool when they ask:\n"
             .$facts->map(fn (Fact $fact) => "- {$fact->label()}: {$fact->content}")->implode("\n");

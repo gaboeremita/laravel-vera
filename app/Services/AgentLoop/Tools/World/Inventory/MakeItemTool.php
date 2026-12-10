@@ -57,7 +57,7 @@ class MakeItemTool implements AgentTool
         }
 
         $session = $this->maker->worldSession;
-        if (Item::availableIn($session)->whereRaw('lower(name) = ?', [mb_strtolower($name)])->exists()) {
+        if (Item::availableIn($session)->named($name)->exists()) {
             throw new RuntimeException(sprintf('Something called "%s" already exists in this world; choose another name.', $name));
         }
 

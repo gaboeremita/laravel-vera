@@ -79,4 +79,14 @@ class Item extends Model
         $query->where('world_id', $session->worldUser->world_id)
             ->where(fn (Builder $query) => $query->whereNull('world_session_id')->orWhere('world_session_id', $session->id));
     }
+
+    /**
+     * Items by name, whatever its case.
+     *
+     * @param  Builder<self>  $query
+     */
+    public function scopeNamed(Builder $query, string $name): void
+    {
+        $query->whereRaw('lower(name) = ?', [mb_strtolower(trim($name))]);
+    }
 }

@@ -290,7 +290,7 @@ it('reads another quest\'s state and how often its offer was turned down, walkin
     app(WithdrawQuestOffers::class)->handle(QuestOffer::whereKey($pending->id));
 
     expect($watcher()->finishedBeats())->toEqualCanonicalizing(['declined', 'twice'])
-        ->and(QuestSessionState::for($session->fresh())->questState('the-ledger'))->toBe('declined');
+        ->and(QuestSessionState::for($session->fresh())->quests->stateOf('the-ledger'))->toBe('declined');
 });
 
 it('reads a quest as active once its offer is accepted, and starts a quest on a sentiment', function () {
@@ -303,7 +303,7 @@ it('reads a quest as active once its offer is accepted, and starts a quest on a 
     Sentiment::inSession($session, $resident)->adjust(['liking' => 4]);
 
     expect($run->fresh()->status)->toBe(QuestStatus::Active)
-        ->and(QuestSessionState::for($session->fresh())->questState('fond'))->toBe('active');
+        ->and(QuestSessionState::for($session->fresh())->quests->stateOf('fond'))->toBe('active');
 });
 
 it('counts no handovers, payments or declines of another session', function () {

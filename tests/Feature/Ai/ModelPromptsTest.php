@@ -53,7 +53,7 @@ describe('chat', function () {
         writeModelPrompts();
         fakeTurn(finalAnswerResponse('Hello.'));
 
-        $this->actingAs($user)->postJson(route('conversations.sendMessage', ['assistant' => $assistant->id, 'id' => $conversation->id]), [
+        $this->actingAs($user)->postJson(route('conversations.sendMessage', ['assistant' => $assistant->id, 'conversation' => $conversation->id]), [
             'message' => ['content' => 'Hi'],
         ])->assertSuccessful();
 
@@ -65,7 +65,7 @@ describe('chat', function () {
         writeModelPrompts($providerPrompt, $modelPrompt);
         fakeTurn(finalAnswerResponse('Hello.'));
 
-        $this->actingAs($user)->postJson(route('conversations.sendMessage', ['assistant' => $assistant->id, 'id' => $conversation->id]), [
+        $this->actingAs($user)->postJson(route('conversations.sendMessage', ['assistant' => $assistant->id, 'conversation' => $conversation->id]), [
             'message' => ['content' => 'Hi'],
         ])->assertSuccessful();
 
@@ -84,7 +84,7 @@ describe('chat', function () {
             'fake-image-gen.test/*' => Http::response(imageGenHttpResponse()),
         ]);
 
-        $this->actingAs($user)->postJson(route('conversations.sendMessage', ['assistant' => $assistant->id, 'id' => $conversation->id]), [
+        $this->actingAs($user)->postJson(route('conversations.sendMessage', ['assistant' => $assistant->id, 'conversation' => $conversation->id]), [
             'message' => ['content' => '/create-image a fox'],
         ])->assertSuccessful();
 

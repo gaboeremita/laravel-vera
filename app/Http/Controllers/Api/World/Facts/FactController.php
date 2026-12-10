@@ -24,7 +24,7 @@ class FactController extends Controller
     {
         Gate::authorize('view', $world);
 
-        return response()->json(Fact::with('holder.assistant')->whereHas('holder', fn ($query) => $query->where('world_id', $world->id))->orderBy('topic')->get()
+        return response()->json($world->facts()->with('holder.assistant')->orderBy('topic')->get()
             ->map(fn (Fact $fact) => ['id' => $fact->id, 'topic' => $fact->topic, 'holderName' => $fact->holder->assistant->name]));
     }
 

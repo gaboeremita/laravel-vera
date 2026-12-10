@@ -39,7 +39,7 @@ class UpdateActivityTermsRequest extends FormRequest
             function (Validator $validator): void {
                 /** @var Region $region */
                 $region = $this->route('region');
-                if (! array_key_exists((string) $this->route('activity'), $region->objectActivities((string) $this->route('object')))) {
+                if (! array_key_exists((string) $this->route('activity'), $region->regionLayout()->objectActivities((string) $this->route('object')))) {
                     $validator->errors()->add('activity', 'That object offers no activity with this id.');
                 }
                 if (! is_array($this->input('responses'))) {

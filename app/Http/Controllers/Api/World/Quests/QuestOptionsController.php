@@ -28,11 +28,11 @@ class QuestOptionsController extends Controller
             'regions' => $world->regions()->orderBy('name')->get(['id', 'name', 'layout'])->map(fn (Region $region) => [
                 'id' => $region->id,
                 'name' => $region->name,
-                'zones' => collect($region->layout['zones'] ?? [])->map(fn (array $zone) => ['id' => $zone['id'], 'name' => $zone['name']])->values()->all(),
-                'objects' => collect($region->layout['objects'] ?? [])->map(fn (array $object) => [
+                'zones' => collect($region->regionLayout()->zones)->map(fn (array $zone) => ['id' => $zone['id'], 'name' => $zone['name']])->values()->all(),
+                'objects' => collect($region->regionLayout()->objects)->map(fn (array $object) => [
                     'id' => $object['id'],
                     'name' => $object['name'],
-                    'activities' => collect($region->objectActivities($object['id']))->map(fn (array $activity) => ['id' => $activity['id'], 'name' => $activity['name']])->values()->all(),
+                    'activities' => collect($region->regionLayout()->objectActivities($object['id']))->map(fn (array $activity) => ['id' => $activity['id'], 'name' => $activity['name']])->values()->all(),
                 ])->values()->all(),
             ]),
             'residents' => $world->residents()->with('assistant')->get()->map(fn (WorldResident $resident) => [
@@ -42,7 +42,7 @@ class QuestOptionsController extends Controller
             ])->sortBy('name')->values(),
             'sentiments' => $world->sentimentNames(),
             'items' => $world->items()->orderBy('name')->get(['id', 'name'])->map(fn (Item $item) => ['id' => $item->id, 'name' => $item->name]),
-            'facts' => Fact::with('holder.assistant')->whereHas('holder', fn ($query) => $query->where('world_id', $world->id))->orderBy('topic')->get()
+            'facts' => $world->facts()->with('holder.assistant')->orderBy('topic')->get()
                 ->map(fn (Fact $fact) => ['id' => $fact->id, 'topic' => $fact->topic, 'holderName' => $fact->holder->assistant->name]),
             'quests' => $world->quests()->orderBy('title')->get()->map(fn (Quest $quest) => [
                 'key' => $quest->key,

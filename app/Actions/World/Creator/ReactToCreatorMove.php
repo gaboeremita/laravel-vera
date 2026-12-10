@@ -6,14 +6,12 @@ use App\Actions\AppendExpressionTags;
 use App\Actions\BuildConversationHistory;
 use App\Actions\BuildSentimentsPrompt;
 use App\Actions\ComposeChatRequest;
-use App\Actions\World\Navigation\ResolveWorldState;
 use App\Actions\World\Residents\AppendWorldConversationContext;
-use App\Actions\World\Residents\BuildResidentWorldPrompt;
+use App\Actions\World\Residents\ResidentInstructions;
 use App\Actions\World\Residents\ResolveResidentRegion;
 use App\Directors\PromptDirector;
 use App\Enums\TurnMode;
 use App\Enums\TurnSection;
-use App\Models\Assistants\AssistantUser;
 use App\Models\Assistants\Sentiment;
 use App\Models\Conversations\Conversation;
 use App\Models\Conversations\Message;
@@ -45,7 +43,6 @@ class ReactToCreatorMove
         private readonly BuildConversationHistory $buildConversationHistory,
         private readonly ComposeChatRequest $composeChatRequest,
         private readonly ResolveResidentRegion $resolveResidentRegion,
-        private readonly ResolveWorldState $resolveWorldState,
         private readonly LlmResponseTagParser $tagParser,
         private readonly LlmManager $llmManager,
         private readonly ChatModelRunner $modelRunner,
@@ -54,17 +51,17 @@ class ReactToCreatorMove
     public function handle(WorldSession $session, WorldResident $resident, string $kind, ?Region $fromRegion = null, ?string $fromZoneName = null, ?string $poseName = null, ?string $posture = null, ?string $toZoneName = null): Message
     {
         $assistant = $resident->assistant;
-        $assistantUser = AssistantUser::where('user_id', $session->worldUser->user_id)->where('assistant_id', $assistant->id)->firstOrFail();
+        $assistantUser = $session->assistantUserOf($resident);
         $conversation = Conversation::withResident($session, $resident);
         $region = $this->resolveResidentRegion->handle($session, $resident);
         $position = $session->residentStates()->where('world_resident_id', $resident->id)->value('position') ?? $resident->position;
-        $zone = $position !== null ? $this->resolveWorldState->locate($region->layout ?? [], $position)['zone'] : null;
+        $zone = $region->regionLayout()->zoneAt($position);
 
         $aiModel = $this->llmManager->selectedModel($assistantUser);
 
         $director = (new PromptDirector($assistant->prompt))->withModelPrompts($aiModel);
         $this->appendWorldConversationContext->handle($director, $assistant, $region, $position !== null ? ['residents' => [$resident->id => $position]] : null, $session, current: $conversation);
-        $director->except(BuildResidentWorldPrompt::RESIDENT_TURN_EXCLUDED_SECTIONS);
+        $director->except(ResidentInstructions::RESIDENT_TURN_EXCLUDED_SECTIONS);
         $this->appendExpressionTags->handle($director, $assistant);
         $director->withLongTermMemory($conversation);
 

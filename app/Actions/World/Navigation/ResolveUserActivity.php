@@ -36,8 +36,8 @@ class ResolveUserActivity
      */
     public function handle(Region $region, ?array $userState, string $key = 'userState'): ?array
     {
-        $layout = $region->layout ?? [];
-        if ($userState === null || empty($layout['zones'])) {
+        $layout = $region->regionLayout();
+        if ($userState === null || ! $layout->hasZones()) {
             return null;
         }
 
@@ -45,13 +45,8 @@ class ResolveUserActivity
         $spot = null;
         $spotId = $userState['spotId'] ?? null;
         if ($spotId !== null) {
-            foreach ($layout['objects'] ?? [] as $candidate) {
-                $spot = collect($candidate['spots'])->firstWhere('id', $spotId);
-                if ($spot !== null) {
-                    $object = $candidate;
-                    break;
-                }
-            }
+            $object = $layout->objectWithSpot($spotId);
+            $spot = collect($object['spots'] ?? [])->firstWhere('id', $spotId);
 
             if ($spot === null) {
                 return ['posture' => 'standing', 'object' => null, 'activity' => null, 'pose' => null];
@@ -63,7 +58,7 @@ class ResolveUserActivity
         if ($activityId !== null) {
             $candidates = $spot !== null
                 ? collect($spot['activities'])
-                : collect($layout['zones'])->flatMap(fn (array $zone) => $zone['activities'] ?? []);
+                : collect($layout->zones)->flatMap(fn (array $zone) => $zone['activities'] ?? []);
             $activity = $candidates->firstWhere('id', $activityId);
 
             if ($activity === null) {

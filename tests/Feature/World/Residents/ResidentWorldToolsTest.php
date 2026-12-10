@@ -9,6 +9,7 @@ use App\Models\Assistants\Pose;
 use App\Models\Conversations\Conversation;
 use App\Models\User;
 use App\Models\World\Regions\Region;
+use App\Models\World\Sessions\WorldSession;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Http\Client\Request;
 use Illuminate\Support\Facades\Http;
@@ -194,14 +195,12 @@ it('gives NPCs the world tools on the default model', function () {
     $conversation = Conversation::factory()->forAssistantUser($assistantUser)->create();
     $world = Region::factory()->forUser($user)->withLayout()->create();
     $resident = $world->residents()->create(['assistant_id' => $npc->id, 'position' => ['x' => 0, 'y' => 0, 'z' => 0], 'behavior' => 'roam']);
+    $session = WorldSession::factory()->create(['world_user_id' => $world->world->worldUsers()->value('id'), 'region_id' => $world->id]);
     fakeTurn(toolCallResponse('call_1', 'go_to', ['target' => 'studio']), finalAnswerResponse('This way.'));
 
-    $this->actingAs($user)->postJson(route('conversations.sendMessage', ['assistant' => $npc->id, 'id' => $conversation->id]), [
-        'message' => ['content' => 'Show me the studio.'],
-        'worldId' => $world->world_id, 'regionId' => $world->id,
-    ])->assertSuccessful()->assertJsonPath('action.target', 'studio');
-
-    expect($resident->exists)->toBeTrue();
+    sendWorldMessage($this, [$user, $npc, $conversation, $world, $resident, $session], [], ['message' => ['content' => 'Show me the studio.']])
+        ->assertSuccessful()
+        ->assertJsonPath('action.target', 'studio');
 });
 
 it('returns a plan of several steps, checked before anything starts', function () {
@@ -300,21 +299,20 @@ it('still does the activity when her pose has no version for its posture, and te
 
 it('runs an NPC on the model chosen for it instead of the default', function () {
     config(['ai.default.url' => 'https://default-llm.test/chat/completions', 'ai.default.model' => 'default', 'ai.default.format' => 'generic']);
-    [$user, , , $world] = worldStateScenario(fakeReply: false);
+    [$user, , , $world, , $session] = worldStateScenario(fakeReply: false);
     $npc = Assistant::factory()->create(['kind' => AssistantKind::WorldNpc, 'mode' => 'assistant']);
     $assistantUser = AssistantUser::factory()->create(['user_id' => $user->id, 'assistant_id' => $npc->id]);
     $conversation = Conversation::factory()->forAssistantUser($assistantUser)->create();
-    $world->residents()->create(['assistant_id' => $npc->id, 'position' => ['x' => 0, 'y' => 0, 'z' => 0], 'behavior' => 'stationary']);
-    $this->actingAs($user)->putJson(route('settings.selectModel', ['assistant' => $npc->id]), ['ai_model_id' => AiModel::query()->value('id')])->assertSuccessful();
+    $resident = $world->residents()->create(['assistant_id' => $npc->id, 'position' => ['x' => 0, 'y' => 0, 'z' => 0], 'behavior' => 'stationary']);
+    $this->actingAs($user)->putJson(route('settings.update', ['assistant' => $npc->id]), ['ai_model_id' => AiModel::query()->value('id')])->assertSuccessful();
     Http::fake([
         'fake-llm.test/*' => Http::response(finalAnswerResponse('Hi.')),
         'default-llm.test/*' => Http::response(finalAnswerResponse('Wrong model.')),
     ]);
 
-    $this->actingAs($user)->postJson(route('conversations.sendMessage', ['assistant' => $npc->id, 'id' => $conversation->id]), [
-        'message' => ['content' => 'Hello.'],
-        'worldId' => $world->world_id, 'regionId' => $world->id,
-    ])->assertSuccessful()->assertJsonPath('content', 'Hi.');
+    sendWorldMessage($this, [$user, $npc, $conversation, $world, $resident, $session], [], ['message' => ['content' => 'Hello.']])
+        ->assertSuccessful()
+        ->assertJsonPath('content', 'Hi.');
 });
 
 it('tells her a spot someone else holds is taken, from the occupied spots sent with the message', function () {

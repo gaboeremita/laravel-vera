@@ -16,7 +16,6 @@ use App\Enums\Posture;
 use App\Enums\TurnMode;
 use App\Enums\TurnSection;
 use App\Models\Assistants\Assistant;
-use App\Models\Assistants\AssistantUser;
 use App\Models\Conversations\Conversation;
 use App\Models\Conversations\Message;
 use App\Models\World\Inventory\Inventory;
@@ -53,7 +52,7 @@ class GenerateResidentConversationTurn
     public function __construct(
         private readonly AppendExpressionTags $appendExpressionTags,
         private readonly AppendWorldConversationContext $appendWorldConversationContext,
-        private readonly BuildResidentWorldPrompt $buildResidentWorldPrompt,
+        private readonly ResidentInstructions $residentInstructions,
         private readonly LlmResponseTagParser $tagParser,
         private readonly ResolveResidentRegion $resolveResidentRegion,
         private readonly BuildConversationHistory $buildConversationHistory,
@@ -101,14 +100,14 @@ class GenerateResidentConversationTurn
 
         $speakerResident = $session->worldUser->world->residents()->where('assistant_id', $speaker->id)->firstOrFail();
         $region = $this->resolveResidentRegion->handle($session, $speakerResident);
-        $assistantUser = AssistantUser::where('user_id', $session->worldUser->user_id)->where('assistant_id', $speaker->id)->firstOrFail();
+        $assistantUser = $session->assistantUserOf($speakerResident);
 
         $aiModel = $this->llmManager->selectedModel($assistantUser);
 
         $director = (new PromptDirector($speaker->prompt))->withModelPrompts($aiModel);
         $this->appendWorldConversationContext->handle($director, $speaker, $region, $positions, $session, current: $conversation);
-        $director->append('talking with', $this->buildResidentWorldPrompt->conversationTurnInstruction($other->name));
-        $director->except(BuildResidentWorldPrompt::RESIDENT_TURN_EXCLUDED_SECTIONS);
+        $director->append('talking with', $this->residentInstructions->talkingWithResident($other->name));
+        $director->except(ResidentInstructions::RESIDENT_TURN_EXCLUDED_SECTIONS);
         $this->appendExpressionTags->handle($director, $speaker, $posturesByAssistantId[$speaker->id] ?? Posture::Standing);
         $otherResident = $session->worldUser->world->residents()->where('assistant_id', $other->id)->first();
         $speakerInventory = app(ResolveInventory::class)->forResident($session, $speakerResident);

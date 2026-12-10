@@ -3,26 +3,21 @@
 namespace App\Http\Controllers\Api\Assistants;
 
 use App\Http\Controllers\Controller;
+use App\Models\Assistants\AssistantUser;
 use App\Rules\ValidPromptStructure;
 use App\Rules\ValidTermRuleSection;
-use App\Traits\ResolvesAssistantUser;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 
 class AssistantPromptController extends Controller
 {
-    use ResolvesAssistantUser;
-
-    public function show(Request $request, int $assistant): JsonResponse
+    public function show(AssistantUser $assistantUser): JsonResponse
     {
-        $assistantUser = $this->resolveAssistantUser($request, $assistant);
-
         return response()->json($assistantUser->assistant->prompt);
     }
 
-    public function store(Request $request, int $assistant): JsonResponse
+    public function store(Request $request, AssistantUser $assistantUser): JsonResponse
     {
-        $assistantUser = $this->resolveAssistantUser($request, $assistant);
         $model = $assistantUser->assistant;
 
         if (! empty($model->prompt)) {
@@ -45,9 +40,8 @@ class AssistantPromptController extends Controller
         return response()->json($model->prompt, 201);
     }
 
-    public function update(Request $request, int $assistant): JsonResponse
+    public function update(Request $request, AssistantUser $assistantUser): JsonResponse
     {
-        $assistantUser = $this->resolveAssistantUser($request, $assistant);
         $prompt = $request->input('prompt');
 
         $validated = $request->validate([
@@ -64,10 +58,8 @@ class AssistantPromptController extends Controller
         return response()->json($assistantUser->assistant->prompt);
     }
 
-    public function destroy(Request $request, int $assistant): JsonResponse
+    public function destroy(AssistantUser $assistantUser): JsonResponse
     {
-        $assistantUser = $this->resolveAssistantUser($request, $assistant);
-
         $assistantUser->assistant->update(['prompt' => []]);
 
         return response()->json(['message' => 'Prompt deleted.']);

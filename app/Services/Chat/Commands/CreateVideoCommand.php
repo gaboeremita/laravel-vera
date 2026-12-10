@@ -5,12 +5,10 @@ namespace App\Services\Chat\Commands;
 use App\Contracts\ChatCommand;
 use App\DTOs\ChatTurnReply;
 use App\DTOs\IncomingChatMessage;
-use App\Exceptions\ChatProviderFailed;
 use App\Exceptions\ChatTurnRejected;
 use App\Services\Chat\ReactToChatEvent;
 use App\Services\Chat\StoreUserMessage;
 use App\Services\VideoGenProviders\VideoGenerationService;
-use RuntimeException;
 
 class CreateVideoCommand implements ChatCommand
 {
@@ -43,20 +41,9 @@ class CreateVideoCommand implements ChatCommand
         }
 
         $userMessage = $this->storeUserMessage->handle($message);
-
-        try {
-            $described = $this->videoGenerationService->improveDescription($message->assistantUser, $message->conversation, $argument);
-        } catch (RuntimeException $e) {
-            throw ChatProviderFailed::from($e);
-        }
-
+        $described = $this->videoGenerationService->improveDescription($message->assistantUser, $message->conversation, $argument);
         $reaction = $this->reactToChatEvent->handle($message, $argument, "[You just started making a video. What it will show: \"{$described['description']}\"]");
-
-        try {
-            $video = $this->videoGenerationService->start($message->assistantUser, $reaction->message, $described['description'], $described, $userMessage->image);
-        } catch (RuntimeException $e) {
-            throw ChatProviderFailed::from($e);
-        }
+        $video = $this->videoGenerationService->start($message->assistantUser, $reaction->message, $described['description'], $described, $userMessage->image);
 
         return new ChatTurnReply(
             $message->conversation,

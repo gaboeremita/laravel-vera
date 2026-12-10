@@ -9,6 +9,7 @@ import PosturePoseSections from '../components/assistants/PosturePoseSections.js
 import ModelVoiceFields from '../components/ai/ModelVoiceFields.jsx';
 import TermRuleSettings from '../components/assistants/TermRuleSettings.jsx';
 import SentimentsEditor from '../components/assistants/SentimentsEditor.jsx';
+import { modelVoiceSettings } from '../utils/modelVoiceSettings.js';
 import { toSentimentPayload } from '../utils/sentiments.js';
 import { carriesClips, modelExtension } from '../utils/assistantBody.js';
 import useLocalPrompt from '../hooks/useLocalPrompt.js';
@@ -302,7 +303,7 @@ export default function CreateAssistantPage({ kind = 'assistant' }) {
 			if (!isNpc && portraitType === 'avatar3d' && pendingVrmFile && created.id) {
 				const vrmForm = new FormData();
 				vrmForm.append('vrm', pendingVrmFile);
-				const vrmRes = await api.postForm(route('assistants.vrm.store', { id: created.id }), vrmForm);
+				const vrmRes = await api.postForm(route('assistants.vrm.store', { assistant: created.id }), vrmForm);
 				if (!vrmRes.ok) {
 					const vrmError = await vrmRes.json().catch(() => ({}));
 					addToast(vrmError.message || `${isNpc ? 'NPC' : 'Assistant'} created, but the VRM upload failed`, 'error');
@@ -312,18 +313,10 @@ export default function CreateAssistantPage({ kind = 'assistant' }) {
 			}
 
 			if (isNpc && created.id) {
-				const settingsRequests = [
-					modelVoice.aiModelId && ['settings.selectModel', { ai_model_id: modelVoice.aiModelId }, 'LLM model'],
-					modelVoice.imageGenModelId && ['settings.selectImageGenModel', { image_gen_model_id: modelVoice.imageGenModelId }, 'image model'],
-					modelVoice.ttsModelId && ['settings.selectVoiceModel', { tts_model_id: modelVoice.ttsModelId }, 'voice model'],
-					modelVoice.ttsVoice && ['settings.updateVoice', { tts_voice: modelVoice.ttsVoice }, 'voice'],
-				].filter(Boolean);
-				for (const [routeName, payload, label] of settingsRequests) {
-					const settingsRes = await api.put(route(routeName, { assistant: created.id }), payload);
-					if (!settingsRes.ok) {
-						const settingsError = await settingsRes.json().catch(() => ({}));
-						addToast(`NPC created, but its ${label} could not be saved (${settingsError.message || `HTTP ${settingsRes.status}`}); set it on the edit screen`, 'error');
-					}
+				const settingsRes = await api.put(route('settings.update', { assistant: created.id }), modelVoiceSettings(modelVoice));
+				if (!settingsRes.ok) {
+					const settingsError = await settingsRes.json().catch(() => ({}));
+					addToast(`NPC created, but its model and voice could not be saved (${settingsError.message || `HTTP ${settingsRes.status}`}); set them on the edit screen`, 'error');
 				}
 			}
 

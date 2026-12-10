@@ -2,6 +2,7 @@
 
 namespace App\Services\AgentLoop\Tools\World\Residents;
 
+use App\Helpers\Names;
 use App\Services\AgentLoop\Tools\World\WorldTool;
 use App\Services\AgentLoop\Tools\World\WorldToolbox;
 use RuntimeException;
@@ -68,7 +69,7 @@ class TalkToTool extends WorldTool
             return ['status' => 'started', 'note' => 'You go to the user and speak to them.'];
         }
 
-        $residentId = collect($this->toolbox->companions ?? [])->first(fn (int $id, string $name) => mb_strtolower($name) === mb_strtolower($target));
+        $residentId = collect($this->toolbox->companions ?? [])->first(fn (int $id, string $name) => Names::same($name, $target));
         if ($residentId === null) {
             throw new RuntimeException(sprintf('There is nobody called "%s" in this room with you. You can talk to: %s.', $target, implode(', ', $this->targets())));
         }

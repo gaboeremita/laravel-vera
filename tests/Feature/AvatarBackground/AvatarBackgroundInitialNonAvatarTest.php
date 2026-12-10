@@ -17,7 +17,7 @@ test('starting a conversation with a non-3D-avatar assistant never dispatches an
     $newConversationId = $storeResponse->json('id');
 
     $this->actingAs($user)->postJson(
-        route('conversations.sendMessage', ['assistant' => $assistant->id, 'id' => $newConversationId]),
+        route('conversations.sendMessage', ['assistant' => $assistant->id, 'conversation' => $newConversationId]),
         ['message' => ['content' => 'hi there']],
     );
 

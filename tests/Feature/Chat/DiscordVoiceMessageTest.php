@@ -2,6 +2,7 @@
 
 use App\Contracts\SttProvider;
 use App\Contracts\TtsProvider;
+use App\Exceptions\ProviderFailed;
 use App\Models\Ai\VoiceModel;
 use App\Models\Ai\VoiceProvider;
 use App\Models\Assistants\AssistantUser;
@@ -65,7 +66,7 @@ function mockFailingStt(): void
 {
     app()->bind(SttProvider::class, function () {
         $mock = Mockery::mock(SttProvider::class);
-        $mock->shouldReceive('transcribe')->andThrow(new RuntimeException('STT service unavailable'));
+        $mock->shouldReceive('transcribe')->andThrow(new ProviderFailed('STT service unavailable'));
 
         return $mock;
     });

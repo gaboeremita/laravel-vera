@@ -10,10 +10,10 @@ use App\Http\Controllers\Controller;
 use App\Http\Requests\World\StoreResidentConversationRequest;
 use App\Http\Requests\World\StoreResidentConversationTurnRequest;
 use App\Http\Resources\ConversationTranscriptResource;
-use App\Models\Assistants\Assistant;
 use App\Models\Conversations\Conversation;
+use App\Models\World\Residents\WorldResident;
 use App\Models\World\Sessions\WorldSession;
-use App\Traits\ResolvesWorldUser;
+use App\Models\World\World;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 
@@ -23,57 +23,41 @@ use Illuminate\Http\Request;
  */
 class ResidentConversationController extends Controller
 {
-    use ResolvesWorldUser;
-
     /**
-     * She has reached the resident she wanted to talk to: their conversation
-     * starts, or picks up where it stopped, with her opening line.
+     * A resident has reached the one they wanted to talk to: their conversation
+     * starts, or picks up where it stopped, with their opening line.
      */
-    public function store(StoreResidentConversationRequest $request, int $world, int $session, int $resident, StartResidentConversation $startConversation): JsonResponse
+    public function store(StoreResidentConversationRequest $request, World $world, WorldSession $session, WorldResident $resident, StartResidentConversation $startConversation): JsonResponse
     {
-        $worldUser = $this->resolveWorldUser($request, $world);
-        $worldSession = $worldUser->sessions()->findOrFail($session);
-        $starter = $worldUser->world->residents()->findOrFail($resident);
-        $other = $worldUser->world->residents()->with('assistant')->whereKeyNot($starter->id)->findOrFail($request->validated('with'));
-        $starter->loadMissing('assistant');
+        $other = $world->residents()->whereKeyNot($resident->id)->findOrFail($request->validated('with'));
 
-        $otherIsTalking = Conversation::liveInSession($worldSession->id)
+        $otherIsTalking = Conversation::liveInSession($session->id)
             ->involving($other->assistant)
             ->get()
-            ->contains(fn (Conversation $conversation) => ! $conversation->involves($starter->assistant));
+            ->contains(fn (Conversation $conversation) => ! $conversation->involves($resident->assistant));
         if ($otherIsTalking) {
             return response()->json(['message' => "{$other->assistant->name} is busy talking with someone else."], 409);
         }
 
-        $conversation = $startConversation->handle($worldSession, $starter, $other, $request->validated('line'), $request->validated('expression'));
+        $conversation = $startConversation->handle($session, $resident, $other, $request->validated('line'), $request->validated('expression'));
 
         return response()->json(['conversationId' => $conversation->id], 201);
     }
 
-    public function show(Request $request, int $world, int $session, int $conversation): ConversationTranscriptResource
+    public function show(World $world, WorldSession $session, Conversation $residentConversation): ConversationTranscriptResource
     {
-        [, $model] = $this->resolve($request, $world, $session, $conversation);
-        $model->load('messages');
-
-        return new ConversationTranscriptResource($model);
+        return new ConversationTranscriptResource($residentConversation->load('messages'));
     }
 
-    public function turn(StoreResidentConversationTurnRequest $request, int $world, int $session, int $conversation, GenerateResidentConversationTurn $generateTurn): JsonResponse
+    public function turn(StoreResidentConversationTurnRequest $request, World $world, WorldSession $session, Conversation $residentConversation, GenerateResidentConversationTurn $generateTurn): JsonResponse
     {
-        [$worldSession, $model] = $this->resolve($request, $world, $session, $conversation);
-
-        $residents = $worldSession->worldUser->world->residents()->get(['id', 'assistant_id']);
+        $residents = $world->residents()->get(['id', 'assistant_id']);
         $posturesByAssistantId = collect($request->validated('postures') ?? [])
             ->mapWithKeys(fn (string $posture, int|string $residentId) => [$residents->firstWhere('id', (int) $residentId)?->assistant_id => Posture::from($posture)])
             ->filter(fn (Posture $posture, int|string $assistantId) => $assistantId !== '')
             ->all();
 
-        try {
-            $result = $generateTurn->handle($model, $worldSession, $request->validated('positions'), $posturesByAssistantId);
-        } catch (\RuntimeException $e) {
-            return response()->json(['message' => $e->getMessage()], 502);
-        }
-
+        $result = $generateTurn->handle($residentConversation, $session, $request->validated('positions'), $posturesByAssistantId);
         $message = $result['message'] ?? null;
         $residentIds = $residents->pluck('id', 'assistant_id');
 
@@ -86,41 +70,25 @@ class ResidentConversationController extends Controller
                 'content' => $message->content,
                 'pose' => $result['pose'] ?? null,
             ],
-            'shimmeringResidentIds' => $worldSession->residentIdsHoldingState(),
-            'fakeShimmeringResidentIds' => $worldSession->residentIdsHoldingFake(),
+            'shimmeringResidentIds' => $session->residentIdsHoldingState(),
+            'fakeShimmeringResidentIds' => $session->residentIdsHoldingFake(),
         ], $result['status'] === 'wait' ? 429 : 200);
     }
 
-    public function pause(Request $request, int $world, int $session, int $conversation): JsonResponse
+    public function pause(World $world, WorldSession $session, Conversation $residentConversation): JsonResponse
     {
-        [, $model] = $this->resolve($request, $world, $session, $conversation);
-        $model->update(['status' => ConversationStatus::Paused]);
+        $residentConversation->update(['status' => ConversationStatus::Paused]);
 
-        return response()->json(['status' => $model->status->value]);
+        return response()->json(['status' => $residentConversation->status->value]);
     }
 
-    public function observe(Request $request, int $world, int $session, int $conversation): JsonResponse
+    public function observe(Request $request, World $world, WorldSession $session, Conversation $residentConversation): JsonResponse
     {
-        [, $model] = $this->resolve($request, $world, $session, $conversation);
-        $model->observers()->firstOrCreate([
+        $residentConversation->observers()->firstOrCreate([
             'observer_type' => $request->user()->getMorphClass(),
             'observer_id' => $request->user()->id,
         ]);
 
         return response()->json(['observing' => true], 201);
-    }
-
-    /**
-     * @return array{0: WorldSession, 1: Conversation}
-     */
-    private function resolve(Request $request, int $world, int $session, int $conversation): array
-    {
-        $worldSession = $this->resolveWorldUser($request, $world)->sessions()->findOrFail($session);
-        $model = Conversation::where('world_session_id', $worldSession->id)
-            ->where('owner_type', (new Assistant)->getMorphClass())
-            ->where('counterpart_type', (new Assistant)->getMorphClass())
-            ->findOrFail($conversation);
-
-        return [$worldSession, $model];
     }
 }

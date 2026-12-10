@@ -79,13 +79,26 @@ class Inventory extends Model
     }
 
     /**
+     * What it holds now, and what changed in it since an earlier summary.
+     *
+     * @param  array{credits: ?int, items: array<int, array{itemId: int, name: string, quantity: ?int}>}  $before
+     * @return array{inventory: array{credits: ?int, items: array<int, array<string, mixed>>}, changes: array{credits: int, items: array<int, array{itemId: int, name: string, delta: int}>}}
+     */
+    public function changesSince(array $before): array
+    {
+        $after = $this->fresh()->summary();
+
+        return ['inventory' => $after, 'changes' => $this->changesBetween($before, $after)];
+    }
+
+    /**
      * The signed difference between two summaries of the same inventory.
      *
      * @param  array{credits: ?int, items: array<int, array{itemId: int, name: string, quantity: ?int}>}  $before
      * @param  array{credits: ?int, items: array<int, array{itemId: int, name: string, quantity: ?int}>}  $after
      * @return array{credits: int, items: array<int, array{itemId: int, name: string, delta: int}>}
      */
-    public static function changesBetween(array $before, array $after): array
+    private function changesBetween(array $before, array $after): array
     {
         $quantities = fn (array $summary) => collect($summary['items'])->keyBy('itemId');
         $was = $quantities($before);
@@ -105,7 +118,7 @@ class Inventory extends Model
         return match ($this->holder) {
             InventoryHolder::Player => $this->worldSession->worldUser->user->name,
             InventoryHolder::Resident => $this->worldResident->assistant->name,
-            InventoryHolder::Object => collect($this->region->layout['objects'] ?? [])->firstWhere('id', $this->object_id)['name'] ?? $this->object_id,
+            InventoryHolder::Object => $this->region->regionLayout()->object($this->object_id)['name'] ?? $this->object_id,
         };
     }
 }

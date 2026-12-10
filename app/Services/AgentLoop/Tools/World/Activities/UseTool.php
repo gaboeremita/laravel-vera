@@ -21,13 +21,13 @@ class UseTool extends WorldTool
         return [
             'type' => 'object',
             'properties' => [
-                'spot' => ['type' => 'string', 'enum' => collect($this->toolbox->spots())->pluck('id')->all(), 'description' => 'The id of the spot.'],
+                'spot' => ['type' => 'string', 'enum' => collect($this->toolbox->places->spots())->pluck('id')->all(), 'description' => 'The id of the spot.'],
                 'activity' => [
                     'type' => 'string',
-                    'enum' => collect($this->toolbox->spots())->flatMap(fn (array $spot) => collect($spot['activities'])->pluck('id'))->unique()->values()->all(),
+                    'enum' => collect($this->toolbox->places->spots())->flatMap(fn (array $spot) => collect($spot['activities'])->pluck('id'))->unique()->values()->all(),
                     'description' => 'The id of an activity that spot offers.',
                 ],
-                'pose' => $this->toolbox->poseParameter(),
+                'pose' => $this->toolbox->poses->parameter(),
             ],
             'required' => ['spot', 'activity'],
         ];
@@ -36,31 +36,17 @@ class UseTool extends WorldTool
     public function handle(array $arguments): array
     {
         $writtenSpot = (string) ($arguments['spot'] ?? '');
-        $writtenActivity = (string) ($arguments['activity'] ?? '');
 
-        $spot = $this->toolbox->findSpot($writtenSpot);
+        $spot = $this->toolbox->places->findSpot($writtenSpot);
         if ($spot === null) {
             throw new \RuntimeException(sprintf('There is no spot called "%s" here. Use one of the spot ids from the use tool.', $writtenSpot));
         }
 
-        $activity = collect($spot['activities'])->first(fn (array $candidate) => $this->toolbox->sameName($candidate['id'], $writtenActivity) || $this->toolbox->sameName($candidate['name'], $writtenActivity));
-        if ($activity === null) {
-            throw new \RuntimeException(sprintf(
-                '"%s" cannot be done at %s. It offers: %s.',
-                $writtenActivity,
-                $spot['id'],
-                collect($spot['activities'])->pluck('id')->implode(', '),
-            ));
-        }
-
-        if (in_array($spot['id'], $this->toolbox->occupiedSpots, true)) {
-            throw new \RuntimeException(sprintf('%s is taken by someone else right now. %s', $spot['id'], $this->toolbox->freeSpotsNote($spot['objectId'])));
-        }
-
+        $activity = $this->toolbox->places->activityAtSpot($spot, (string) ($arguments['activity'] ?? ''));
         $chosenPose = trim((string) ($arguments['pose'] ?? ''));
-        $pose = $this->toolbox->poseForActivity($activity, $chosenPose);
-        $poseNote = $this->toolbox->unfittingPoseNote($activity, $chosenPose);
-        $outcome = $this->toolbox->activityGate()?->use($spot['objectId'], $activity['id']);
+        $pose = $this->toolbox->poses->forActivity($activity, $chosenPose);
+        $poseNote = $this->toolbox->poses->unfittingNote($activity, $chosenPose);
+        $outcome = $this->toolbox->places->activityGate?->use($spot['objectId'], $activity['id']);
         if ($outcome !== null && ! $outcome['allowed']) {
             throw new \RuntimeException($outcome['reason'] ?? $outcome['narration'] ?? 'That does not work right now.');
         }

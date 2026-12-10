@@ -2,8 +2,7 @@
 
 namespace App\Services\Chat\Prompt\World;
 
-use App\Actions\World\Navigation\ResolveWorldState;
-use App\Actions\World\Residents\BuildResidentWorldPrompt;
+use App\Actions\World\Residents\DescribeSurroundings;
 use App\Contracts\PromptContributor;
 use App\Directors\PromptDirector;
 use App\DTOs\ChatTurnContext;
@@ -11,10 +10,7 @@ use App\Enums\TurnSection;
 
 class WorldActivitiesPrompt implements PromptContributor
 {
-    public function __construct(
-        private readonly BuildResidentWorldPrompt $buildResidentWorldPrompt,
-        private readonly ResolveWorldState $resolveWorldState,
-    ) {}
+    public function __construct(private readonly DescribeSurroundings $describeSurroundings) {}
 
     /**
      * What the resident can do from where they stand.
@@ -24,14 +20,14 @@ class WorldActivitiesPrompt implements PromptContributor
         $world = $turn->world();
         $point = $world?->residentPoint();
 
-        if ($world?->sessionResident() === null || $point === null || ! $world->hasZones()) {
+        if ($point === null || ! $world->hasZones()) {
             return;
         }
 
-        $director->addToTurn(TurnSection::CurrentState, 'available activities', $this->buildResidentWorldPrompt->availableActivities(
+        $director->addToTurn(TurnSection::CurrentState, 'available activities', $this->describeSurroundings->availableActivities(
             $world->residentRegion,
             $turn->assistant,
-            $this->resolveWorldState->locate($world->residentRegion->layout, $point),
+            $point,
             $world->occupiedSpots,
             $world->residentPosture,
             $world->positions['user'] ?? null,

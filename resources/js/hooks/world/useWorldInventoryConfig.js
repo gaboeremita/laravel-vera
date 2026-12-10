@@ -8,7 +8,7 @@ async function fetchArchiveEntries() {
 	const archivesResponse = await api.get(route('archives.index'));
 	if (!archivesResponse.ok) throw new Error();
 	const archives = await archivesResponse.json();
-	const responses = await Promise.all(archives.map((archive) => api.get(route('archives.show', { id: archive.id }))));
+	const responses = await Promise.all(archives.map((archive) => api.get(route('archives.show', { archive: archive.id }))));
 	if (responses.some((response) => !response.ok)) throw new Error();
 	const detailed = await Promise.all(responses.map((response) => response.json()));
 	return detailed.flatMap((archive) => archive.entries.map((entry) => ({ id: entry.id, title: entry.title, archiveName: archive.name })));

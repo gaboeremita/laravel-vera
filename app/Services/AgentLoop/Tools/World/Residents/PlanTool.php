@@ -2,6 +2,7 @@
 
 namespace App\Services\AgentLoop\Tools\World\Residents;
 
+use App\Helpers\Names;
 use App\Services\AgentLoop\Tools\World\WorldTool;
 use App\Services\AgentLoop\Tools\World\WorldToolbox;
 use RuntimeException;
@@ -42,7 +43,7 @@ class PlanTool extends WorldTool
                             'target' => ['type' => 'string', 'description' => 'For go_to, a place, thing or spot id, or "user" to go to the user; for wander, a place id.'],
                             'spot' => ['type' => 'string', 'description' => 'For use, the spot id.'],
                             'activity' => ['type' => 'string', 'description' => 'For use and zone, the activity id.'],
-                            'pose' => ['type' => 'string', 'description' => 'For pose, one of your poses. For use, zone and do, optionally the pose of yours that fits the step, when an activity\'s own pose is named differently from yours. Your poses: '.($this->toolbox->poseNames === [] ? 'none' : implode(', ', $this->toolbox->poseNames)).'.'],
+                            'pose' => ['type' => 'string', 'description' => 'For pose, one of your poses. For use, zone and do, optionally the pose of yours that fits the step, when an activity\'s own pose is named differently from yours. Your poses: '.($this->toolbox->poses->names === [] ? 'none' : implode(', ', $this->toolbox->poses->names)).'.'],
                             'description' => ['type' => 'string', 'description' => 'For do, what you do, in a few words.'],
                         ],
                         'required' => ['action'],
@@ -61,7 +62,7 @@ class PlanTool extends WorldTool
             throw new RuntimeException('plan needs a goal and at least one step.');
         }
 
-        $location = $this->toolbox->residentZoneChain;
+        $location = $this->toolbox->places->residentZones();
         $normalized = [];
         foreach (array_values($steps) as $index => $step) {
             try {
@@ -86,7 +87,7 @@ class PlanTool extends WorldTool
 
     /**
      * @param  array<string, mixed>  $step
-     * @param  array<int, array<string, mixed>>  $location  zones she will be in when this step starts
+     * @param  array<int, array<string, mixed>>  $location  zones they will be in when this step starts
      * @return array{0: array{verb: string, target: ?string, activity: ?string, pose: ?string, description: ?string}, 1: array<int, array<string, mixed>>}
      */
     private function checkStep(array $step, array $location): array
@@ -103,42 +104,34 @@ class PlanTool extends WorldTool
 
         switch ($action) {
             case 'go_to':
-                if ($this->toolbox->sameName(WorldToolbox::USER_TARGET, $target)) {
+                if (Names::same(WorldToolbox::USER_TARGET, $target)) {
                     return [[...$normalized, 'target' => WorldToolbox::USER_TARGET], $location];
                 }
-                $place = $this->toolbox->findTarget($target);
+                $place = $this->toolbox->places->findTarget($target);
                 if ($place === null) {
                     throw new RuntimeException(sprintf('There is no place, thing or spot called "%s" here.', $target));
                 }
 
-                return [[...$normalized, 'target' => $place['id']], $this->toolbox->zoneChainOf($place['zoneId'] ?? $place['id'])];
+                return [[...$normalized, 'target' => $place['id']], $this->toolbox->places->zoneChain($place['zoneId'] ?? $place['id'])];
             case 'use':
                 $writtenSpot = trim((string) ($step['spot'] ?? ''));
-                $spot = $this->toolbox->findSpot($writtenSpot);
+                $spot = $this->toolbox->places->findSpot($writtenSpot);
                 if ($spot === null) {
                     throw new RuntimeException(sprintf('There is no spot called "%s" here; a use step names it in spot.', $writtenSpot));
                 }
-                $activity = collect($spot['activities'])->first(fn (array $candidate) => $this->toolbox->sameName($candidate['id'], $activityId) || $this->toolbox->sameName($candidate['name'], $activityId));
-                if ($activity === null) {
-                    throw new RuntimeException(sprintf('"%s" cannot be done at %s. It offers: %s.', $activityId, $spot['id'], collect($spot['activities'])->pluck('id')->implode(', ')));
-                }
-                if (in_array($spot['id'], $this->toolbox->occupiedSpots, true)) {
-                    throw new RuntimeException(sprintf('%s is taken by someone else right now. %s', $spot['id'], $this->toolbox->freeSpotsNote($spot['objectId'])));
-                }
-                $object = $this->toolbox->findObject($spot['objectId']);
+                $activity = $this->toolbox->places->activityAtSpot($spot, $activityId);
+                $object = $this->toolbox->places->findObject($spot['objectId']);
 
-                return [[...$normalized, 'target' => $spot['id'], 'activity' => $activity['id'], 'pose' => $this->toolbox->poseForActivity($activity, $pose)], $this->toolbox->zoneChainOf($object['zoneId'] ?? null)];
+                return [[...$normalized, 'target' => $spot['id'], 'activity' => $activity['id'], 'pose' => $this->toolbox->poses->forActivity($activity, $pose)], $this->toolbox->places->zoneChain($object['zoneId'] ?? null)];
             case 'zone':
-                $zones = $location !== [] ? $location : $this->toolbox->zones();
-                $activity = collect($zones)->flatMap(fn (array $zone) => $zone['activities'])
-                    ->first(fn (array $candidate) => $this->toolbox->sameName($candidate['id'], $activityId) || $this->toolbox->sameName($candidate['name'], $activityId));
+                $activity = $this->toolbox->places->activityInZones($location ?: $this->toolbox->places->zones(), $activityId);
                 if ($activity === null) {
                     throw new RuntimeException(sprintf('"%s" is not something you can do in the place you will be in by then.', $activityId));
                 }
 
-                return [[...$normalized, 'activity' => $activity['id'], 'pose' => $this->toolbox->poseForActivity($activity, $pose)], $location];
+                return [[...$normalized, 'activity' => $activity['id'], 'pose' => $this->toolbox->poses->forActivity($activity, $pose)], $location];
             case 'pose':
-                $name = collect($this->toolbox->poseNames)->first(fn (string $candidate) => $this->toolbox->sameName($candidate, $pose));
+                $name = $this->toolbox->poses->find($pose);
                 if ($name === null) {
                     throw new RuntimeException(sprintf('You have no pose called "%s".', $pose));
                 }
@@ -149,7 +142,7 @@ class PlanTool extends WorldTool
                     throw new RuntimeException('A do step needs a description of what you do.');
                 }
 
-                return [[...$normalized, 'pose' => $this->toolbox->poseForActivity([], $pose, null)], $location];
+                return [[...$normalized, 'pose' => $this->toolbox->poses->chosen($pose)], $location];
             case 'stay':
             case 'swim_to_edge':
                 return [$normalized, $location];
@@ -157,12 +150,12 @@ class PlanTool extends WorldTool
                 if ($target === '') {
                     return [$normalized, $location];
                 }
-                $zone = $this->toolbox->findZone($target);
+                $zone = $this->toolbox->places->findZone($target);
                 if ($zone === null) {
                     throw new RuntimeException(sprintf('There is no place called "%s" here to wander around.', $target));
                 }
 
-                return [[...$normalized, 'target' => $zone['id']], $this->toolbox->zoneChainOf($zone['id'])];
+                return [[...$normalized, 'target' => $zone['id']], $this->toolbox->places->zoneChain($zone['id'])];
             default:
                 throw new RuntimeException(sprintf('"%s" is not a step you can take; use one of %s.', $action, implode(', ', self::STEP_ACTIONS)));
         }

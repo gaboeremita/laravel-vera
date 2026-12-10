@@ -5,10 +5,10 @@ namespace App\Actions\World\Creator;
 use App\Actions\World\Quests\BroadcastQuestRuns;
 use App\Actions\World\Quests\EndQuestRun;
 use App\Enums\World\QuestStatus;
+use App\Exceptions\World\QuestChangeRejected;
 use App\Models\World\Quests\Quest;
 use App\Models\World\Quests\WorldSessionQuest;
 use App\Models\World\Sessions\WorldSession;
-use RuntimeException;
 
 class EndQuestAsCreator
 {
@@ -21,7 +21,7 @@ class EndQuestAsCreator
     {
         $run = $session->latestRunOf($quest);
         if ($run?->status !== QuestStatus::Active) {
-            throw new RuntimeException('That quest isn\'t going on.');
+            throw new QuestChangeRejected('That quest isn\'t going on.');
         }
 
         $this->endQuestRun->handle($run, $outcome, ['by' => 'creator'], byCreator: true);

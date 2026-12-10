@@ -5,8 +5,8 @@ namespace App\Services\Chat;
 use App\Contracts\ChatCommand;
 use App\DTOs\ChatTurnReply;
 use App\DTOs\IncomingChatMessage;
-use App\Exceptions\ChatProviderFailed;
 use App\Exceptions\ChatTurnRejected;
+use App\Exceptions\ProviderFailed;
 use Illuminate\Contracts\Container\Container;
 
 /**
@@ -24,7 +24,7 @@ class ChatMessageHandler
 
     /**
      * @throws ChatTurnRejected
-     * @throws ChatProviderFailed
+     * @throws ProviderFailed
      */
     public function handle(IncomingChatMessage $message): ChatTurnReply
     {

@@ -88,7 +88,7 @@ export default function ChatPage() {
 		}
 
 		try {
-			await api.patch(route('conversations.update', { assistant: assistantId, id }), { title: trimmed });
+			await api.patch(route('conversations.update', { assistant: assistantId, conversation: id }), { title: trimmed });
 			setConversations((prev) =>
 				prev.map((c) => (c.id === Number(id) ? { ...c, title: trimmed } : c))
 			);

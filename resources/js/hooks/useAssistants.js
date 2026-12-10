@@ -25,7 +25,7 @@ export default function useAssistants(addToast) {
 
 	const deleteAssistant = async (id) => {
 		try {
-			const res = await api.delete(route('assistants.destroy', { id }));
+			const res = await api.delete(route('assistants.destroy', { assistant: id }));
 			if (!res.ok) throw new Error('Delete failed');
 			setAssistants((prev) => prev.filter((a) => a.id !== id));
 			addToast('Assistant deleted', 'success');

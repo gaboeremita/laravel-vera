@@ -9,7 +9,7 @@ use App\Enums\AssistantPortraitType;
 use App\Http\Controllers\Controller;
 use App\Http\Requests\World\UpsertWorldResidentRequest;
 use App\Http\Resources\World\WorldResidentResource;
-use App\Models\Assistants\Assistant;
+use App\Models\Assistants\AssistantUser;
 use App\Models\World\Regions\Region;
 use App\Models\World\Residents\WorldResident;
 use App\Models\World\Sessions\WorldSession;
@@ -21,10 +21,10 @@ use Illuminate\Support\Facades\Gate;
 
 class WorldResidentController extends Controller
 {
-    public function upsert(UpsertWorldResidentRequest $request, World $world, Region $region, Assistant $assistant, CheckToolCallingSupport $checkToolCallingSupport): JsonResponse
+    public function upsert(UpsertWorldResidentRequest $request, World $world, Region $region, AssistantUser $assistantUser, CheckToolCallingSupport $checkToolCallingSupport): JsonResponse
     {
         Gate::authorize('update', $world);
-        abort_unless($assistant->users()->whereKey($request->user())->exists(), 404);
+        $assistant = $assistantUser->assistant;
         abort_unless($assistant->portrait_type === AssistantPortraitType::Avatar3D && $assistant->vrm()->exists(), 422);
 
         if ($assistant->kind !== AssistantKind::WorldNpc) {
@@ -63,12 +63,12 @@ class WorldResidentController extends Controller
 
     /**
      * Makes the region the resident's region with the default placement.
-     * Sessions that already exist keep her where she was.
+     * Sessions that already exist keep the resident where they were.
      */
-    public function move(World $world, Region $region, Assistant $assistant): JsonResponse
+    public function move(World $world, Region $region, AssistantUser $assistantUser): JsonResponse
     {
         Gate::authorize('update', $world);
-        $resident = $world->residents()->where('assistant_id', $assistant->id)->firstOrFail();
+        $resident = $world->residents()->where('assistant_id', $assistantUser->assistant_id)->firstOrFail();
 
         DB::transaction(function () use ($world, $region, $resident): void {
             WorldSession::whereHas('worldUser', fn ($query) => $query->where('world_id', $world->id))
@@ -97,10 +97,10 @@ class WorldResidentController extends Controller
         return response()->json((new WorldResidentResource($resident))->resolve());
     }
 
-    public function destroy(World $world, Region $region, Assistant $assistant, FindQuestReferences $findQuestReferences): JsonResponse
+    public function destroy(World $world, Region $region, AssistantUser $assistantUser, FindQuestReferences $findQuestReferences): JsonResponse
     {
         Gate::authorize('update', $world);
-        $resident = $region->residents()->where('assistant_id', $assistant->id)->firstOrFail();
+        $resident = $region->residents()->where('assistant_id', $assistantUser->assistant_id)->firstOrFail();
         $findQuestReferences->ensureResidentUnused($resident);
         $resident->delete();
 
