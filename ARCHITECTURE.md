@@ -611,7 +611,7 @@ Water is geometry marked as passable. A resident swims where it is deeper than 1
 
 ### Self-chosen activities
 
-`useResidentAgency` asks the server for an autonomous resident's next step 10 to 30 seconds after the last one ended, or after one to two minutes when they are more than 30 m away. It doesn't ask while:
+`useResidentAgency` asks the server for an autonomous resident's next step 10 to 30 seconds after the last one ended. The wait is twice as long while they sit, lie or recline, and one to two minutes when they are more than 30 m away. A resident with `decisionSeconds` in their behavior settings waits within that range when they are nearer. It doesn't ask while:
 
 - the resident is in a conversation, or on another floor, or more than 60 m away
 - the world is paused, the resident is frozen, or the page is hidden

@@ -102,6 +102,7 @@ php artisan make:test --pest SomeFeatureTest
 php artisan make:test --pest --unit SomeUnitTest
 ```
 
+- Fake every web request with `Http::fake()`. `tests/TestCase.php` makes a test fail when it sends a real one through Laravel's HTTP client.
 - Use model factories for test data. Check existing factory states before manually setting attributes.
 - Do not delete tests without explicit approval.
 - Do not write verification scripts or use tinker to verify things that tests already cover.
