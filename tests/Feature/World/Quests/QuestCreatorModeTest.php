@@ -3,6 +3,7 @@
 use App\Actions\World\Quests\SyncSessionQuests;
 use App\Enums\World\QuestEventType;
 use App\Enums\World\QuestStatus;
+use App\Jobs\World\AssessQuestEnding;
 use App\Models\World\Quests\QuestEvent;
 use App\Models\World\Quests\WorldSessionQuest;
 use App\Services\AgentLoop\Tools\World\Quests\EditQuestTool;
@@ -14,6 +15,7 @@ use App\Services\AgentLoop\Tools\World\Quests\StartQuestTool;
 use Database\Factories\World\Quests\QuestFactory;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Http;
+use Illuminate\Support\Facades\Queue;
 
 uses(RefreshDatabase::class);
 
@@ -76,6 +78,7 @@ it('resets a quest back to its start and keeps what came before in its log', fun
 });
 
 it('ends a quest, then starts a new run of it, as the creator', function () {
+    Queue::fake([AssessQuestEnding::class]);
     [, , , , , $session] = creatorQuestScenario();
 
     app(EndQuestTool::class, ['session' => $session])->handle(['quest' => 'The Mill', 'outcome' => 'failed']);

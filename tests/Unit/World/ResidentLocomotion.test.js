@@ -59,7 +59,8 @@ test('a resident turns toward their route before walking it', () => {
 	assert.deepEqual([group.position.x, group.position.z], [0, 0]);
 });
 
-test('a roaming resident walks on short frames and stops when something is in the way', () => {
+test('a roaming resident walks on short frames and stops when something is in the way', (t) => {
+	t.mock.method(Math, 'random', () => 0.5);
 	const { locomotion, group, run } = walker();
 	run(8, { roams: true });
 	assert.ok(Math.hypot(group.position.x, group.position.z) > 0.2);

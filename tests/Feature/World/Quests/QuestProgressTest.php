@@ -133,6 +133,7 @@ it('finishes a resident activity beat when a decision records it', function () {
 });
 
 it('completes a quest once every beat is finished, and fails it when failure and completion hold together', function () {
+    Queue::fake([AssessQuestEnding::class]);
     [, , , $region, , $session] = worldStateScenario();
     worldQuest($region->world, ['beats' => [QuestFactory::beat('arrive', ['when' => ['enterRegion' => $region->id]])]], ['key' => 'plain']);
     worldQuest($region->world, [
