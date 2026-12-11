@@ -1,4 +1,6 @@
 import { useState } from 'react';
+import { KEY_PRIORITY } from '../navigation/worldKeys.js';
+import { useModalKeys } from '../../../hooks/world/useWorldKeys.js';
 
 /**
  * The frozen world behind a dimmed, themed PAUSED title. It stays mounted
@@ -6,6 +8,7 @@ import { useState } from 'react';
  */
 export default function PauseOverlay({ paused, onResume, onExit }) {
 	const [shown, setShown] = useState(paused);
+	useModalKeys({}, { priority: KEY_PRIORITY.page, enabled: paused });
 	if (paused && !shown) setShown(true);
 	if (!shown) return null;
 	const leaving = !paused;

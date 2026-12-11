@@ -5,7 +5,7 @@ import { api } from '../utils/api.js';
 import { useEmotions } from '../hooks/useEmotions.js';
 import { useToast } from '../hooks/useToast.js';
 import useVideoGenerationNotices from '../hooks/useVideoGenerationNotices.js';
-import Portrait from '../components/Portrait.jsx';
+import Portrait from '../components/assistants/Portrait.jsx';
 import Scanlines from '../components/Scanlines.jsx';
 import BootSequence from '../components/BootSequence.jsx';
 import ToastContainer from '../components/ToastContainer.jsx';
@@ -24,8 +24,8 @@ export default function AuthenticatedLayout() {
 	const [hidePortrait, setHidePortrait] = useState(false);
 	const [worldPortraitUrl, setWorldPortraitUrl] = useState(null);
 
-	const { emotionNames, poses, fetchEmotions, getImageUrl, getVideoUrl, getVrmBlendshapes, getPoseBlendshapes, getPoseAnimationUrl, unlocked, portraitType, vrmUrl, hovers, shimmers } = useEmotions();
 	const { toasts, addToast, removeToast } = useToast();
+	const { emotionNames, poses, fetchEmotions, getImageUrl, getVideoUrl, getVrmBlendshapes, getPoseBlendshapes, getPoseAnimationUrl, portraitType, vrmUrl, hovers, shimmers } = useEmotions(addToast);
 	useVideoGenerationNotices(userId, addToast, navigate);
 
 	useEffect(() => {
@@ -39,7 +39,10 @@ export default function AuthenticatedLayout() {
 					setAuthState('unauthenticated');
 				}
 			})
-			.catch(() => setAuthState('unauthenticated'));
+			.catch((error) => {
+				console.error('Failed to check whether the user is logged in', error);
+				setAuthState('unauthenticated');
+			});
 	}, []);
 
 	const bootComplete = useCallback(() => {
@@ -96,7 +99,6 @@ export default function AuthenticatedLayout() {
 						poseNames,
 						portraitType,
 						fetchEmotions,
-						unlocked,
 						addToast,
 						activeAssistantId,
 						setActiveAssistantId,

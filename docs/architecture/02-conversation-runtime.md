@@ -1,6 +1,6 @@
 # Conversation runtime
 
-This page follows a normal browser turn first, then shows channel-specific and optional branches. The sequence distinguishes persisted messages from client-supplied history: browser chat submits its visible history, while Telegram and Discord rebuild history server-side.
+This page follows a message from the browser, then shows the commands and what differs in Discord and Telegram. Every channel sends only the new message, and the server reads the history from the database.
 
 ## End-to-end browser conversation
 
@@ -11,7 +11,7 @@ sequenceDiagram
     participant SPA as React SPA
     participant Auth as Sanctum and ownership
     participant VC as VoiceController
-    participant CC as ConversationController
+    participant CC as Chat pipeline
     participant DB as Database
     participant PD as PromptDirector
     participant EP as Embedding provider
@@ -30,33 +30,31 @@ sequenceDiagram
         VC-->>SPA: Transcript JSON
     end
     SPA->>Auth: POST conversation messages
-    Auth->>CC: User and assistant membership resolved
-    CC->>DB: Persist last user message and optional image
-    CC->>DB: Load assistant, archive, settings, conversation memory
-    CC->>PD: Base prompt plus world context when present
-    PD->>PD: Exclude mode-inapplicable sections
+    Auth->>CC: User, assistant and conversation checked
+    CC->>DB: Save user message and optional image
+    CC->>PM: Find selected model or fallback
+    PM-->>CC: LLM provider
+    CC->>PD: Assistant prompt plus world context when present
     opt Linked archive and non-empty text
         PD->>EP: Embed current query
         EP-->>PD: Query vector
         PD->>DB: Top five vector-similar archive entries
     end
     PD->>DB: Read long-term memory
-    PD-->>CC: Built system prompt
-    CC->>PM: Resolve selected model or config fallback
-    PM-->>CC: Normalized LLM provider
+    PD-->>CC: Prompt layout
     alt Assistant mode
-        CC->>AI: Chat with system prompt and submitted history
+        CC->>AI: Chat with prompt and stored history
         AI-->>CC: Content, thinking, optional expression tag
-    else Agent mode, or any resident in a world with layout markers
-        CC->>AI: Chat with tool definitions (agent tools and/or world tools)
+    else The turn has tools, as in agent mode or a world
+        CC->>AI: Chat with tool definitions
         loop Until final response, step limit, or failure limit
             AI-->>CC: Tool calls or final content
             CC->>CC: Execute tool with timeout and retries
-            CC->>DB: Persist tool-call audit message
+            CC->>DB: Save tool call
             CC->>AI: Tool result
         end
     end
-    CC->>DB: Persist assistant message
+    CC->>DB: Save reply
     opt World conversation
         CC-->>SPA: Chosen world action, carried out and recorded by the page
     end
@@ -64,57 +62,63 @@ sequenceDiagram
         CC->>DB: Acquire memory timestamp lock
         CC-->>Q: Dispatch summary job
     end
-    opt Forced voice reply command
+    opt Voice message reply
         CC->>TTS: Synthesize first 200 speech-cleaned characters
-        TTS-->>CC: Audio bytes or degradable error
+        TTS-->>CC: Audio, or an error sent with the text reply
     end
     CC-->>SPA: Content, thinking, tools, pose or emotion, optional audio
     SPA-->>User: Render reply and play or animate optional media
 ```
 
-Browser voice mode is a two-request pipeline: VAD creates a WAV blob, `VoiceController::transcribe` returns text, then the normal message endpoint receives `voice_mode: true`. The reply is normally synthesized by a separate `VoiceController::synthesize` call from the SPA; `/send-voice-message` is the exceptional server-synthesized branch.
+In voice mode the browser makes three requests: one for the transcript, one for the reply, sent with `voice_mode: true`, and one for the audio. With `/send-voice-message` the audio comes with the reply.
 
-## Message branch routing
+## Commands and chat turns
 
 ```mermaid
 flowchart TD
-    incoming["Validated incoming turn"] --> persist["Persist user message and optional image"]
-    persist --> imageCommand{"Starts with create-image command?"}
-    imageCommand -->|"Yes"| enhance["LLM prompt enhancement with persona, RAG, memory, history"]
-    enhance --> imageProvider["Resolve image provider and generate"]
-    imageProvider --> reaction["LLM creates in-character reaction"]
-    reaction --> saveImage["Persist image on assistant carrier message"]
+    incoming["Incoming message"] --> command{"Starts with a command?"}
+    command -->|"/create-image"| imagePrompt["LLM writes the image description"]
+    imagePrompt --> imageProvider["Image provider generates it"]
+    imageProvider --> reaction["LLM reacts in character"]
 
-    imageCommand -->|"No"| backgroundCommand{"Starts with change-background command?"}
-    backgroundCommand -->|"Yes and avatar3d"| queueBackground["Queue two-image background generation"]
-    queueBackground --> sceneReaction["LLM creates immediate scene-change reaction"]
+    command -->|"/create-video"| videoPrompt["LLM writes the video description"]
+    videoPrompt --> queueVideo["Queue the video"]
+    queueVideo --> reaction
 
-    backgroundCommand -->|"No"| mode{"Assistant mode?"}
-    mode -->|"Standard"| singleChat["Single provider chat call"]
-    mode -->|"Agent, or resident in a marked world"| eligibility{"Selected model supports tools? (NPCs use the default model)"}
-    eligibility -->|"No"| reject["Return 422"]
-    eligibility -->|"Yes"| loop["Agent loop with calculator, datetime, optional image tool, and world tools in a marked world"]
-    singleChat --> persistReply["Persist reply"]
-    loop --> persistReply
-    sceneReaction --> persistReply
-    saveImage --> response["Channel-specific response"]
-    persistReply --> response
+    command -->|"/change-background"| queueBackground["Queue the background images"]
+    queueBackground --> reaction
+
+    command -->|"/send-voice-message"| spoken["Chat turn with audio"]
+    command -->|"Unknown, in web chat"| reject["422 with the list of commands"]
+    command -->|"No"| tools{"Does the turn have tools?"}
+    spoken --> tools
+
+    tools -->|"No"| singleChat["One LLM call"]
+    tools -->|"Yes"| loop["Agent loop"]
+    tools -->|"Agent mode, or an assistant in a world, without a model that supports them"| rejectModel["422"]
+
+    reaction --> save["Save the reply"]
+    singleChat --> save
+    loop --> save
+    save --> response["Response of the channel"]
 
     classDef core fill:#ede9fe,stroke:#7c3aed,color:#2e1065
     classDef async fill:#fef3c7,stroke:#d97706,color:#451a03
     classDef danger fill:#ffe4e6,stroke:#e11d48,color:#4c0519
-    class incoming,persist,enhance,imageProvider,reaction,saveImage,sceneReaction,singleChat,loop,persistReply,response core
-    class queueBackground async
-    class reject danger
+    class incoming,imagePrompt,imageProvider,videoPrompt,reaction,spoken,singleChat,loop,save,response core
+    class queueVideo,queueBackground async
+    class reject,rejectModel danger
 ```
 
-## Channel adapter differences
+A command checks its input before it saves the user's message. [ARCHITECTURE.md](../../ARCHITECTURE.md#chat-turn-pipeline) lists the commands and tools of each channel.
+
+## Channels
 
 ```mermaid
 flowchart LR
-    web["Web SPA - session and CSRF"] --> webHistory["Client sends visible history"] --> core["Prompt, provider, persistence core"]
-    telegram["Telegram Bot API"] --> poller["Artisan long poller - configured user and assistant"] --> telegramHistory["Load one active DB conversation"] --> core
-    discord["Discord Gateway"] --> bridge["External node-discord-api - trigger decision and bot token"] --> internalApi["Sanctum-protected internal POST"] --> discordHistory["Merge own and sibling-assistant channel history - deduplicate Discord message IDs"] --> core
+    web["Web SPA - session and CSRF"] --> webHistory["Load the conversation's stored history"] --> core["ChatMessageHandler and ChatTurnRunner - one pipeline per channel profile"]
+    telegram["Telegram Bot API"] --> poller["services:telegram command - one user and assistant"] --> telegramHistory["Load the active conversation"] --> core
+    discord["Discord Gateway"] --> bridge["External node-discord-api - trigger decision and bot token"] --> internalApi["Sanctum-protected internal POST"] --> discordHistory["Merge the messages of every assistant in the channel"] --> core
     core --> webDelivery["JSON to SPA"]
     core --> telegramDelivery["Telegram sendMessage - Markdown then plain-text retry"]
     core --> discordDelivery["JSON to bridge - optional base64 voice and image URL"]
@@ -127,7 +131,7 @@ flowchart LR
     class telegram,discord,bridge,telegramDelivery,discordDelivery external
 ```
 
-Discord server/channel prompts and sibling assistant names are injected by `PromptDirector::withDiscordEnvironment`. Telegram does RAG but currently does not inject long-term memory and does not use the browser/Discord auto-summary checkpoint.
+Each channel is a profile (`WebChat`, `DiscordChat`, `TelegramChat`) that lists its prompt sections, prompt contributors, tools and commands.
 
 ---
 

@@ -2,32 +2,29 @@
 
 namespace App\Services\ImageGenProviders;
 
-use App\Models\AssistantUser;
-use App\Models\Conversation;
+use App\Exceptions\ProviderFailed;
+use App\Models\Assistants\AssistantUser;
+use App\Models\Conversations\Conversation;
 
 class ImageGenerationService
 {
     public function __construct(
-        private readonly ImageGenManager $imageGenManager = new ImageGenManager,
-        private readonly ImageGenPromptEnhancer $promptEnhancer = new ImageGenPromptEnhancer,
+        private readonly ImageGenManager $imageGenManager,
+        private readonly ImageGenPromptEnhancer $promptEnhancer,
     ) {}
 
     /**
      * @return array{enhancedPrompt: string, imageData: string}
      *
-     * @throws \RuntimeException|\InvalidArgumentException if enhancement or generation fails
+     * @throws ProviderFailed|\InvalidArgumentException if enhancement or generation fails
      */
     public function generate(AssistantUser $assistantUser, Conversation $conversation, string $rawPrompt): array
     {
-        $imageGenModel = $this->imageGenManager->resolveImageGenModel($assistantUser);
+        $imageGenModel = $this->imageGenManager->selectedModel($assistantUser);
 
         $enhancedPrompt = $this->promptEnhancer->enhance($rawPrompt, $assistantUser, $conversation, $imageGenModel);
 
-        $provider = $imageGenModel
-            ? $this->imageGenManager->fromModel($imageGenModel)
-            : $this->imageGenManager->fromConfig();
-
-        $result = $provider->generate($enhancedPrompt);
+        $result = $this->imageGenManager->forModel($imageGenModel)->generate($enhancedPrompt);
 
         return [
             'enhancedPrompt' => $enhancedPrompt,
@@ -48,7 +45,7 @@ class ImageGenerationService
 
     public function resolveTimeoutFor(AssistantUser $assistantUser): int
     {
-        $imageGenModel = $this->imageGenManager->resolveImageGenModel($assistantUser);
+        $imageGenModel = $this->imageGenManager->selectedModel($assistantUser);
 
         return $imageGenModel?->config['timeout'] ?? config('ai.image_gen.timeout');
     }

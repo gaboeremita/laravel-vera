@@ -3,51 +3,31 @@
 namespace App\Http\Controllers\Api;
 
 use App\Http\Controllers\Controller;
-use App\Models\AssistantDiscordChannel;
-use App\Models\AssistantDiscordServer;
-use App\Models\AssistantUser;
-use App\Models\DiscordChannel;
-use App\Models\DiscordServer;
-use App\Traits\ResolvesAssistantUser;
+use App\Models\Assistants\AssistantUser;
+use App\Models\Discord\DiscordChannel;
+use App\Models\Discord\DiscordServer;
+use App\Services\DiscordService;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Collection;
-use Illuminate\Support\Facades\Http;
 
 class DiscordController extends Controller
 {
-    use ResolvesAssistantUser;
-
-    public function discovery(Request $request, int $assistant): JsonResponse
+    public function discovery(AssistantUser $assistantUser, DiscordService $discordService): JsonResponse
     {
-        $apiConfig = config('ai.discord');
-        $assistantUser = $this->resolveAssistantUser($request, $assistant);
-
-        try {
-            $response = Http::timeout($apiConfig['timeout'])
-                ->withHeaders(['X-Internal-Secret' => $apiConfig['api_secret']])
-                ->get("{$apiConfig['api_url']}/assistants/{$assistant}/discovery");
-        } catch (\Throwable $e) {
-            return response()->json(['guilds' => [], 'message' => 'discord-api is unreachable'], 502);
-        }
-
-        if ($response->notFound()) {
+        $guilds = $discordService->guilds($assistantUser->assistant_id);
+        if ($guilds === null) {
             return response()->json(['guilds' => [], 'message' => 'No Discord bot configured for this assistant']);
         }
 
-        if ($response->failed()) {
-            return response()->json(['guilds' => [], 'message' => 'discord-api request failed'], 502);
-        }
-
-        $guilds = $response->json('guilds', []);
         $servers = $this->syncGuilds($guilds);
 
-        $serverPrompts = AssistantDiscordServer::where('assistant_user_id', $assistantUser->id)
+        $serverPrompts = $assistantUser->discordServers()
             ->whereIn('discord_server_id', $servers->pluck('id'))
             ->get()
             ->keyBy('discord_server_id');
 
-        $channelConfigs = AssistantDiscordChannel::where('assistant_user_id', $assistantUser->id)
+        $channelConfigs = $assistantUser->discordChannels()
             ->whereIn('discord_channel_id', $servers->flatMap->channels->pluck('id'))
             ->get()
             ->keyBy('discord_channel_id');
@@ -69,7 +49,7 @@ class DiscordController extends Controller
 
     /**
      * DM channels aren't discoverable through discord-api ahead of time — a bot only learns
-     * about one once a message arrives (see ConversationController::sendDiscordMessage), so
+     * about one once a message arrives (see DiscordMessageController), so
      * this reads what's already been recorded locally instead of calling out to discord-api.
      *
      * @return array<int, array{id: string, name: string, prompt: array}>
@@ -78,7 +58,7 @@ class DiscordController extends Controller
     {
         $dmChannels = DiscordChannel::whereNull('discord_server_id')->get();
 
-        $channelConfigs = AssistantDiscordChannel::where('assistant_user_id', $assistantUser->id)
+        $channelConfigs = $assistantUser->discordChannels()
             ->whereIn('discord_channel_id', $dmChannels->pluck('id'))
             ->get()
             ->keyBy('discord_channel_id');
@@ -90,47 +70,13 @@ class DiscordController extends Controller
         ])->values()->all();
     }
 
-    public function updateServerPrompt(Request $request, int $assistant, string $guildId): JsonResponse
+    public function updateServerPrompt(Request $request, AssistantUser $assistantUser, string $guildId): JsonResponse
     {
         $validated = $request->validate(['prompt' => ['present', 'array']]);
 
-        $assistantUser = $this->resolveAssistantUser($request, $assistant);
         $server = DiscordServer::where('discord_guild_id', $guildId)->firstOrFail();
 
-        $pivot = AssistantDiscordServer::updateOrCreate(
-            ['assistant_user_id' => $assistantUser->id, 'discord_server_id' => $server->id],
-            ['prompt' => $validated['prompt']],
-        );
-
-        return response()->json(['prompt' => $pivot->prompt]);
-    }
-
-    public function updateChannelPrompt(Request $request, int $assistant, string $channelId): JsonResponse
-    {
-        $validated = $request->validate(['prompt' => ['present', 'array']]);
-
-        $assistantUser = $this->resolveAssistantUser($request, $assistant);
-        $channel = DiscordChannel::where('discord_channel_id', $channelId)->firstOrFail();
-
-        // A DM has no trigger mode to set first, so its pivot is created here on first prompt save.
-        if ($channel->discord_server_id === null) {
-            $pivot = AssistantDiscordChannel::updateOrCreate(
-                ['assistant_user_id' => $assistantUser->id, 'discord_channel_id' => $channel->id],
-                ['prompt' => $validated['prompt']],
-            );
-
-            return response()->json(['prompt' => $pivot->prompt]);
-        }
-
-        $pivot = AssistantDiscordChannel::where('assistant_user_id', $assistantUser->id)
-            ->where('discord_channel_id', $channel->id)
-            ->first();
-
-        if (! $pivot) {
-            return response()->json(['message' => 'Set a trigger mode for this channel before adding a prompt.'], 422);
-        }
-
-        $pivot->update(['prompt' => $validated['prompt']]);
+        $pivot = $assistantUser->discordServers()->updateOrCreate(['discord_server_id' => $server->id], ['prompt' => $validated['prompt']]);
 
         return response()->json(['prompt' => $pivot->prompt]);
     }

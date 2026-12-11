@@ -1,14 +1,9 @@
 ---
 paths:
-  - 'app/Models/World*.php'
-  - 'app/Models/Quest*.php'
-  - 'app/Actions/Quests/**'
-  - 'app/Actions/Activities/**'
-  - 'app/Actions/Creator/**'
-  - 'app/Services/AgentLoop/Tools/World/**'
-  - 'app/Http/Controllers/Api/World*.php'
-  - 'app/Http/Controllers/Api/Creator*.php'
-  - 'resources/js/components/world/**'
+  - 'app/**/World/**'
+  - 'resources/js/**/world/**'
+  - 'database/factories/World/**'
+  - 'tests/**/World/**'
 ---
 
 # World

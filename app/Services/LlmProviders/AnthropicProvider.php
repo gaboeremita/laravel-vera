@@ -2,11 +2,12 @@
 
 namespace App\Services\LlmProviders;
 
-use App\Builders\ParameterBuilder;
 use App\Contracts\LlmProvider;
 use App\DTOs\LlmResponse;
 use App\DTOs\ToolCallRequest;
-use App\Models\AiModel;
+use App\Exceptions\ProviderFailed;
+use App\Models\Ai\AiModel;
+use Illuminate\Http\Client\ConnectionException;
 use Illuminate\Support\Facades\Http;
 
 class AnthropicProvider implements LlmProvider
@@ -15,70 +16,44 @@ class AnthropicProvider implements LlmProvider
 
     public function __construct(
         private readonly string $url,
-        private readonly string $model,
-        private readonly string $key,
+        private readonly ?string $apiKey,
         private readonly string $version,
-        private readonly array $params = [],
-        private readonly int $timeout = 120,
-        private readonly bool $cacheMarks = false,
-        private readonly ?string $conversationKeyField = null,
+        private readonly LlmRequestSettings $settings,
+        private readonly bool $cacheMarks,
     ) {}
 
     public static function fromModel(AiModel $aiModel): static
     {
-        $provider = $aiModel->provider;
-        $config = $aiModel->config ?? [];
-
-        $params = (new ParameterBuilder)->build(
-            schema: $provider->config_schema ?? [],
-            config: $config,
-        );
-
-        if (! empty($aiModel->additional_config)) {
-            $params = array_merge($params, $aiModel->additional_config);
-        }
-
-        $timeout = $params['timeout'] ?? config('ai.default.config.timeout', 120);
-        unset($params['timeout']);
-
         return new static(
-            url: $provider->url,
-            model: $aiModel->endpoint,
-            key: $provider->api_key,
-            version: $config['version'] ?? self::DEFAULT_VERSION,
-            params: $params,
-            timeout: (int) $timeout,
+            url: $aiModel->provider->url,
+            apiKey: $aiModel->provider->api_key,
+            version: $aiModel->config['version'] ?? self::DEFAULT_VERSION,
+            settings: LlmRequestSettings::fromModel($aiModel),
             cacheMarks: (bool) $aiModel->cache_marks,
-            conversationKeyField: $aiModel->conversation_key_field,
         );
     }
 
-    public function chat(array $messages, array $options = [], array $tools = [], ?string $conversationKey = null): LlmResponse
+    public function chat(array $messages, array $tools = [], ?string $conversationKey = null): LlmResponse
     {
-        $systemPrompt = null;
+        $systemParts = [];
         $chatMessages = [];
 
         foreach ($messages as $message) {
             if ($message['role'] === 'system') {
-                $systemPrompt = $message['content'];
+                $content = $message['content'];
+                $systemParts = [...$systemParts, ...(is_array($content) ? $content : [['type' => 'text', 'text' => $content]])];
             } else {
                 $chatMessages[] = $this->formatMessage($message);
             }
         }
 
         $body = [
-            'model' => $this->model,
-            'stream' => config('ai.stream', false),
+            ...$this->settings->fields($conversationKey),
             'messages' => $chatMessages,
-            ...$this->params,
         ];
 
-        if ($systemPrompt) {
-            $body['system'] = is_array($systemPrompt) ? PromptParts::format($this->cacheMarks, $systemPrompt) : $systemPrompt;
-        }
-
-        if ($this->conversationKeyField && $conversationKey !== null) {
-            $body[$this->conversationKeyField] = $conversationKey;
+        if ($systemParts !== []) {
+            $body['system'] = PromptParts::format($this->cacheMarks, $systemParts);
         }
 
         if (! empty($tools)) {
@@ -89,15 +64,19 @@ class AnthropicProvider implements LlmProvider
             ], $tools);
         }
 
-        $response = Http::timeout($this->timeout)
-            ->withHeaders([
-                'x-api-key' => $this->key,
-                'anthropic-version' => $this->version,
-            ])
-            ->post("{$this->url}/messages", $body);
+        try {
+            $response = Http::timeout($this->settings->timeout)
+                ->withHeaders([
+                    'anthropic-version' => $this->version,
+                    ...($this->apiKey ? ['x-api-key' => $this->apiKey] : []),
+                ])
+                ->post("{$this->url}/messages", $body);
+        } catch (ConnectionException $e) {
+            throw new ProviderFailed('Failed to connect to LLM provider: '.$e->getMessage(), previous: $e);
+        }
 
         if ($response->failed()) {
-            throw new \RuntimeException($response->body());
+            throw new ProviderFailed($response->body());
         }
 
         $data = $response->json();

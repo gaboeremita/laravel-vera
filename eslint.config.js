@@ -35,4 +35,12 @@ export default [
 			"no-unused-vars": ["warn", { ignoreRestSiblings: true }],
 		},
 	},
+	{
+		files: ["tests/Unit/**/*.js"],
+		languageOptions: {
+			ecmaVersion: "latest",
+			sourceType: "module",
+			globals: globals.node,
+		},
+	},
 ];

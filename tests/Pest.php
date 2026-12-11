@@ -1,27 +1,29 @@
 <?php
 
-use App\Models\AiModel;
-use App\Models\AiProvider;
-use App\Models\Archive;
-use App\Models\Assistant;
-use App\Models\AssistantUser;
-use App\Models\Conversation;
-use App\Models\Fact;
-use App\Models\ImageGenModel;
-use App\Models\ImageGenProvider;
-use App\Models\Inventory;
-use App\Models\Item;
-use App\Models\Quest;
-use App\Models\Region;
+use App\Actions\World\Inventory\ResolveInventory;
+use App\DTOs\World\QuestSessionState;
+use App\Models\Ai\AiModel;
+use App\Models\Ai\AiProvider;
+use App\Models\Ai\ImageGenModel;
+use App\Models\Ai\ImageGenProvider;
+use App\Models\Ai\VideoGenModel;
+use App\Models\Ai\VideoGenProvider;
+use App\Models\Archives\Archive;
+use App\Models\Assistants\Assistant;
+use App\Models\Assistants\AssistantUser;
+use App\Models\Conversations\Conversation;
 use App\Models\Settings;
 use App\Models\User;
-use App\Models\VideoGenModel;
-use App\Models\VideoGenProvider;
-use App\Models\World;
-use App\Models\WorldResident;
-use App\Models\WorldSession;
-use App\Models\WorldUser;
-use Database\Factories\QuestFactory;
+use App\Models\World\Facts\Fact;
+use App\Models\World\Inventory\Inventory;
+use App\Models\World\Inventory\Item;
+use App\Models\World\Quests\Quest;
+use App\Models\World\Regions\Region;
+use App\Models\World\Residents\WorldResident;
+use App\Models\World\Sessions\WorldSession;
+use App\Models\World\World;
+use App\Models\World\WorldUser;
+use Database\Factories\World\Quests\QuestFactory;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Testing\TestResponse;
@@ -251,15 +253,17 @@ function worldStateScenario(array $worldAttributes = [], bool $fakeReply = true)
     return [$user, $assistant, $conversation, $world, $resident, $session];
 }
 
+/**
+ * Sends a message to the scenario's resident, continuing its conversation in the session.
+ */
 function sendWorldMessage($test, array $scenario, array $positions, array $extra = []): TestResponse
 {
-    [$user, $assistant, $conversation, $world, , $session] = $scenario;
+    [$user, , $conversation, $world, $resident, $session] = $scenario;
+    $conversation->update(['world_session_id' => $session->id]);
 
-    return $test->actingAs($user)->postJson(route('conversations.sendMessage', ['assistant' => $assistant->id, 'id' => $conversation->id]), [
+    return $test->actingAs($user)->postJson(route('worlds.sessions.residents.chat.messages.store', [$world->world_id, $session->id, $resident->id]), [
         'message' => ['content' => 'Where are you, and where am I?'],
-        'worldId' => $world->world_id,
         'regionId' => $world->id,
-        'worldSessionId' => $session->id,
         'positions' => $positions,
         ...$extra,
     ]);
@@ -359,4 +363,9 @@ function worldSentiments(World $world, array $names = ['romance', 'trust', 'liki
     $world->update(['sentiment_definitions' => World::factory()->withSentiments($names)->raw()['sentiment_definitions']]);
 
     return $world;
+}
+
+function questStateOf(WorldSession $session): QuestSessionState
+{
+    return QuestSessionState::for($session, app(ResolveInventory::class)->forPlayer($session));
 }

@@ -2,11 +2,12 @@
 
 namespace App\Services\LlmProviders;
 
-use App\Builders\ParameterBuilder;
 use App\Contracts\LlmProvider;
 use App\DTOs\LlmResponse;
 use App\DTOs\ToolCallRequest;
-use App\Models\AiModel;
+use App\Exceptions\ProviderFailed;
+use App\Models\Ai\AiModel;
+use Illuminate\Http\Client\ConnectionException;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Log;
 
@@ -14,58 +15,29 @@ class GenericProvider implements LlmProvider
 {
     public function __construct(
         private readonly string $url,
-        private readonly string $model,
-        private readonly ?string $apiKey = null,
-        private readonly bool $stream = false,
-        private readonly array $params = [],
-        private readonly ?string $thinkingKey = null,
-        private readonly int $timeout = 600,
-        private readonly bool $cacheMarks = false,
-        private readonly ?string $conversationKeyField = null,
+        private readonly ?string $apiKey,
+        private readonly LlmRequestSettings $settings,
+        private readonly ?string $thinkingKey,
+        private readonly bool $cacheMarks,
     ) {}
 
     public static function fromModel(AiModel $aiModel): static
     {
-        $provider = $aiModel->provider;
-
-        $params = (new ParameterBuilder)->build(
-            schema: $provider->config_schema ?? [],
-            config: $aiModel->config ?? [],
-        );
-
-        if (! empty($aiModel->additional_config)) {
-            $params = array_merge($params, $aiModel->additional_config);
-        }
-
-        $timeout = $params['timeout'] ?? config('ai.default.config.timeout', 600);
-        unset($params['timeout']);
-
         return new static(
-            url: $provider->url,
-            model: $aiModel->endpoint,
-            apiKey: $provider->api_key,
-            stream: config('ai.stream', false),
-            params: $params,
+            url: $aiModel->provider->url,
+            apiKey: $aiModel->provider->api_key,
+            settings: LlmRequestSettings::fromModel($aiModel),
             thinkingKey: $aiModel->thinking_key,
-            timeout: (int) $timeout,
             cacheMarks: (bool) $aiModel->cache_marks,
-            conversationKeyField: $aiModel->conversation_key_field,
         );
     }
 
-    public function chat(array $messages, array $options = [], array $tools = [], ?string $conversationKey = null): LlmResponse
+    public function chat(array $messages, array $tools = [], ?string $conversationKey = null): LlmResponse
     {
         $payload = [
-            'model' => $this->model,
-            'stream' => $this->stream,
+            ...$this->settings->fields($conversationKey),
             'messages' => array_map([$this, 'formatMessage'], $messages),
-            ...$this->params,
-            ...$options,
         ];
-
-        if ($this->conversationKeyField && $conversationKey !== null) {
-            $payload[$this->conversationKeyField] = $conversationKey;
-        }
 
         if (! empty($tools)) {
             $payload['tools'] = array_map(fn (array $tool) => [
@@ -78,25 +50,24 @@ class GenericProvider implements LlmProvider
             ], $tools);
         }
 
-        $headers = [];
-        if ($this->apiKey) {
-            $headers['Authorization'] = "Bearer {$this->apiKey}";
+        try {
+            $response = Http::timeout($this->settings->timeout)
+                ->withHeaders($this->apiKey ? ['Authorization' => "Bearer {$this->apiKey}"] : [])
+                ->post($this->url, $payload);
+        } catch (ConnectionException $e) {
+            throw new ProviderFailed('Failed to connect to LLM provider: '.$e->getMessage(), previous: $e);
         }
-
-        $response = Http::timeout($this->timeout)
-            ->withHeaders($headers)
-            ->post($this->url, $payload);
 
         if ($response->failed()) {
             Log::error('[GenericProvider] LLM request failed', ['status' => $response->status(), 'body' => $response->body()]);
-            throw new \RuntimeException('LLM request failed: '.$response->body());
+            throw new ProviderFailed('LLM request failed: '.$response->body());
         }
 
         $data = $response->json();
 
         if (isset($data['error'])) {
             Log::error('[GenericProvider] LLM error', ['error' => $data['error']]);
-            throw new \RuntimeException('LLM error: '.($data['error']['message'] ?? 'Unknown error'));
+            throw new ProviderFailed('LLM error: '.($data['error']['message'] ?? 'Unknown error'));
         }
 
         $choice = $data['choices'][0]['message'] ?? [];

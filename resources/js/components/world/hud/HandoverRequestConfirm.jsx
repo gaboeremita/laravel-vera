@@ -1,6 +1,5 @@
-import { useEffect } from 'react';
-import ItemThumb from '../../ItemThumb.jsx';
-import { isTypingTarget } from '../keyboardFocus.js';
+import ItemThumb from '../inventory/ItemThumb.jsx';
+import { useModalKeys } from '../../../hooks/world/useWorldKeys.js';
 
 function Offer({ credits, items }) {
 	return (
@@ -26,17 +25,7 @@ function Offer({ credits, items }) {
  * request, or what an activity costs. Nothing moves unless the player accepts.
  */
 export default function HandoverRequestConfirm({ request, isAnswering, onAccept, onDecline, label = 'A REQUEST', verb = 'asks you for', confirmLabel = 'HAND OVER', declineLabel = 'DECLINE' }) {
-	useEffect(() => {
-		const keyDown = (event) => {
-			if (isTypingTarget(event.target) || event.code === 'KeyP') return;
-			event.stopImmediatePropagation();
-			if (event.repeat || isAnswering) return;
-			if ((event.code === 'Enter' || event.code === 'NumpadEnter') && request.affordable) onAccept();
-			else if (event.code === 'Escape') onDecline();
-		};
-		window.addEventListener('keydown', keyDown, true);
-		return () => window.removeEventListener('keydown', keyDown, true);
-	}, [request.affordable, isAnswering, onAccept, onDecline]);
+	useModalKeys({ confirm: isAnswering || !request.affordable ? null : onAccept, close: isAnswering ? null : onDecline });
 
 	return (
 		<div className="world-pause-backdrop hud-enter-fade absolute inset-0 z-40 flex items-center justify-center">

@@ -1,6 +1,6 @@
 # System context and containers
 
-VERA is a Laravel-hosted React SPA with three conversation entry paths: the browser, a Laravel-owned Telegram long poller, and an external Discord Gateway bridge. Model, speech, image, and embedding engines are HTTP dependencies; VERA owns conversation state and uploaded/generated assets.
+VERA is a Laravel application with a React front end. People talk to assistants in three places: the browser; Telegram, through a command in this repository; and Discord, through a separate service. The AI services are called over HTTP. VERA keeps the conversations and the files.
 
 ## System context
 
@@ -16,7 +16,7 @@ flowchart LR
     discord["Discord Gateway and API"]
     llm["LLM APIs - OpenAI-compatible or Anthropic"]
     speech["Speech services - whisper.cpp and TTS APIs"]
-    imageGen["Image-generation APIs"]
+    imageGen["Image and video generation APIs"]
     embeddings["Ollama embedding API"]
     data[("Application database")]
     assets[("Public and private asset storage")]
@@ -46,7 +46,7 @@ flowchart LR
     class data,assets store
 ```
 
-The bridge is referenced and called by this repository but its Node source and deployment definition are not present here. Telegram is different: `services:telegram` is a long-running Artisan command inside this codebase.
+The Discord service, `node-discord-api`, has its own repository.
 
 ## Container and component architecture
 
@@ -59,16 +59,16 @@ flowchart TB
     subgraph apiLayer["HTTP and authorization"]
         webRoutes["SPA and login routes"]
         apiRoutes["Sanctum-protected JSON routes"]
-        auth["Session auth, CSRF, policies, ownership resolvers"]
+        auth["Session auth, CSRF, route binding by owner"]
         controllers["API controllers and resources"]
     end
 
     subgraph domainLayer["Conversation and domain services"]
         prompt["PromptDirector and PromptBuilder"]
-        conversation["Conversation orchestration"]
+        conversation["ChatMessageHandler and ChatTurnRunner"]
         agent["AgentLoopRunner and tools"]
         rag["Archive retrieval and memory summarization"]
-        providers["LLM, TTS, image managers"]
+        providers["LLM, TTS, image and video managers"]
         worlds["World, resident, session services"]
     end
 
@@ -76,14 +76,15 @@ flowchart TB
         dbQueue[("Database queue")]
         worker["Laravel queue worker"]
         telegramPoller["services:telegram process"]
-        jobs["Embedding, summary, background jobs"]
+        jobs["Embedding, summary, video, background and quest jobs"]
+        reverb["Reverb - live updates"]
     end
 
-    postgres[("SQL database - vector and full-text features required for archive search")]
-    cache[("Configured cache - progress and voice settings")]
-    storage[("Filesystem disks - VRM, GLB, images, audio metadata")]
+    postgres[("PostgreSQL with pgvector")]
+    cache[("Cache - progress of tool calls and backgrounds")]
+    storage[("Filesystem disks - VRM, GLB, images, videos, audio")]
     bridge["External Discord bridge"]
-    engines["External AI, speech, and image services"]
+    engines["External AI services"]
 
     browser --> react --> laravel
     laravel --> webRoutes
@@ -110,9 +111,9 @@ flowchart TB
     jobs --> engines
     jobs --> cache
 
-    telegramPoller --> postgres
-    telegramPoller --> prompt
-    telegramPoller --> providers
+    jobs --> reverb
+    reverb -.-> browser
+    telegramPoller --> conversation
     bridge --> apiRoutes
 
     classDef client fill:#dbeafe,stroke:#2563eb,color:#172554
@@ -122,18 +123,16 @@ flowchart TB
     classDef external fill:#ffe4e6,stroke:#e11d48,color:#4c0519
     class browser,react client
     class laravel,webRoutes,apiRoutes,auth,controllers,prompt,conversation,agent,rag,providers,worlds core
-    class dbQueue,worker,telegramPoller,jobs async
+    class dbQueue,worker,telegramPoller,jobs,reverb async
     class postgres,cache,storage store
     class bridge,engines external
 ```
 
-### Frontend boundaries
+### What each side does
 
-The SPA owns navigation, optimistic chat state, client retry-on-timeout, microphone VAD, audio playback, and the Three.js world. It does not call model providers directly. All persisted domain state and provider credentials stay behind Laravel.
+**The browser** detects speech, plays audio and runs the 3D world. It never calls an AI service directly, so the API keys stay on the server.
 
-### Backend boundaries
-
-Controllers enforce the Sanctum boundary and resolve user-assistant or user-world membership. The conversation controller currently performs the central orchestration itself; managers normalize provider selection while `PromptDirector` assembles DB-authored prompt sections and injected context.
+**The server** checks that each record belongs to the user, builds the prompts, calls the AI services and saves the results.
 
 ---
 

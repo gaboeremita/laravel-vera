@@ -1,6 +1,6 @@
 # Deployment and operations
 
-The repository does not contain Docker, Kubernetes, systemd, Horizon, or a production process manifest. This topology shows the runtime roles required by code and config; the exact hosts and supervisors remain deployment choices.
+This page shows the processes VERA needs. The repository has no Docker files or other deployment configuration, so where they run is up to each installation.
 
 ## Runtime topology
 
@@ -10,26 +10,26 @@ flowchart TB
     web["Web ingress and PHP runtime - Laravel HTTP application"]
     queueWorker["Laravel queue worker"]
     telegramWorker["Long-running Artisan process - services:telegram"]
-    scheduler["Scheduler - no application schedules registered"]
+    reverb["Reverb - WebSocket server for live updates"]
     discordBridge["External node-discord-api process"]
 
-    db[("SQL database - app data, sessions, cache, queue, failed jobs")]
-    publicStorage[("Public filesystem - VRM, GLB, images, tracks, generated scenes")]
-    privateStorage[("Private filesystem - temporary archive exports")]
+    db[("PostgreSQL with pgvector - app data, sessions, cache, queue, failed jobs")]
+    publicStorage[("Public files - VRM, GLB, images, videos, tracks, backgrounds")]
+    privateStorage[("Private files - emotion sources, voice detection modules")]
     secrets["Environment and encrypted provider keys"]
 
     llm["LLM services"]
     ollama["Ollama embeddings"]
     whisper["whisper.cpp STT"]
     tts["TTS services"]
-    imageGen["Image generation services"]
+    imageGen["Image and video generation services"]
     telegram["Telegram Bot API"]
     discord["Discord Gateway and API"]
 
     browser <--> web
     web <--> db
     web <--> publicStorage
-    web <--> privateStorage
+    privateStorage --> web
     web --> llm
     web --> ollama
     web --> whisper
@@ -48,12 +48,16 @@ flowchart TB
     telegramWorker <--> telegram
     telegramWorker --> db
     telegramWorker --> llm
+    telegramWorker --> ollama
     secrets --> telegramWorker
 
     discord <--> discordBridge
     discordBridge <--> web
     secrets --> discordBridge
-    scheduler -. "Currently no scheduled VERA tasks" .-> web
+    web --> reverb
+    queueWorker --> reverb
+    reverb -.-> browser
+    queueWorker --> discordBridge
 
     classDef client fill:#dbeafe,stroke:#2563eb,color:#172554
     classDef core fill:#ede9fe,stroke:#7c3aed,color:#2e1065
@@ -62,76 +66,65 @@ flowchart TB
     classDef external fill:#ffe4e6,stroke:#e11d48,color:#4c0519
     class browser client
     class web,secrets core
-    class queueWorker,telegramWorker,scheduler async
+    class queueWorker,telegramWorker,reverb async
     class db,publicStorage,privateStorage store
     class discordBridge,llm,ollama,whisper,tts,imageGen,telegram,discord external
 ```
 
-### Required runtime roles
+### What has to run
 
-- The HTTP role serves Laravel and the built SPA. Public storage must be exposed through Laravel's storage link or an equivalent shared asset URL.
-- A queue worker is required for archive embeddings, memory summaries, and generated avatar backgrounds. The default queue, session, and cache drivers in `.env.example` are database-backed.
-- `services:telegram` is a separate, continuously supervised process when Telegram is enabled.
-- Discord requires the separately deployed Node bridge, its bot tokens, and the same internal secret configured on both sides.
-- AI services may be local or remote. Code assumes only their HTTP contracts, timeouts, and credentials.
-- No application task is registered with Laravel's scheduler in `routes/console.php`.
+- **The web application** serves Laravel and the built front end. `php artisan storage:link` makes the public files reachable.
+- **A queue worker** runs the jobs below. Queue, sessions and cache use the database in `.env.example`.
+- **Reverb** sends live updates to the browser.
+- **`php artisan services:telegram`**, when Telegram is used.
+- **`node-discord-api`**, when Discord is used, with the same shared secret as this application.
+- **The AI services**, local or remote.
 
-## Queue job behavior
+Nothing uses Laravel's scheduler.
 
-```mermaid
-flowchart TD
-    dispatch["Job dispatch"] --> job{"Job type"}
-    job -->|"EmbedArchiveEntry"| embed["3 tries, 10 second backoff"]
-    job -->|"SummarizeConversation"| summary["3 tries, 10 second backoff, 180 second timeout"]
-    job -->|"GenerateAvatarBackground"| background["1 try, 180 second timeout"]
+## Queued jobs
 
-    embed --> execute["Call external provider and persist result"]
-    summary --> execute
-    background --> execute
-    execute --> success{"Succeeded?"}
-    success -->|"Yes"| complete["Update domain state and clear progress or lock"]
-    success -->|"No and attempts remain"| retry["Release with configured backoff"] --> execute
-    success -->|"No attempts remain"| failed[("failed_jobs and application log")]
-    failed --> cleanup["Job-specific failure cleanup"]
-    cleanup --> embedLog["Embedding logs entry ID"]
-    cleanup --> memoryUnlock["Summary clears matching lock"]
-    cleanup --> backgroundLog["Background logs and progress expires or clears"]
+| Job | What it does | Tries | Time limit |
+|---|---|---|---|
+| `EmbedArchiveEntry` | Gets the vector of an archive entry | 3, 10 s apart | Default |
+| `SummarizeConversation` | Writes a conversation summary | 3, 10 s apart | 180 s |
+| `GenerateAvatarBackground` | Creates the two background images | 1 | 180 s |
+| `PollVideoGeneration` | Starts a video, then checks it every 30 s | Until the model's timeout | Default |
+| `JudgeQuestion` | Answers a quest question about a conversation | Default | 120 s |
+| `AssessQuestEnding`, `AssessCampaignEnding` | Write an ending | 3, 10 s apart | 180 s |
+| `GiveQuestReward` | Gives the rewards of a quest | 3, 10 s apart | 180 s |
+| `DeliverVideoToDiscord` | Sends a finished video to Discord | 6, from 10 s to 5 min apart | 200 s |
 
-    classDef core fill:#ede9fe,stroke:#7c3aed,color:#2e1065
-    classDef async fill:#fef3c7,stroke:#d97706,color:#451a03
-    classDef store fill:#dcfce7,stroke:#16a34a,color:#052e16
-    classDef danger fill:#ffe4e6,stroke:#e11d48,color:#4c0519
-    class dispatch,job,embed,summary,background,execute,retry async
-    class success,complete,cleanup,embedLog,memoryUnlock,backgroundLog core
-    class failed danger
-```
+`DB_QUEUE_RETRY_AFTER` has to be longer than the longest time limit, or the queue starts a job again while it is still running. `.env.example` sets 240.
 
-## Request and provider failure paths
+When a job fails for the last time, it goes to `failed_jobs` and cleans up what it left open: a summary releases its lock, a video is marked as failed with the reason, and a background request is closed.
+
+## When a request fails
 
 ```mermaid
 stateDiagram-v2
     [*] --> Request
-    Request --> Unauthorized: Missing session or membership
-    Request --> Invalid: Validation or incompatible assistant mode
+    Request --> Unauthorized: No session, or not the user's record
+    Request --> Invalid: Invalid input, or a model without tool support
     Request --> ProviderCall: Valid and authorized
     ProviderCall --> Persisted: Provider succeeds
-    ProviderCall --> BadGateway: Runtime provider exception
-    ProviderCall --> TextFallback: Forced TTS fails after LLM reply
+    ProviderCall --> BadGateway: AI service fails
+    ProviderCall --> TextFallback: Voice message fails after the LLM reply
     TextFallback --> Persisted
     Persisted --> ClientRetryCheck
     BadGateway --> ClientRetryCheck
-    ClientRetryCheck --> Request: Browser classifies timeout and attempt below 3
+    ClientRetryCheck --> Request: Error text matches and attempt below 3
     ClientRetryCheck --> Delivered: Success
-    ClientRetryCheck --> Failed: Non-timeout or retries exhausted
+    ClientRetryCheck --> Failed: Other error, or third attempt
     Unauthorized --> [*]
     Invalid --> [*]
     Delivered --> [*]
     Failed --> [*]
 ```
 
-The browser hook retries failures whose message looks like a timeout, execution-time error, 502, or 504, up to three attempts with a two-second pause. Because the user message is persisted before the provider call, a retried POST can create duplicate persisted user turns. This is current behavior, not an idempotent retry protocol.
+The browser sends a chat request again after 2 seconds, up to three attempts in all, when the text of the error contains `timeout`, `execution time`, `502` or `504`. The status code alone doesn't cause a retry. The user's message is saved before the AI service is called, so each attempt can save another copy.
 
-## Agent tool failure state
+## When a tool fails
 
 ```mermaid
 stateDiagram-v2
@@ -148,15 +141,15 @@ stateDiagram-v2
     FinalSummary --> [*]
 ```
 
-Agent tool timeout enforcement requires the PHP `pcntl` extension. Each call is persisted as a `messages.role = tool_call` audit record and filtered out of normal message-history responses.
+The time limit of a tool needs the PHP `pcntl` extension. Each call is saved as a message with the role `tool_call`, which the chat doesn't show.
 
-## Channel recovery behavior
+## When a channel fails
 
-- Telegram polling catches transport/API errors, respects Telegram `retry_after` when supplied, sleeps, and resumes. Per-update failures are isolated so the outer loop continues. Reply delivery retries once without Markdown parsing.
-- Discord discovery returns a specific 502 when the bridge is unreachable and a non-error empty result when no bot is configured. Message processing failures are returned to the bridge as HTTP errors; bridge retry policy is outside this repository.
-- TTS connection failures normally return 502. `/send-voice-message` and Discord voice-response synthesis instead report an audio error while preserving the text reply.
-- Background generation deliberately does not fail the initiating chat request, even when a synchronous queue driver surfaces the job exception.
+- **Telegram.** When the Telegram API fails, the command waits, for as long as Telegram asks when it says so, and continues. An error in one message doesn't stop the others. A reply that fails with formatting is sent again as plain text.
+- **Discord.** When the service can't be reached, the Discord page shows an error. When a message fails, the service gets an HTTP error and decides whether to try again.
+- **Voice messages.** When the audio fails, the text is sent with the audio's error.
+- **Backgrounds.** A background that fails doesn't affect the reply.
 
 ---
 
-[Previous](06-avatar-and-world.md) · [Index](README.md) · [Next: Code-grounded caveats](08-code-grounded-caveats.md)
+[Previous](06-avatar-and-world.md) · [Index](README.md) · [Next: Known gaps](08-code-grounded-caveats.md)

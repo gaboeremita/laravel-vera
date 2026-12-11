@@ -4,12 +4,12 @@ namespace App\Services\ImageGenProviders;
 
 use App\Contracts\ImageGenProvider;
 use App\DTOs\ImageGenResult;
-use App\Models\ImageGenModel;
+use App\Exceptions\ProviderFailed;
+use App\Models\Ai\ImageGenModel;
 use Illuminate\Http\Client\ConnectionException;
 use Illuminate\Http\Client\Pool;
 use Illuminate\Http\Client\Response;
 use Illuminate\Support\Facades\Http;
-use RuntimeException;
 use Throwable;
 
 class OpenAiCompatibleImageGenProvider implements ImageGenProvider
@@ -42,7 +42,7 @@ class OpenAiCompatibleImageGenProvider implements ImageGenProvider
                 ->withHeaders($this->headers())
                 ->post($this->url, $this->payload($prompt, $options));
         } catch (ConnectionException $e) {
-            throw new RuntimeException('Failed to connect to image generation provider: '.$e->getMessage());
+            throw new ProviderFailed('Failed to connect to image generation provider: '.$e->getMessage());
         }
 
         return $this->parseResponse($response, $prompt);
@@ -99,22 +99,22 @@ class OpenAiCompatibleImageGenProvider implements ImageGenProvider
     private function parseResponse(Response|Throwable $response, string $prompt): ImageGenResult
     {
         if ($response instanceof Throwable) {
-            throw new RuntimeException('Failed to connect to image generation provider: '.$response->getMessage());
+            throw new ProviderFailed('Failed to connect to image generation provider: '.$response->getMessage());
         }
 
         if ($response->failed()) {
-            throw new RuntimeException('Image generation request failed: '.$response->body());
+            throw new ProviderFailed('Image generation request failed: '.$response->body());
         }
 
         $image = $response->json('data.0');
 
         if (! $image || empty($image['b64_json'])) {
-            throw new RuntimeException('Image generation response did not contain an image.');
+            throw new ProviderFailed('Image generation response did not contain an image.');
         }
 
         return new ImageGenResult(
             imageData: $image['b64_json'],
-            contentType: 'image/png',
+            contentType: $image['media_type'] ?? 'image/png',
             enhancedPrompt: $prompt,
         );
     }

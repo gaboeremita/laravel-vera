@@ -15,8 +15,8 @@ class ValidPromptStructure implements ValidationRule
             return;
         }
 
-        // Top level must be associative
-        if (array_is_list($value)) {
+        // Top level must be associative; a prompt with no sections decodes to an empty list
+        if ($value !== [] && array_is_list($value)) {
             $fail('The :attribute must be an object with named keys.');
 
             return;

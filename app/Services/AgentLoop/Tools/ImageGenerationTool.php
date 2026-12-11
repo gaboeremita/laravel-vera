@@ -3,9 +3,9 @@
 namespace App\Services\AgentLoop\Tools;
 
 use App\Contracts\AgentTool;
-use App\Models\AssistantUser;
-use App\Models\Conversation;
-use App\Models\Image;
+use App\Models\Assistants\AssistantUser;
+use App\Models\Conversations\Conversation;
+use App\Models\Media\Image;
 use App\Services\ImageGenProviders\ImageGenerationService;
 
 class ImageGenerationTool implements AgentTool

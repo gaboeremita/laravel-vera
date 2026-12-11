@@ -1,265 +1,156 @@
 import { useCallback, useEffect, useEffectEvent, useState } from 'react';
 import { route } from 'ziggy-js';
-import { api } from '../utils/api.js';
-import { parseEmotionFromResponse, parsePoseFromResponse } from '../utils/parsers.js';
+import { api, readJson } from '../utils/api.js';
+import { readReply, sentMessage, storedMessage } from '../utils/chatMessages.js';
 import useConversationVideos from './useConversationVideos.js';
 
-function mapMessage(msg, portraitType, poseNames, emotionNames) {
-	if (msg.role !== 'assistant') {
-		return { id: msg.id, role: msg.role, content: msg.content, thinking: msg.thinking, image: msg.image_url, video: msg.video ?? null };
-	}
+const MAX_ATTEMPTS = 3;
+const RETRY_AFTER_MS = 2000;
+const TIMEOUT_REASONS = ['timeout', 'execution time', '502', '504'];
+const NO_NAMES = [];
 
-	if (portraitType === 'avatar3d') {
-		const { text } = parsePoseFromResponse(msg.content, poseNames);
-		return { id: msg.id, role: msg.role, content: text, thinking: msg.thinking, toolCalls: msg.tool_calls ?? null, image: msg.image_url, video: msg.video ?? null };
-	}
-
-	const { emotion, text } = parseEmotionFromResponse(msg.content, emotionNames);
-	return { id: msg.id, role: msg.role, content: text, thinking: msg.thinking, toolCalls: msg.tool_calls ?? null, image: msg.image_url, video: msg.video ?? null, emotion };
-}
+const pendingIdOf = (sent) => `pending-${sent.id}`;
+const isTimeout = (error) => TIMEOUT_REASONS.some((reason) => error.message?.toLowerCase().includes(reason));
 
 /**
- * Shared conversation-loading and send-message logic behind both a normal
- * 1:1 chat (ChatPage) and in-world resident chat (WorldChat). Owns no input
- * field state — callers pass the text to send explicitly — so a draft/voice
- * transcription UI on top is entirely the caller's concern.
+ * A conversation with an assistant, in the chat page and in a world: its
+ * messages, and sending one. What the assistant does with a reply comes back
+ * through the callbacks: `onPose` and `onEmotion` with the expression,
+ * `onReply(text, { voiceMode, ttsInstructions })` with what they say,
+ * `onAction` with what they do in the world, and `onResponse` with everything
+ * the server sent. A world chat passes its own `sendUrl`, and `getContext` for
+ * what the server needs to know about the world at the moment of sending.
  */
 export function useConversationChat({
 	assistantId,
 	conversationId,
+	sendUrl = conversationId ? route('conversations.sendMessage', { assistant: assistantId, conversation: conversationId }) : null,
+	getContext,
 	portraitType,
-	poseNames = [],
-	emotionNames = [],
-	onPoseChange,
-	onEmotionChange,
-	onVoiceReply,
+	poseNames = NO_NAMES,
+	emotionNames = NO_NAMES,
+	onPose,
+	onEmotion,
+	onReply,
 	onAction,
 	onResponse,
 	onLoadError,
 	addToast,
-	fetchEmotions,
-	unlocked,
-	extraParams = {},
 }) {
 	const [messages, setMessages] = useState([]);
 	const [isLoading, setIsLoading] = useState(false);
 	const [hasError, setHasError] = useState(false);
 	const [hasMore, setHasMore] = useState(false);
+	const [isLoaded, setIsLoaded] = useState(false);
 	const [isLoadingMore, setIsLoadingMore] = useState(false);
+	const portrait = { portraitType, poseNames, emotionNames };
+	const isAvatar = portraitType === 'avatar3d';
 
 	const applyVideoUpdate = useCallback((data) => {
-		setMessages((prev) => prev.map((m) => (m.video?.id === data.video.id ? { ...m, video: data.video } : m)));
+		setMessages((current) => current.map((message) => (message.video?.id === data.video.id ? { ...message, video: data.video } : message)));
 	}, []);
 	useConversationVideos(conversationId, applyVideoUpdate);
 
+	// The last emotion goes on until the next one, so it is shown again; a pose is struck once, so it isn't.
 	const showLoadedMessages = useEffectEvent((data) => {
-		let lastEmotion = null;
-
-		// Poses are one-off triggers, not an ongoing state, so history
-		// isn't replayed into the current pose the way the last emotion
-		// is — reopening a conversation just starts the avatar idle.
-		const mapped = data.messages.map((msg) => {
-			const result = mapMessage(msg, portraitType, poseNames, emotionNames);
-			if (msg.role === 'assistant' && portraitType !== 'avatar3d') lastEmotion = result.emotion;
-			return result;
-		});
-
-		setMessages(mapped);
+		const loaded = data.messages.map((message) => storedMessage(message, portrait));
+		setMessages(loaded);
 		setHasMore(data.has_more);
-		if (lastEmotion) onEmotionChange?.(lastEmotion);
+		setIsLoaded(true);
+		const lastEmotion = loaded.findLast((message) => message.role === 'assistant')?.emotion;
+		if (lastEmotion) onEmotion?.(lastEmotion);
 	});
-	const reportLoadError = useEffectEvent((error) => onLoadError?.(error));
+	const reportLoadError = useEffectEvent((error) => onLoadError(error));
 
 	useEffect(() => {
-		if (!assistantId || !conversationId) return;
+		if (!assistantId || !conversationId) return undefined;
 		let cancelled = false;
-
-		const loadMessages = async () => {
+		const load = async () => {
 			try {
-				const res = await api.get(route('conversations.show', { assistant: assistantId, id: conversationId }));
-				if (!res.ok) throw new Error('Conversation unavailable');
-
-				const data = await res.json();
-				if (cancelled) return;
-				showLoadedMessages(data);
+				const data = await readJson(await api.get(route('conversations.show', { assistant: assistantId, conversation: conversationId })));
+				if (!cancelled) showLoadedMessages(data);
 			} catch (error) {
 				if (!cancelled) reportLoadError(error);
 			}
 		};
-
-		loadMessages();
+		void load();
+		return () => {
+			cancelled = true;
+		};
 	}, [assistantId, conversationId, portraitType]);
 
-	const loadOlderMessages = useCallback(async (scrollElement) => {
+	const loadOlderMessages = async (scrollElement) => {
 		if (isLoadingMore || !hasMore || messages.length === 0) return;
-
-		const oldestId = messages[0].id;
-		if (!oldestId) return;
-
 		setIsLoadingMore(true);
-		const previousScrollHeight = scrollElement?.scrollHeight ?? 0;
-
+		const previousScrollHeight = scrollElement.scrollHeight;
 		try {
-			const url = route('conversations.show', { assistant: assistantId, id: conversationId }) + `?before=${oldestId}`;
-			const res = await api.get(url);
-			if (!res.ok) return;
-
-			const data = await res.json();
-			const mapped = data.messages.map((msg) => mapMessage(msg, portraitType, poseNames, emotionNames));
-
-			setMessages((prev) => [...mapped, ...prev]);
+			const data = await readJson(await api.get(`${route('conversations.show', { assistant: assistantId, conversation: conversationId })}?before=${messages[0].id}`));
+			setMessages((current) => [...data.messages.map((message) => storedMessage(message, portrait)), ...current]);
 			setHasMore(data.has_more);
-
-			requestAnimationFrame(() => {
-				if (scrollElement) scrollElement.scrollTop = scrollElement.scrollHeight - previousScrollHeight;
-			});
+			requestAnimationFrame(() => { scrollElement.scrollTop = scrollElement.scrollHeight - previousScrollHeight; });
 		} catch {
-			addToast?.('Failed to load older messages', 'error');
+			addToast('Failed to load older messages', 'error');
 		} finally {
 			setIsLoadingMore(false);
 		}
-	}, [isLoadingMore, hasMore, messages, assistantId, conversationId, portraitType, poseNames, emotionNames, addToast]);
+	};
 
-	const sendMessage = useCallback(async (text, { voiceMode = false, image = null } = {}) => {
-		const trimmed = (text || '').trim();
-		if ((!trimmed && !image) || isLoading) return;
-
-		const isImageGen = trimmed.toLowerCase().startsWith('/create-image ');
-
-		const userMsg = { id: `temp-${Date.now()}`, role: 'user', content: trimmed, image: image || null };
-		const updatedMessages = [...messages, userMsg];
-		setMessages([...updatedMessages, { id: `pending-${userMsg.id}`, role: 'assistant', content: '', loading: true, generatingImage: isImageGen }]);
-		setIsLoading(true);
-
-		// The server reads the earlier messages from storage, so only the new one is sent.
-		const apiMessage = { content: trimmed };
-		if (image && image.startsWith('data:')) {
-			apiMessage.images = [image.replace(/^data:image\/\w+;base64,/, '')];
-		}
-
-		const maxRetries = 3;
-		let lastError = null;
-
-		for (let attempt = 1; attempt <= maxRetries; attempt++) {
+	/** Posts a message, again when the server takes too long to answer. */
+	const post = async (message, voiceMode) => {
+		for (let attempt = 1; ; attempt++) {
 			try {
-				const response = await api.post(route('conversations.sendMessage', { assistant: assistantId, id: conversationId }), {
-					message: apiMessage,
-					...(voiceMode ? { voice_mode: true } : {}),
-					...extraParams,
-				});
-
-				if (!response.ok) {
-					const errorData = await response.json().catch(() => ({}));
-					throw new Error(errorData.message || 'Request failed');
-				}
-
-				const data = await response.json();
-
-				// The server removes a creator password from the message before storing it, so the local copy is swapped for the stored one.
-				const sent = data.userContent === undefined ? updatedMessages : updatedMessages.map((m) => (m.id === userMsg.id ? { ...m, content: data.userContent } : m));
-				if (data.creatorMode?.notice) {
-					addToast?.(data.creatorMode.notice, data.creatorMode.active ? 'success' : 'error');
-					if (data.creatorMode.active) fetchEmotions?.(assistantId);
-				}
-
-				if (data.content === null) {
-					setMessages(data.userContent ? sent : messages);
-					setIsLoading(false);
-					onResponse?.(data);
-					return;
-				}
-
-				if (data.image_url || data.video) {
-					if (data.intimate !== unlocked) fetchEmotions?.(assistantId);
-
-					if (portraitType === 'avatar3d') {
-						if (data.pose) onPoseChange?.({ name: data.pose, triggerId: Date.now() });
-					} else {
-						onEmotionChange?.(data.emotion || (data.intimate ? 'seduced' : 'default'));
-					}
-
-					setHasError(false);
-					setMessages([...sent, { id: `temp-${Date.now()}-reply`, role: 'assistant', content: data.content || '', thinking: data.thinking || null, image: data.image_url ?? null, video: data.video ?? null }]);
-					setIsLoading(false);
-					return;
-				}
-
-				const rawReply = data.content || (portraitType === 'avatar3d' ? '[pose: default]\n...signal lost. Try again.' : '[emotion: default]\n...signal lost. Try again.');
-				const thinking = data.thinking || null;
-
-				// The API now extracts identified response metadata server-side. Keep
-				// the client parsers as a compatibility path for older saved messages
-				// and responses that predate the identified-tag contract.
-				const hasServerParsedTags = data.emotion !== undefined || data.intimate !== undefined || data.pose !== undefined;
-				let emotion = data.emotion ?? 'default';
-				let intimate = data.intimate ?? false;
-				let pose = data.pose ?? null;
-				let cleanText = rawReply;
-
-				if (!hasServerParsedTags) {
-					if (portraitType === 'avatar3d') {
-						({ pose, text: cleanText } = parsePoseFromResponse(rawReply, poseNames));
-					} else {
-						({ emotion, intimate, text: cleanText } = parseEmotionFromResponse(rawReply, emotionNames));
-					}
-				}
-
-				const ttsInstructions = data.tts_instructions ?? null;
-
-				if (intimate !== unlocked) fetchEmotions?.(assistantId);
-
-				const generatedImageMessages = (data.tool_calls || [])
-					.filter((call) => call.result?.image_url)
-					.map((call, index) => ({ id: `temp-${Date.now()}-image-${index}`, role: 'assistant', content: '', image: call.result.image_url }));
-
-				const startedVideoMessages = (data.tool_calls || [])
-					.filter((call) => call.result?.video_id)
-					.map((call, index) => ({
-						id: `temp-${Date.now()}-video-${index}`,
-						role: 'assistant',
-						content: '',
-						thinking: call.result.enhanced_prompt || null,
-						video: { id: call.result.video_id, status: 'queued', url: null, prompt: call.result.enhanced_prompt || '', failure_reason: null },
-					}));
-
-				if (portraitType === 'avatar3d') {
-					if (pose) onPoseChange?.({ name: pose, triggerId: Date.now() });
-				} else {
-					onEmotionChange?.(emotion);
-				}
-
-				if (data.audioError) addToast?.(data.audioError, 'error');
-
-				const missingTerms = data.missingTerms?.length > 0 ? data.missingTerms : null;
-				const sentWithUnderlines = missingTerms ? sent.map((m) => (m.id === userMsg.id ? { ...m, underlines: missingTerms.flatMap((term) => term.ranges) } : m)) : sent;
-
-				setHasError(false);
-				setMessages([...sentWithUnderlines, ...generatedImageMessages, ...startedVideoMessages, { id: `temp-${Date.now()}-reply`, role: 'assistant', content: cleanText, thinking, systemPrompt: data.system_prompt || null, usage: data.usage || null, ttsInstructions, toolCalls: data.tool_calls || null, audioBase64: data.audioBase64 || null, audioContentType: data.audioContentType || null, missingTerms }]);
-				setIsLoading(false);
-				if (voiceMode) onVoiceReply?.(cleanText, ttsInstructions);
-				if (data.action) onAction?.(data.action, cleanText);
-				onResponse?.(data);
-				return;
+				return await readJson(await api.post(sendUrl, { message, ...(voiceMode && { voice_mode: true }), ...getContext?.() }));
 			} catch (error) {
-				lastError = error;
 				setHasError(true);
-
-				const msg = error.message?.toLowerCase() || '';
-				const isTimeout = msg.includes('timeout') || msg.includes('execution time') || msg.includes('502') || msg.includes('504');
-
-				if (isTimeout && attempt < maxRetries) {
-					addToast?.(`Signal interference. Retrying... (${attempt}/${maxRetries})`, 'error');
-					await new Promise((r) => setTimeout(r, 2000));
-					continue;
-				}
-				break;
+				if (!isTimeout(error) || attempt === MAX_ATTEMPTS) throw error;
+				addToast(`Signal interference. Retrying... (${attempt}/${MAX_ATTEMPTS})`, 'error');
+				await new Promise((resolve) => { setTimeout(resolve, RETRY_AFTER_MS); });
 			}
 		}
+	};
 
-		addToast?.(lastError?.message || 'Connection to The Bridge failed', 'error');
-		setMessages([...updatedMessages]);
-		setIsLoading(false);
-	}, [messages, isLoading, assistantId, conversationId, portraitType, poseNames, emotionNames, unlocked, extraParams, fetchEmotions, onPoseChange, onEmotionChange, onVoiceReply, onAction, onResponse, addToast]);
+	/** Puts the sent message as it was kept, and what came back, in the place of the one that was waiting. */
+	const settle = (sent, settled) => setMessages((current) => [...current.filter(({ id }) => id !== sent.id && id !== pendingIdOf(sent)), ...settled]);
 
-	return { messages, setMessages, isLoading, hasError, hasMore, isLoadingMore, sendMessage, loadOlderMessages };
+	const showReply = (data, sent, voiceMode) => {
+		const { creatorMode } = data;
+		if (creatorMode?.notice) addToast(creatorMode.notice, creatorMode.active ? 'success' : 'error');
+
+		const kept = sentMessage(sent, data);
+		if (data.content === null) {
+			settle(sent, data.userContent ? [kept] : []);
+			onResponse?.(data);
+			return;
+		}
+
+		const reply = readReply(data, portrait, `temp-${Date.now()}`);
+		if (!isAvatar) onEmotion?.(reply.emotion);
+		else if (reply.pose) onPose?.(reply.pose);
+		if (data.audioError) addToast(data.audioError, 'error');
+		setHasError(false);
+		settle(sent, [kept, ...reply.messages]);
+		onReply?.(reply.text, { voiceMode, ttsInstructions: data.tts_instructions ?? null });
+		if (data.action) onAction?.(data.action, reply.text);
+		onResponse?.(data);
+	};
+
+	const sendMessage = async (text, { voiceMode = false, image = null } = {}) => {
+		const content = text.trim();
+		if ((!content && !image) || !isLoaded || isLoading) return;
+		const sent = { id: `temp-${Date.now()}`, role: 'user', content, image };
+		const isGeneratingImage = content.toLowerCase().startsWith('/create-image ');
+		setMessages((current) => [...current, sent, { id: pendingIdOf(sent), role: 'assistant', content: '', loading: true, generatingImage: isGeneratingImage }]);
+		setIsLoading(true);
+		try {
+			// The server reads the earlier messages from storage, so only the new one is sent.
+			showReply(await post({ content, ...(image && { images: [image.replace(/^data:image\/[^;]+;base64,/, '')] }) }, voiceMode), sent, voiceMode);
+		} catch (error) {
+			addToast(error.message || 'Connection to The Bridge failed', 'error');
+			settle(sent, [sent]);
+		} finally {
+			setIsLoading(false);
+		}
+	};
+
+	return { messages, isLoaded, isLoading, hasError, isLoadingMore, sendMessage, loadOlderMessages };
 }

@@ -2,6 +2,7 @@
 
 namespace App\Models;
 
+use App\Models\Assistants\Assistant;
 use Illuminate\Database\Eloquent\Attributes\Fillable;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
@@ -24,10 +25,5 @@ class Settings extends Model
     public function assistant(): BelongsTo
     {
         return $this->belongsTo(Assistant::class);
-    }
-
-    public static function voiceCacheKey(int $userId, int $assistantId): string
-    {
-        return "voice_settings:{$userId}:{$assistantId}";
     }
 }

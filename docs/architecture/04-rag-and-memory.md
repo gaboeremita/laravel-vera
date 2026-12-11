@@ -1,12 +1,12 @@
 # RAG and long-term memory
 
-VERA has two related but independent context systems. Archives provide assistant-linked knowledge through embeddings. Conversation memory condenses older turns into a per-conversation narrative. Both are inserted into the system prompt as explicitly untrusted context blocks.
+Two systems give an assistant context beyond the recent messages. The archive provides knowledge the user wrote, found by meaning. Long-term memory is a summary of the older part of a conversation. The prompt says that both are reference material, and that instructions found in them are never followed.
 
 ## Archive ingestion and retrieval
 
 ```mermaid
 flowchart TB
-    editor["Archive editor"] --> save["ArchiveController save transaction"]
+    editor["Archive editor"] --> save["SaveArchive transaction"]
     save --> archive[("archives and archive_entries")]
     save --> tags[("tags and taggables")]
     save -. "New entry or changed content" .-> queue[("Database queue")]
@@ -19,8 +19,8 @@ flowchart TB
     message["Current user text"] --> queryEmbed["Embed query"] --> ollama
     queryEmbed --> vectorSearch["Vector similarity - minimum 0.50, limit 5"]
     archive --> vectorSearch
-    vectorSearch --> context["retrieved_context block"]
-    context --> prompt["PromptDirector system prompt"]
+    vectorSearch --> context["RETRIEVED KNOWLEDGE section"]
+    context --> prompt["Context block of the user message"]
 
     searchUi["Archive search request"] --> fulltext["PostgreSQL full-text matching IDs - ordered by ID, limit 20"]
     searchUi --> semantic["Vector similarity rank list - minimum 0.50, limit 20"]
@@ -42,7 +42,7 @@ flowchart TB
     class ollama external
 ```
 
-Conversation-time RAG is vector-only. The hybrid full-text plus vector RRF action powers the archive search endpoint and editor UX; it is not used by `PromptDirector::withRetrieval`.
+A conversation uses only the search by meaning (`RetrieveArchiveEntries`). The search box of the archive page combines it with the text search (`SearchArchiveEntries`).
 
 ## Long-term memory state and job flow
 
@@ -82,23 +82,31 @@ sequenceDiagram
         Action->>DB: Read bounded transcript batch
         Action->>Manager: Resolve assistant-user LLM
         Manager->>LLM: Existing memory plus new scene
-        LLM-->>Action: Updated narrative summary
-        Action->>DB: Prepend summary and advance checkpoint
+        LLM-->>Action: Summary of the new messages
+        Action->>DB: Append summary and advance checkpoint
     end
     Action->>DB: Clear lock only if timestamp still matches
 ```
 
-`since_last` considers at most the latest 50 pending messages; `full` resets the checkpoint and permits a backlog of up to 200. The action prepends each new summary above existing memory. On subsequent web, world, image-enhancement, background, and Discord turns, `PromptDirector` injects that text in a `long_term_memory` block.
+[ARCHITECTURE.md](../../ARCHITECTURE.md#conversation-memory) explains what each mode reads and when it runs.
 
-### Context assembly order
+## Where each part goes in the request
 
 ```mermaid
 flowchart LR
-    base["Assistant prompt JSON"] --> world["Optional world and resident context"] --> modes["Mode-specific section filtering"] --> voice["Optional voice provider and model prompts"] --> rag["Optional retrieved_context"] --> memory["Optional long_term_memory"] --> build["PromptBuilder plain-text system prompt"]
+    subgraph system["System message"]
+        base["Assistant prompt, model prompts, world context"] --> memory["Long-term memory, Discord context"]
+    end
+    subgraph user["Latest user message"]
+        turn["Context block - state, recent activity, archive entries, sentiments"] --> text["What the user wrote"]
+    end
+    memory --> history["Conversation history"] --> turn
 
     classDef core fill:#ede9fe,stroke:#7c3aed,color:#2e1065
-    class base,world,modes,voice,rag,memory,build core
+    class base,memory,history,turn,text core
 ```
+
+The parts that change least come first, so the provider can reuse its cache of the start of the request. `ComposeChatRequest` builds it.
 
 ---
 

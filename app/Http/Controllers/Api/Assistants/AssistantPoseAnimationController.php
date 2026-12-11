@@ -1,0 +1,82 @@
+<?php
+
+namespace App\Http\Controllers\Api\Assistants;
+
+use App\Actions\Assistants\StorePoseAnimation;
+use App\Enums\Posture;
+use App\Http\Controllers\Controller;
+use App\Models\Assistants\AssistantUser;
+use App\Models\Assistants\Pose;
+use App\Models\Assistants\PoseAnimationFile;
+use Illuminate\Http\JsonResponse;
+use Illuminate\Http\Request;
+use Illuminate\Validation\Rule;
+
+class AssistantPoseAnimationController extends Controller
+{
+    public function store(Request $request, StorePoseAnimation $storePoseAnimation, AssistantUser $assistantUser, Pose $pose): JsonResponse
+    {
+        $assistantUser->assistant->ensureTakesPoses();
+
+        return $this->storeAnimation($request, $pose, $storePoseAnimation);
+    }
+
+    /**
+     * Uploads (creating the default pose first if it doesn't exist yet) the
+     * assistant's default pose animation — see AssistantPoseController::updateDefault.
+     */
+    public function storeDefault(Request $request, StorePoseAnimation $storePoseAnimation, AssistantUser $assistantUser): JsonResponse
+    {
+        $assistantUser->assistant->ensureTakesPoses();
+        $pose = $assistantUser->assistant->poses()->firstOrCreate(['name' => 'default', 'posture' => $this->requestedPosture($request)]);
+
+        return $this->storeAnimation($request, $pose, $storePoseAnimation);
+    }
+
+    public function destroy(AssistantUser $assistantUser, Pose $pose): JsonResponse
+    {
+        $assistantUser->assistant->ensurePosesAreEditable();
+
+        return $this->destroyAnimation($pose);
+    }
+
+    public function destroyDefault(Request $request, AssistantUser $assistantUser): JsonResponse
+    {
+        $assistantUser->assistant->ensurePosesAreEditable();
+
+        return $this->destroyAnimation($assistantUser->assistant->poses()->where('name', 'default')->where('posture', $this->requestedPosture($request))->first());
+    }
+
+    private function requestedPosture(Request $request): string
+    {
+        return $request->validate(['posture' => ['sometimes', Rule::enum(Posture::class)]])['posture'] ?? Posture::Standing->value;
+    }
+
+    private function storeAnimation(Request $request, Pose $pose, StorePoseAnimation $storePoseAnimation): JsonResponse
+    {
+        $request->validate([
+            'animation' => ['required', 'file', 'extensions:vrma,fbx', 'max:10240'],
+        ]);
+
+        $animationFile = $storePoseAnimation->handle($pose, $request->file('animation'));
+
+        return response()->json([
+            'id' => $pose->id,
+            'posture' => $pose->posture->value,
+            'animation_url' => $animationFile->url,
+            'animation_original_name' => $animationFile->original_name,
+        ], 201);
+    }
+
+    private function destroyAnimation(?Pose $pose): JsonResponse
+    {
+        $animationFile = $pose?->animationFile;
+
+        abort_if($animationFile === null, 404, 'No pose animation file found.');
+
+        $animationFile->delete();
+        PoseAnimationFile::releaseStorage($animationFile->disk, $animationFile->path);
+
+        return response()->json(['message' => 'Pose animation deleted']);
+    }
+}

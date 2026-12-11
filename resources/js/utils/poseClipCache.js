@@ -31,11 +31,6 @@ export function mixamoBaseClipFor(url, { load = (fileUrl) => new FBXLoader().loa
 	return baseClips.get(url);
 }
 
-export function clearPoseClipCache() {
-	baseClips.clear();
-	vrmAnimations.clear();
-}
-
 /**
  * A pose's animation clip fitted to one body: the body's own clip for a clip URL, otherwise from a Mixamo FBX or a VRM
  * animation file; `hovering` holds a VRM's legs in their modelled pose.

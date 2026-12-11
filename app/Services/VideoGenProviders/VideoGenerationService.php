@@ -3,30 +3,31 @@
 namespace App\Services\VideoGenProviders;
 
 use App\Enums\VideoStatus;
+use App\Exceptions\ProviderFailed;
 use App\Jobs\PollVideoGeneration;
-use App\Models\AssistantUser;
-use App\Models\Conversation;
-use App\Models\Image;
-use App\Models\Message;
-use App\Models\Video;
-use App\Models\VideoGenModel;
+use App\Models\Ai\VideoGenModel;
+use App\Models\Assistants\AssistantUser;
+use App\Models\Conversations\Conversation;
+use App\Models\Conversations\Message;
+use App\Models\Media\Image;
+use App\Models\Media\Video;
 use Illuminate\Support\Facades\URL;
 
 class VideoGenerationService
 {
     public function __construct(
-        private readonly VideoGenManager $videoGenManager = new VideoGenManager,
-        private readonly VideoGenPromptEnhancer $promptEnhancer = new VideoGenPromptEnhancer,
+        private readonly VideoGenManager $videoGenManager,
+        private readonly VideoGenPromptEnhancer $promptEnhancer,
     ) {}
 
     /**
      * @return array{description: string, duration: ?int, aspectRatio: ?string, generateAudio: ?bool}
      *
-     * @throws \RuntimeException if the description request fails
+     * @throws ProviderFailed if the description request fails
      */
     public function improveDescription(AssistantUser $assistantUser, Conversation $conversation, string $rawPrompt): array
     {
-        return $this->promptEnhancer->enhance($rawPrompt, $assistantUser, $conversation, $this->videoGenManager->resolveVideoGenModel($assistantUser));
+        return $this->promptEnhancer->enhance($rawPrompt, $assistantUser, $conversation, $this->videoGenManager->selectedModel($assistantUser));
     }
 
     /**
@@ -36,13 +37,13 @@ class VideoGenerationService
      */
     public function start(AssistantUser $assistantUser, Message $carrierMessage, string $description, array $requested, ?Image $firstFrame): Video
     {
-        $selectedModel = $this->videoGenManager->resolveVideoGenModel($assistantUser);
-        $model = $selectedModel ?? $this->videoGenManager->configuredModel();
+        $selectedModel = $this->videoGenManager->selectedModel($assistantUser);
+        $model = $selectedModel ?? $this->videoGenManager->fallbackModel();
         $defaults = $model->config ?? [];
 
         $duration = $requested['duration'] ?? $defaults['duration'] ?? null;
         $aspectRatio = $requested['aspectRatio'] ?? $defaults['aspect_ratio'] ?? null;
-        $supported = $this->videoGenManager->fromModel($model)->supportedSettings();
+        $supported = $this->videoGenManager->forModel($model)->supportedSettings();
 
         if ($supported !== null) {
             $duration = $this->closestDuration($duration, $supported->durations);
@@ -80,7 +81,7 @@ class VideoGenerationService
      */
     public function modelFor(Video $video): VideoGenModel
     {
-        return $video->model ?? $this->videoGenManager->configuredModel();
+        return $video->model ?? $this->videoGenManager->fallbackModel();
     }
 
     public function maximumWaitSeconds(Video $video): int

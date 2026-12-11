@@ -1,9 +1,9 @@
 <?php
 
-use App\Models\Assistant;
-use App\Models\Emotion;
-use App\Models\Message;
-use App\Models\Pose;
+use App\Models\Assistants\Assistant;
+use App\Models\Assistants\Emotion;
+use App\Models\Assistants\Pose;
+use App\Models\Conversations\Message;
 use App\Services\LlmResponseTagParser;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Tests\TestCase;

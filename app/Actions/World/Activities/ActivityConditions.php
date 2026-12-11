@@ -1,0 +1,134 @@
+<?php
+
+namespace App\Actions\World\Activities;
+
+use App\DTOs\World\ActivityUse;
+use App\DTOs\World\Condition;
+use App\DTOs\World\QuestSessionState;
+use App\Models\World\Inventory\Item;
+
+/**
+ * Evaluates a response's condition tree: the quest leaves about what the
+ * session holds, plus the object's own state. A narrator leaf is judged by
+ * the one narrator call of the use, so here it counts as met.
+ */
+class ActivityConditions
+{
+    public const LEAVES = ['has', 'credits', 'knows', 'acknowledged', 'flag', 'sentiment', 'questState', 'declinedTimes', 'gaveTo', 'spentWith', 'objectState', 'narrator'];
+
+    /**
+     * An empty condition always holds.
+     */
+    public function holds(?array $condition, ActivityUse $use, QuestSessionState $state): bool
+    {
+        if ($condition === null || $condition === []) {
+            return true;
+        }
+
+        $kind = array_key_first($condition);
+        $value = $condition[$kind];
+
+        return match ($kind) {
+            'all' => collect($value)->every(fn ($child) => $this->holds(is_array($child) ? $child : null, $use, $state)),
+            'any' => collect($value)->contains(fn ($child) => $this->holds(is_array($child) ? $child : null, $use, $state)),
+            'not' => ! $this->holds(is_array($value) ? $value : null, $use, $state),
+            'objectState' => $use->objectState()->has((string) $value),
+            'narrator' => true,
+            default => $state->meets($kind, $value),
+        };
+    }
+
+    /**
+     * The narrator leaves of the condition: the condition itself or the
+     * conditions that must all be met, the only places one may sit.
+     *
+     * @return array<int, array{requirement?: string, outcome?: string}>
+     */
+    public function narratorLeaves(?array $condition): array
+    {
+        if ($condition === null || $condition === []) {
+            return [];
+        }
+        $leaves = array_key_first($condition) === 'all' ? $condition['all'] : [$condition];
+
+        return collect($leaves)->filter(fn ($leaf) => is_array($leaf) && array_key_first($leaf) === 'narrator')->map(fn (array $leaf) => $leaf['narrator'])->values()->all();
+    }
+
+    /**
+     * Why the condition is not met, for the narrator, when it is an item or credits the player lacks.
+     */
+    public function unmetReason(?array $condition, ActivityUse $use, QuestSessionState $state): ?string
+    {
+        if ($condition === null || $condition === []) {
+            return null;
+        }
+
+        $kind = array_key_first($condition);
+        $value = $condition[$kind];
+
+        if ($kind === 'all') {
+            foreach ($value as $child) {
+                if (is_array($child) && ! $this->holds($child, $use, $state)) {
+                    return $this->unmetReason($child, $use, $state);
+                }
+            }
+
+            return null;
+        }
+        if ($this->holds($condition, $use, $state)) {
+            return null;
+        }
+
+        return match ($kind) {
+            'has' => 'The player does not have '.(($value['atLeast'] ?? 1) > 1 ? $value['atLeast'].' ' : 'the ').(Item::find($value['item'] ?? 0)?->name ?? 'item').' it needs.',
+            'credits' => 'The player has fewer than the '.($value['atLeast'] ?? 0).' credits it needs.',
+            default => null,
+        };
+    }
+
+    /**
+     * The ids of the items the condition names.
+     *
+     * @return array<int, int>
+     */
+    public function itemIds(?array $condition): array
+    {
+        return collect(Condition::leaves($condition))
+            ->whereIn('kind', ['has', 'gaveTo'])
+            ->map(fn (array $leaf) => (int) ($leaf['value']['item'] ?? 0))
+            ->unique()
+            ->values()
+            ->all();
+    }
+
+    /**
+     * The condition once the item is deleted from the world: the leaves
+     * naming it are dropped, and a group left empty goes with them.
+     */
+    public function withoutItem(?array $condition, int $itemId): ?array
+    {
+        if ($condition === null || $condition === []) {
+            return null;
+        }
+
+        $kind = array_key_first($condition);
+        $value = $condition[$kind];
+
+        if (in_array($kind, ['all', 'any'], true)) {
+            $kept = collect($value)->map(fn ($child) => $this->withoutItem(is_array($child) ? $child : null, $itemId))->filter()->values()->all();
+
+            return match (count($kept)) {
+                0 => null,
+                1 => $kept[0],
+                default => [$kind => $kept],
+            };
+        }
+        if ($kind === 'not') {
+            $kept = $this->withoutItem(is_array($value) ? $value : null, $itemId);
+
+            return $kept === null ? null : ['not' => $kept];
+        }
+
+        return in_array($kind, ['has', 'gaveTo'], true) && (int) ($value['item'] ?? 0) === $itemId ? null : $condition;
+    }
+}

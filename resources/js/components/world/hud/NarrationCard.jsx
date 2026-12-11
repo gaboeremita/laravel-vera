@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import { X } from 'lucide-react';
-import { isTypingTarget } from '../keyboardFocus.js';
+import { KEY_PRIORITY } from '../navigation/worldKeys.js';
+import { useKeyShortcuts } from '../../../hooks/world/useWorldKeys.js';
 
 const BASE_HOLD_MS = 4500;
 const MS_PER_CHARACTER = 45;
@@ -14,17 +15,8 @@ export default function NarrationCard({ title, narration, succeeded, changes = [
 		return () => clearTimeout(timer);
 	}, [narration]);
 
-	useEffect(() => {
-		if (leaving) return undefined;
-		const keyDown = (event) => {
-			if (isTypingTarget(event.target) || !['Enter', 'NumpadEnter', 'Escape'].includes(event.code)) return;
-			event.preventDefault();
-			event.stopImmediatePropagation();
-			setLeaving(true);
-		};
-		window.addEventListener('keydown', keyDown, true);
-		return () => window.removeEventListener('keydown', keyDown, true);
-	}, [leaving]);
+	const dismiss = () => setLeaving(true);
+	useKeyShortcuts({ confirm: dismiss, close: dismiss }, { priority: KEY_PRIORITY.panel, enabled: !leaving });
 
 	return (
 		<div className="pointer-events-auto absolute left-1/2 top-24 z-30 w-[min(34rem,70vw)] -translate-x-1/2">

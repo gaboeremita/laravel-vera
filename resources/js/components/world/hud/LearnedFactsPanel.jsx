@@ -1,5 +1,5 @@
-import { useEffect, useState } from 'react';
-import { isTypingTarget } from '../keyboardFocus.js';
+import { useState } from 'react';
+import { useModalKeys } from '../../../hooks/world/useWorldKeys.js';
 
 /** What the player has learned in the session: each fact's topic, source and what they were told. */
 export default function LearnedFactsPanel({ knownFacts, onClose }) {
@@ -7,20 +7,14 @@ export default function LearnedFactsPanel({ knownFacts, onClose }) {
 	const index = Math.min(highlighted, Math.max(0, knownFacts.length - 1));
 	const selected = knownFacts[index] ?? null;
 
-	useEffect(() => {
-		const keyDown = (event) => {
-			if (event.code === 'KeyP' || isTypingTarget(event.target)) return;
-			event.stopImmediatePropagation();
-			if (event.code === 'KeyJ' || event.code === 'Escape') { event.preventDefault(); if (!event.repeat) onClose(); return; }
-			const moves = { ArrowUp: -1, ArrowDown: 1 };
-			if (moves[event.code] !== undefined && knownFacts.length > 0) {
-				event.preventDefault();
-				setHighlighted(Math.min(knownFacts.length - 1, Math.max(0, index + moves[event.code])));
-			}
-		};
-		window.addEventListener('keydown', keyDown, true);
-		return () => window.removeEventListener('keydown', keyDown, true);
-	}, [knownFacts.length, index, onClose]);
+	const move = (step) => setHighlighted(Math.min(knownFacts.length - 1, Math.max(0, index + step)));
+	const hasFacts = knownFacts.length > 0;
+	useModalKeys({
+		close: onClose,
+		learnedFacts: onClose,
+		up: hasFacts ? () => move(-1) : null,
+		down: hasFacts ? () => move(1) : null,
+	});
 
 	return (
 		<div className="world-pause-backdrop hud-enter-fade absolute inset-0 z-30 flex items-center justify-center p-8" onClick={onClose}>

@@ -1,8 +1,9 @@
 import { useParams, useNavigate, useOutletContext } from 'react-router-dom';
 import Header from '../components/Header.jsx';
 import Toggle from '../components/common/Toggle.jsx';
-import AssistantMemoryPromptEditor from '../components/AssistantMemoryPromptEditor.jsx';
+import AssistantMemoryPromptEditor from '../components/assistants/AssistantMemoryPromptEditor.jsx';
 import useConversationMemory from '../hooks/useConversationMemory.js';
+import { pageStatus } from '../utils/pageStatus.js';
 
 export default function MemoryPage() {
 	const { id } = useParams();
@@ -33,7 +34,7 @@ export default function MemoryPage() {
 		return (
 			<>
 				<Header onBack={backToChat}
-					status={{ label: 'LOADING', color: 'text-warning', dot: '●', blink: true }}
+					status={pageStatus({ isLoading: true })}
 				>
 					<span className="text-fg-2 text-sm tracking-[0.05em]">Memory</span>
 				</Header>
@@ -50,7 +51,7 @@ export default function MemoryPage() {
 				status={
 					isLocked
 						? { label: 'SUMMARIZING', color: 'text-accent-3', dot: '●', blink: true }
-						: { label: 'WAITING', color: 'text-info', dot: '●', blink: false }
+						: pageStatus()
 				}
 			>
 				<span className="text-fg-2 text-sm tracking-[0.05em]">Memory</span>

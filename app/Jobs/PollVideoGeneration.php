@@ -6,7 +6,7 @@ use App\Contracts\VideoGenProvider;
 use App\Enums\VideoStatus;
 use App\Events\VideoGenerationFinished;
 use App\Events\VideoGenerationStatusUpdated;
-use App\Models\Video;
+use App\Models\Media\Video;
 use App\Services\VideoGenProviders\VideoGenerationService;
 use App\Services\VideoGenProviders\VideoGenManager;
 use Illuminate\Contracts\Queue\ShouldQueue;
@@ -37,7 +37,7 @@ class PollVideoGeneration implements ShouldQueue
             return;
         }
 
-        $provider = $videoGenManager->fromModel($videoGenerationService->modelFor($this->video));
+        $provider = $videoGenManager->forModel($videoGenerationService->modelFor($this->video));
 
         try {
             if ($this->video->job_id === null) {

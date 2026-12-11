@@ -3,71 +3,37 @@
 namespace App\Services\LlmProviders;
 
 use App\Contracts\LlmProvider;
-use App\Enums\AiProviderFormat;
-use App\Models\AiModel;
-use App\Models\AiProvider;
-use App\Models\AssistantUser;
-use App\Models\Settings;
+use App\Models\Ai\AiModel;
+use App\Services\Ai\ProviderManager;
 
-class LlmManager
+/**
+ * @extends ProviderManager<AiModel, LlmProvider>
+ */
+class LlmManager extends ProviderManager
 {
-    public function forAssistantUser(AssistantUser $assistantUser): LlmProvider
+    protected function modelClass(): string
     {
-        $aiModel = $this->resolveModelForAssistantUser($assistantUser);
-
-        return $aiModel ? $this->fromModel($aiModel) : $this->fromConfig();
+        return AiModel::class;
     }
 
-    /**
-     * Returns the assistant's explicitly selected `AiModel`, or null when it falls
-     * back to the config-defined default (which has no `supports_tools` flag to check).
-     */
-    public function resolveModelForAssistantUser(AssistantUser $assistantUser): ?AiModel
+    protected function settingKey(): string
     {
-        $settings = Settings::where('user_id', $assistantUser->user_id)
-            ->where('assistant_id', $assistantUser->assistant_id)
-            ->first();
-
-        $selectedModelId = $settings?->data['ai_model_id'] ?? null;
-
-        return $selectedModelId ? AiModel::with('provider')->findOrFail($selectedModelId) : null;
+        return 'ai_model_id';
     }
 
-    public function fromModel(AiModel $aiModel): LlmProvider
+    protected function configKey(): string
     {
-        $class = $aiModel->provider->format->providerClass();
-
-        return $class::fromModel($aiModel);
+        return 'ai.default';
     }
 
-    public function fromConfig(): LlmProvider
+    protected function fallbackAttributes(array $config): array
     {
-        $config = config('ai.default');
+        $settings = $config['config'];
 
-        if (! $config || ! $config['url']) {
-            throw new \InvalidArgumentException('No default LLM provider configured.');
-        }
-
-        $format = AiProviderFormat::from($config['format'] ?? 'generic');
-        $class = $format->providerClass();
-
-        $aiProvider = new AiProvider([
-            'url' => $config['url'],
-            'api_key' => $config['key'] ?? '',
-            'format' => $format,
-            'config_schema' => [
-                'thinking_key' => $config['config']['thinking_key'] ?? null,
-            ],
-        ]);
-
-        $aiModel = new AiModel([
-            'name' => $config['model'],
-            'endpoint' => $config['model'],
-            'thinking' => $config['thinking'] ?? false,
-            'config' => $config['config'] ?? [],
-        ]);
-        $aiModel->setRelation('provider', $aiProvider);
-
-        return $class::fromModel($aiModel);
+        return [
+            'thinking_key' => $settings['thinking_key'],
+            'config' => ['version' => $settings['version']],
+            'additional_config' => array_filter(['max_tokens' => $settings['max_tokens']]),
+        ];
     }
 }

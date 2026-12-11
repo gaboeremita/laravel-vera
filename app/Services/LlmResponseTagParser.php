@@ -3,7 +3,7 @@
 namespace App\Services;
 
 use App\Enums\AssistantPortraitType;
-use App\Models\Assistant;
+use App\Models\Assistants\Assistant;
 
 class LlmResponseTagParser
 {

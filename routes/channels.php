@@ -1,8 +1,8 @@
 <?php
 
-use App\Models\Conversation;
+use App\Models\Conversations\Conversation;
 use App\Models\User;
-use App\Models\WorldSession;
+use App\Models\World\Sessions\WorldSession;
 use Illuminate\Support\Facades\Broadcast;
 
 Broadcast::channel('conversation.{conversationId}', function (User $user, int $conversationId) {

@@ -1,5 +1,9 @@
+import { useModalKeys } from '../../../hooks/world/useWorldKeys.js';
+
 /** Asks the player to confirm before travelling through a passage. */
 export default function PassageConfirm({ fromRegionName, toRegionName, onConfirm, onCancel }) {
+	useModalKeys({ confirm: onConfirm, close: onCancel });
+
 	return (
 		<div className="world-pause-backdrop hud-enter-fade absolute inset-0 z-40 flex items-center justify-center">
 			<div className="flex max-w-xl flex-col items-center px-6 text-center">

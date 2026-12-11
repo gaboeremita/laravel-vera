@@ -4,7 +4,7 @@ namespace App\Contracts;
 
 use App\DTOs\VideoGenJobStatus;
 use App\DTOs\VideoGenSupportedSettings;
-use App\Models\VideoGenModel;
+use App\Models\Ai\VideoGenModel;
 
 interface VideoGenProvider
 {

@@ -3,14 +3,19 @@
 namespace Database\Seeders;
 
 use App\Enums\VoiceProviderFormat;
-use App\Models\VoiceProvider;
+use App\Models\User;
 use Illuminate\Database\Seeder;
 
 class VoiceProviderSeeder extends Seeder
 {
     public function run(): void
     {
-        $orpheus = VoiceProvider::updateOrCreate(
+        User::query()->each(fn (User $user) => $this->seedFor($user));
+    }
+
+    private function seedFor(User $user): void
+    {
+        $orpheus = $user->voiceProviders()->updateOrCreate(
             ['name' => 'Orpheus'],
             [
                 'url' => 'http://127.0.0.1:5005/v1/audio/speech',
@@ -31,7 +36,7 @@ class VoiceProviderSeeder extends Seeder
             ]
         );
 
-        $kitten = VoiceProvider::updateOrCreate(
+        $kitten = $user->voiceProviders()->updateOrCreate(
             ['name' => 'KittenTTS'],
             [
                 'url' => 'http://127.0.0.1:8005/v1/audio/speech',
@@ -53,12 +58,12 @@ class VoiceProviderSeeder extends Seeder
             ]
         );
 
-        $openaiTts = VoiceProvider::updateOrCreate(
+        $openaiTts = $user->voiceProviders()->updateOrCreate(
             ['name' => 'OpenAI TTS'],
             [
                 'url' => 'https://api.openai.com/v1/audio/speech',
                 'format' => VoiceProviderFormat::OpenAiTts,
-                'api_key' => env('OPENAI_API_KEY'),
+                'api_key' => config('services.openai.key'),
                 'instructions' => 'Requires an OpenAI API key. Add OPENAI_API_KEY to your .env file.',
             ]
         );
@@ -72,12 +77,12 @@ class VoiceProviderSeeder extends Seeder
             ]
         );
 
-        $deepgram = VoiceProvider::updateOrCreate(
+        $deepgram = $user->voiceProviders()->updateOrCreate(
             ['name' => 'Deepgram'],
             [
                 'url' => 'https://api.deepgram.com',
                 'format' => VoiceProviderFormat::Deepgram,
-                'api_key' => env('DEEPGRAM_API_KEY'),
+                'api_key' => config('services.deepgram.key'),
                 'instructions' => 'Requires a Deepgram API key. Add DEEPGRAM_API_KEY to your .env file.',
             ]
         );
@@ -156,12 +161,12 @@ class VoiceProviderSeeder extends Seeder
             ]
         );
 
-        $elevenLabs = VoiceProvider::updateOrCreate(
+        $elevenLabs = $user->voiceProviders()->updateOrCreate(
             ['name' => 'ElevenLabs'],
             [
                 'url' => 'https://api.elevenlabs.io/v1/text-to-speech',
                 'format' => VoiceProviderFormat::ElevenLabs,
-                'api_key' => env('ELEVENLABS_API_KEY'),
+                'api_key' => config('services.elevenlabs.key'),
                 'instructions' => "Requires an ElevenLabs API key. Add ELEVENLABS_API_KEY to your .env file.\n\n"
                     ."The seeded voices below are ElevenLabs' legacy Default voices, which ElevenLabs is retiring on Dec 31, 2026. "
                     .'Grab current voice IDs from your Voice Library (elevenlabs.io/app/voice-library) and add them as models below.',

@@ -1,42 +1,17 @@
-import { useState, useEffect } from 'react';
 import { route } from 'ziggy-js';
-import { api } from '../utils/api.js';
+import { api, ensureOk, readJson } from '../utils/api.js';
+import { reportChange } from '../utils/reportChange.js';
+import useServerData from './useServerData.js';
+
+const loadAssistants = async () => readJson(await api.get(route('assistants.index')));
 
 export default function useAssistants(addToast) {
-	const [assistants, setAssistants] = useState([]);
-	const [isLoading, setIsLoading] = useState(true);
+	const { data: assistants, setData: setAssistants, isLoading } = useServerData(loadAssistants, { initial: [], failure: 'Failed to load assistants', addToast });
 
-	useEffect(() => {
-		const load = async () => {
-			try {
-				const res = await api.get(route('assistants.index'));
-				if (!res.ok) throw new Error('Failed to load assistants');
-				const data = await res.json();
-				setAssistants(data);
-			} catch(e) {
-				console.error('Failed to load assistants:', e);
-				addToast('Failed to load assistants', 'error');
-			} finally {
-				setIsLoading(false);
-			}
-		};
-		void load();
-	}, [addToast]);
+	const deleteAssistant = (id) => reportChange(addToast, { success: 'Assistant deleted', failure: 'Failed to delete assistant' }, async () => {
+		await ensureOk(await api.delete(route('assistants.destroy', { assistant: id })));
+		setAssistants((current) => current.filter((assistant) => assistant.id !== id));
+	});
 
-	const deleteAssistant = async (id) => {
-		try {
-			const res = await api.delete(route('assistants.destroy', { id }));
-			if (!res.ok) throw new Error('Delete failed');
-			setAssistants((prev) => prev.filter((a) => a.id !== id));
-			addToast('Assistant deleted', 'success');
-		} catch {
-			addToast('Failed to delete assistant', 'error');
-		}
-	};
-
-	return {
-		assistants,
-		isLoading,
-		deleteAssistant,
-	};
+	return { assistants, isLoading, deleteAssistant };
 }

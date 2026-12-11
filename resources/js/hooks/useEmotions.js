@@ -1,11 +1,11 @@
-import { useState } from "react";
+import { useState } from 'react';
 import { route } from 'ziggy-js';
-import { api } from "../utils/api";
+import { api, readJson } from '../utils/api.js';
 
-export function useEmotions() {
+/** The active assistant's expressions, poses and kind of portrait. */
+export function useEmotions(addToast) {
 	const [emotions, setEmotions] = useState([]);
 	const [poses, setPoses] = useState([]);
-	const [emotionsLoaded, setEmotionsLoaded] = useState(false);
 	const [portraitType, setPortraitType] = useState('image');
 	const [vrmUrl, setVrmUrl] = useState(null);
 	const [hovers, setHovers] = useState(false);
@@ -13,17 +13,15 @@ export function useEmotions() {
 
 	const fetchEmotions = async (assistantId) => {
 		try {
-			const res = await api.get(route('emotions.index', { assistant: assistantId }));
-			const data = await res.json();
+			const data = await readJson(await api.get(route('emotions.index', { assistant: assistantId })));
 			setEmotions(data.emotions ?? []);
 			setPoses(data.poses ?? []);
 			setPortraitType(data.portrait_type ?? 'image');
 			setVrmUrl(data.vrm_url ?? null);
 			setHovers(data.hovers === true);
 			setShimmers(data.shimmers === true);
-			setEmotionsLoaded(true);
-		} catch {
-			// silent fail
+		} catch (error) {
+			addToast(error.message || 'Failed to load the expressions', 'error');
 		}
 	};
 
@@ -50,10 +48,8 @@ export function useEmotions() {
 	};
 
 	return {
-		emotions,
 		poses,
 		emotionNames,
-		emotionsLoaded,
 		fetchEmotions,
 		getImageUrl,
 		getVideoUrl,

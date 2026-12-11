@@ -1,5 +1,8 @@
 <!--
 Sync Impact Report
+Version change: 1.1.0 → 1.1.1 (Principle VIII names current example files)
+
+Prior report (1.1.0):
 Version change: 1.0.0 → 1.1.0 (new principle added)
 Modified principles: n/a
 Added sections:
@@ -111,10 +114,10 @@ exposed via context or props) gets flagged even when invoked correctly.
 **Rationale**: `eslint-plugin-react-hooks` v7's compiler-derived rules
 (`set-state-in-effect`, `purity`) reject this codebase's previous idioms for
 both cases, and neither failure mode is obvious from the error message
-alone — both took real debugging effort to work out (see
-`ConversationList.jsx`, `Portrait.jsx`, `VoiceModelAccordion.jsx`, and
-`ChatPage.jsx` for the render-time-derivation pattern; `AssistantLayout.jsx`
-for the effect-local-closure requirement). Writing it down here means it
+alone — both took real debugging effort to work out (see `Portrait.jsx`,
+`VoiceModelAccordion.jsx`, and `AgentProgressIndicator.jsx` for the
+render-time-derivation pattern; `useServerData.js` for the
+effect-local-closure requirement). Writing it down here means it
 gets applied going forward instead of re-discovered by trial and error.
 
 ## Quality Gates
@@ -146,4 +149,4 @@ technical plans against this constitution before implementation begins;
 deviation from a principle MUST be justified explicitly in that plan or the
 plan MUST be revised to comply.
 
-**Version**: 1.1.0 | **Ratified**: 2026-08-23 | **Last Amended**: 2026-08-23
+**Version**: 1.1.1 | **Ratified**: 2026-08-23 | **Last Amended**: 2026-12-10

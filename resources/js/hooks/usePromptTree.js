@@ -1,194 +1,45 @@
-import { useState } from 'react';
+import { useCallback, useState } from 'react';
+import { parsePromptJson, sectionsOrNull } from '../utils/promptTree.js';
+import { reportChange } from '../utils/reportChange.js';
 
 /**
- * Generic prompt-tree editing state, extracted from usePrompt.js.
- * Same tree operations, but persistence is left to the caller via onSave —
- * used for any JSON prompt tree that isn't the assistant's own prompt.
+ * A prompt being edited, in a form or as JSON text. Valid JSON updates the
+ * sections as it is typed. `edit` takes a function from `promptTree.js` and the
+ * arguments after its tree. Without `onSave` there is no `save`, and the caller
+ * sends the sections with its own form.
  */
-export default function usePromptTree(initialValue, onSave, addToast) {
-	const [sections, setSections] = useState(
-		initialValue && Object.keys(initialValue).length > 0 ? initialValue : null
-	);
+export default function usePromptTree(initialSections, { onSave = null, addToast } = {}) {
+	const [sections, setSections] = useState(sectionsOrNull(initialSections));
+	const [jsonText, setJsonText] = useState(null);
 	const [isSaving, setIsSaving] = useState(false);
+	const isEditingJson = jsonText !== null;
 
-	const setValueAtPath = (path, value) => {
-		setSections((prev) => {
-			const updated = structuredClone(prev);
-			let node = updated;
+	const replaceSections = useCallback((next) => {
+		setSections(sectionsOrNull(next));
+		setJsonText(null);
+	}, []);
 
-			for (let i = 0; i < path.length - 1; i++) {
-				node = node[path[i]];
-			}
+	const edit = (change, ...details) => setSections((tree) => change(tree, ...details));
 
-			node[path[path.length - 1]] = value;
-			return updated;
-		});
+	const editJson = (text) => {
+		setJsonText(text);
+		const parsed = parsePromptJson(text);
+		if (!parsed.error) setSections(parsed.sections);
 	};
 
-	const addKey = (parentPath, key, type) => {
-		const defaultValues = {
-			string: '',
-			list: [''],
-			object: {},
-		};
-
-		setSections((prev) => {
-			const updated = structuredClone(prev ?? {});
-			let node = updated;
-
-			for (const segment of parentPath) {
-				node = node[segment];
-			}
-
-			node[key] = defaultValues[type];
-			return updated;
-		});
-	};
-
-	const removeKey = (path) => {
-		setSections((prev) => {
-			const updated = structuredClone(prev);
-			let node = updated;
-
-			for (let i = 0; i < path.length - 1; i++) {
-				node = node[path[i]];
-			}
-
-			delete node[path[path.length - 1]];
-			return updated;
-		});
-	};
-
-	const renameKey = (path, newKey) => {
-		setSections((prev) => {
-			const updated = structuredClone(prev);
-			let node = updated;
-
-			for (let i = 0; i < path.length - 1; i++) {
-				node = node[path[i]];
-			}
-
-			const oldKey = path[path.length - 1];
-			if (oldKey === newKey) return prev;
-
-			const rebuilt = {};
-			for (const [k, v] of Object.entries(node)) {
-				rebuilt[k === oldKey ? newKey : k] = v;
-			}
-
-			if (path.length === 1) {
-				return rebuilt;
-			}
-
-			let parent = updated;
-			for (let i = 0; i < path.length - 2; i++) {
-				parent = parent[path[i]];
-			}
-			parent[path[path.length - 2]] = rebuilt;
-
-			return updated;
-		});
-	};
-
-	const addListItem = (path) => {
-		setSections((prev) => {
-			const updated = structuredClone(prev);
-			let node = updated;
-
-			for (const segment of path) {
-				node = node[segment];
-			}
-
-			node.push('');
-			return updated;
-		});
-	};
-
-	const removeListItem = (path, index) => {
-		setSections((prev) => {
-			const updated = structuredClone(prev);
-			let node = updated;
-
-			for (const segment of path) {
-				node = node[segment];
-			}
-
-			node.splice(index, 1);
-			return updated;
-		});
-	};
-
-	const updateListItem = (path, index, value) => {
-		setSections((prev) => {
-			const updated = structuredClone(prev);
-			let node = updated;
-
-			for (const segment of path) {
-				node = node[segment];
-			}
-
-			node[index] = value;
-			return updated;
-		});
-	};
-
-	const save = async () => {
-		setIsSaving(true);
-
-		try {
-			await onSave(sections ?? {});
-			addToast?.('Prompt saved', 'success');
-		} catch (e) {
-			addToast?.(e.message || 'Failed to save prompt', 'error');
-		} finally {
-			setIsSaving(false);
-		}
-	};
-
-	const saveFromJson = async (json) => {
-		let parsed;
-		try {
-			parsed = JSON.parse(json);
-		} catch {
-			addToast?.('Invalid JSON', 'error');
-			return;
-		}
-
-		setIsSaving(true);
-
-		try {
-			await onSave(parsed);
-			setSections(parsed && Object.keys(parsed).length > 0 ? parsed : null);
-			addToast?.('Prompt saved', 'success');
-		} catch (e) {
-			addToast?.(e.message || 'Failed to save prompt', 'error');
-		} finally {
-			setIsSaving(false);
-		}
-	};
-
-	const destroy = async () => {
-		try {
-			await onSave(null);
-			setSections(null);
-			addToast?.('Prompt cleared', 'success');
-		} catch (e) {
-			addToast?.(e.message || 'Failed to clear prompt', 'error');
-		}
-	};
+	const save = () => reportChange(addToast, { success: 'Prompt saved', failure: 'Failed to save prompt', setIsBusy: setIsSaving }, () => onSave(sections ?? {}));
 
 	return {
 		sections,
+		replaceSections,
+		edit,
+		isEditingJson,
+		jsonText,
+		jsonError: isEditingJson ? parsePromptJson(jsonText).error : undefined,
+		editJson,
+		openJson: () => setJsonText(JSON.stringify(sections ?? {}, null, 2)),
+		closeJson: () => setJsonText(null),
+		save: onSave ? save : null,
 		isSaving,
-		setValueAtPath,
-		addKey,
-		removeKey,
-		renameKey,
-		addListItem,
-		removeListItem,
-		updateListItem,
-		save,
-		saveFromJson,
-		destroy,
 	};
 }

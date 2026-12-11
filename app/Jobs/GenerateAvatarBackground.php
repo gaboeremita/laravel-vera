@@ -3,8 +3,8 @@
 namespace App\Jobs;
 
 use App\Events\AvatarBackgroundStatusUpdated;
-use App\Models\AssistantUser;
-use App\Models\Conversation;
+use App\Models\Assistants\AssistantUser;
+use App\Models\Conversations\Conversation;
 use App\Services\AvatarBackground\AvatarBackgroundService;
 use Illuminate\Contracts\Queue\ShouldQueue;
 use Illuminate\Foundation\Bus\Dispatchable;

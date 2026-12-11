@@ -3,8 +3,9 @@
 namespace App\Services\AvatarBackground;
 
 use App\DTOs\ImageGenResult;
-use App\Models\AssistantUser;
-use App\Models\Conversation;
+use App\Exceptions\ProviderFailed;
+use App\Models\Assistants\AssistantUser;
+use App\Models\Conversations\Conversation;
 use App\Services\ImageGenProviders\ImageGenManager;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Str;
@@ -12,14 +13,14 @@ use Illuminate\Support\Str;
 class AvatarBackgroundService
 {
     public function __construct(
-        private readonly ImageGenManager $imageGenManager = new ImageGenManager,
-        private readonly AvatarBackgroundPromptEnhancer $promptEnhancer = new AvatarBackgroundPromptEnhancer,
+        private readonly ImageGenManager $imageGenManager,
+        private readonly AvatarBackgroundPromptEnhancer $promptEnhancer,
     ) {}
 
     /**
      * @return array{floor_url: string, surroundings_url: string, source_description: string}
      *
-     * @throws \RuntimeException if enhancement or generation fails
+     * @throws ProviderFailed if enhancement or generation fails
      */
     public function generate(AssistantUser $assistantUser, Conversation $conversation, string $rawDescription): array
     {

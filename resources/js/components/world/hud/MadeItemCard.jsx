@@ -1,26 +1,11 @@
-import { useEffect } from 'react';
-import { isTypingTarget } from '../keyboardFocus.js';
+import { useModalKeys } from '../../../hooks/world/useWorldKeys.js';
 
 /**
  * Something a resident made, shown whole: its picture at full size, its
- * name, who made it and what it is. Pass captureKeys as false when the
- * panel underneath handles Enter and Esc for it.
+ * name, who made it and what it is.
  */
-export default function MadeItemCard({ item, onKeep, captureKeys = true }) {
-	useEffect(() => {
-		if (!captureKeys) return undefined;
-		const keyDown = (event) => {
-			if (isTypingTarget(event.target) || event.code === 'KeyP') return;
-			event.stopImmediatePropagation();
-			if (event.repeat) return;
-			if (event.code === 'Enter' || event.code === 'NumpadEnter' || event.code === 'Escape') {
-				event.preventDefault();
-				onKeep();
-			}
-		};
-		window.addEventListener('keydown', keyDown, true);
-		return () => window.removeEventListener('keydown', keyDown, true);
-	}, [captureKeys, onKeep]);
+export default function MadeItemCard({ item, onKeep }) {
+	useModalKeys({ confirm: onKeep, close: onKeep });
 
 	return (
 		<div className="world-pause-backdrop hud-enter-fade absolute inset-0 z-40 flex items-center justify-center p-8" onClick={(event) => { event.stopPropagation(); onKeep(); }}>

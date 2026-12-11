@@ -1,14 +1,13 @@
 import { useEffect, useState } from 'react';
 import { route } from 'ziggy-js';
-import { api } from '../utils/api.js';
+import { api, readJson } from '../utils/api.js';
 import echo from '../echo.js';
 
 export default function useAvatarBackground(assistantId, conversationId, active) {
 	const [background, setBackground] = useState(null);
 	const [inProgress, setInProgress] = useState(false);
 
-	// active turning false stops listening but keeps the last known background
-	// visible, computed here instead of in the effect below (Constitution Principle VIII).
+	// Turning inactive stops listening and keeps the last known background visible.
 	const [wasActive, setWasActive] = useState(active);
 	if (active !== wasActive) {
 		setWasActive(active);
@@ -26,20 +25,15 @@ export default function useAvatarBackground(assistantId, conversationId, active)
 			if (data.background) setBackground(data.background);
 		};
 
-		// One-off fetch for the state as of mount (e.g. a generation already
-		// finished before this page loaded) — everything after that arrives
-		// via the broadcast below instead of polling.
-		(async () => {
+		// The broadcast below only brings what changes from now on.
+		const load = async () => {
 			try {
-				const res = await api.get(
-					route('conversations.avatar-background', { assistant: assistantId, id: conversationId })
-				);
-				if (!res.ok || cancelled) return;
-				applyStatus(await res.json());
-			} catch (err) {
-				console.error('[useAvatarBackground] initial fetch failed', err);
+				applyStatus(await readJson(await api.get(route('conversations.avatar-background', { assistant: assistantId, conversation: conversationId }))));
+			} catch (error) {
+				console.error('[useAvatarBackground] could not load the background', error);
 			}
-		})();
+		};
+		void load();
 
 		const channelName = `conversation.${conversationId}`;
 		const channel = echo.private(channelName);

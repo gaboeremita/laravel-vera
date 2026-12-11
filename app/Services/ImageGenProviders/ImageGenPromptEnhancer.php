@@ -2,11 +2,13 @@
 
 namespace App\Services\ImageGenProviders;
 
-use App\Directors\PromptDirector;
-use App\Models\AssistantUser;
-use App\Models\Conversation;
-use App\Models\ImageGenModel;
+use App\Actions\ComposeGenerationRequest;
+use App\Exceptions\ProviderFailed;
+use App\Models\Ai\ImageGenModel;
+use App\Models\Assistants\AssistantUser;
+use App\Models\Conversations\Conversation;
 use App\Services\LlmProviders\LlmManager;
+use Illuminate\Support\Facades\Log;
 
 class ImageGenPromptEnhancer
 {
@@ -17,89 +19,27 @@ class ImageGenPromptEnhancer
         Respond with the enhanced image prompt only. No in-character reply, no preamble, no explanation.
         PROMPT;
 
-    private const HISTORY_LIMIT = 20;
+    public function __construct(
+        private readonly LlmManager $llmManager,
+        private readonly ComposeGenerationRequest $composeGenerationRequest,
+    ) {}
 
     /**
-     * @throws \RuntimeException if the underlying LLM request fails
+     * @throws ProviderFailed if the underlying LLM request fails
      */
     public function enhance(string $rawPrompt, AssistantUser $assistantUser, Conversation $conversation, ?ImageGenModel $imageGenModel = null): string
     {
-        $llm = (new LlmManager)->forAssistantUser($assistantUser);
+        $response = $this->llmManager->forAssistantUser($assistantUser)->chat(
+            messages: $this->composeGenerationRequest->handle($assistantUser, $conversation, self::TASK_INSTRUCTION, $rawPrompt, $imageGenModel),
+        );
+        $prompt = trim($response->content);
 
-        $systemPrompt = $this->buildSystemPrompt($assistantUser, $conversation, $rawPrompt, $imageGenModel);
-        $history = $this->recentHistory($conversation);
+        if ($prompt === '') {
+            Log::warning('The image description came back empty; using the request as written.', ['conversation_id' => $conversation->id]);
 
-        $response = $llm->chat(messages: [
-            ['role' => 'system', 'content' => $systemPrompt],
-            ...$history,
-            ['role' => 'user', 'content' => $rawPrompt],
-        ]);
-
-        return trim($response->content) ?: $rawPrompt;
-    }
-
-    private function buildSystemPrompt(AssistantUser $assistantUser, Conversation $conversation, string $rawPrompt, ?ImageGenModel $imageGenModel): string
-    {
-        $director = (new PromptDirector($assistantUser->assistant->prompt))
-            ->except(['emotion tags', 'secret trigger', 'creator mode', 'voice mode', 'OOC mode', 'image handling', 'style rules']);
-
-        $archive = $assistantUser->assistant->archive;
-        if ($archive) {
-            $director->withRetrieval($rawPrompt, $archive->id);
+            return $rawPrompt;
         }
 
-        $director->withLongTermMemory($conversation);
-
-        foreach ($this->additionalPrompts($imageGenModel) as $additionalPrompt) {
-            $director->append('image generation instructions', $additionalPrompt);
-        }
-
-        return $director->build()->fullText()."\n\n".self::TASK_INSTRUCTION;
-    }
-
-    /**
-     * Skips the most recent message: it's the raw /create-image command itself,
-     * already persisted before this runs, and is re-appended separately as the final turn.
-     *
-     * @return array<int, array{role: string, content: string}>
-     */
-    private function recentHistory(Conversation $conversation): array
-    {
-        return $conversation->messages()
-            ->whereIn('role', ['user', 'assistant'])
-            ->whereNotNull('content')
-            ->where('content', '!=', '')
-            ->orderByDesc('created_at')
-            ->skip(1)
-            ->take(self::HISTORY_LIMIT)
-            ->get(['role', 'content'])
-            ->reverse()
-            ->values()
-            ->map(fn ($m) => ['role' => $m->role, 'content' => $m->content ?? ''])
-            ->all();
-    }
-
-    /**
-     * @return string[]
-     */
-    private function additionalPrompts(?ImageGenModel $imageGenModel): array
-    {
-        if (! $imageGenModel) {
-            return [];
-        }
-
-        return array_filter([
-            $this->stringifyPrompt($imageGenModel->provider->prompt ?? null),
-            $this->stringifyPrompt($imageGenModel->prompt ?? null),
-        ]);
-    }
-
-    private function stringifyPrompt(mixed $prompt): ?string
-    {
-        if (empty($prompt)) {
-            return null;
-        }
-
-        return is_array($prompt) ? implode("\n", $prompt) : (string) $prompt;
+        return $prompt;
     }
 }

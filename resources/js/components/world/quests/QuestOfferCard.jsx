@@ -1,0 +1,32 @@
+import { useModalKeys } from '../../../hooks/world/useWorldKeys.js';
+
+/** A giver offers the player a quest: its title, giver and description, to accept or leave for now. */
+export default function QuestOfferCard({ offer, isAnswering, onAccept, onDecline }) {
+	useModalKeys({ confirm: isAnswering ? null : onAccept, close: isAnswering ? null : onDecline });
+
+	return (
+		<div className="world-pause-backdrop hud-enter-fade absolute inset-0 z-40 flex items-center justify-center">
+			<div className="flex max-w-xl flex-col items-center px-6 text-center">
+				<div className="world-hud-label hud-enter-fade flex items-center gap-3">
+					<span className="h-px w-10 bg-gradient-to-r from-transparent to-accent" />
+					<span>NEW QUEST AVAILABLE</span>
+					<span className="h-px w-10 bg-gradient-to-l from-transparent to-accent" />
+				</div>
+				<h2 className="hud-enter-wipe world-hud-glow mt-4 font-display text-3xl font-semibold uppercase" style={{ letterSpacing: '0.12em' }}>{offer.questTitle}</h2>
+				<p className="hud-enter-rise mt-2 text-fg-3 text-[0.7rem] hud-text tracking-[calc(var(--hud-label-tracking)*0.875)]" style={{ animationDelay: '80ms' }}>FROM <span className="text-accent">{offer.giver.toUpperCase()}</span></p>
+				{offer.description && <p className="hud-enter-rise mt-4 text-fg-1 text-sm leading-relaxed" style={{ animationDelay: '120ms' }}>{offer.description}</p>}
+				<span className="hud-enter-rule mt-5 hud-rule hud-rule-center w-80 origin-center hud-glow-lg" />
+				<div className="hud-enter-rise mt-6 flex items-center gap-3" style={{ animationDelay: '200ms' }}>
+					<button type="button" onClick={onAccept} disabled={isAnswering} className="world-hud-panel hud-primary relative flex items-center gap-3 px-5 py-2 text-[0.7rem] hud-text tracking-[calc(var(--hud-label-tracking)*1)] hover:text-accent cursor-pointer disabled:opacity-40 disabled:cursor-default">
+						<span className="world-hud-key">ENTER</span>
+						<span>ACCEPT</span>
+					</button>
+					<button type="button" onClick={onDecline} disabled={isAnswering} className="world-hud-panel relative flex items-center gap-3 px-5 py-2 text-fg-2 text-[0.7rem] hud-text tracking-[calc(var(--hud-label-tracking)*1)] hover:text-fg-1 cursor-pointer disabled:opacity-40">
+						<span className="world-hud-key">ESC</span>
+						<span>NOT NOW</span>
+					</button>
+				</div>
+			</div>
+		</div>
+	);
+}

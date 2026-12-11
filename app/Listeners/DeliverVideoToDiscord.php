@@ -4,11 +4,11 @@ namespace App\Listeners;
 
 use App\Enums\VideoStatus;
 use App\Events\VideoGenerationFinished;
-use App\Models\Conversation;
-use App\Models\Video;
+use App\Models\Conversations\Conversation;
+use App\Models\Media\Video;
+use App\Services\DiscordService;
 use Illuminate\Contracts\Queue\ShouldQueue;
 use Illuminate\Queue\InteractsWithQueue;
-use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Log;
 use RuntimeException;
 use Throwable;
@@ -20,6 +20,8 @@ class DeliverVideoToDiscord implements ShouldQueue
     public int $tries = 6;
 
     public int $timeout = 200;
+
+    public function __construct(private readonly DiscordService $discordService) {}
 
     /**
      * @return list<int>
@@ -43,16 +45,12 @@ class DeliverVideoToDiscord implements ShouldQueue
             return;
         }
 
-        $apiConfig = config('ai.discord');
-
-        $response = Http::timeout($apiConfig['delivery_timeout'])
-            ->withHeaders(['X-Internal-Secret' => $apiConfig['api_secret']])
-            ->post("{$apiConfig['api_url']}/assistants/{$event->assistantId}/channels/{$conversation->discord_channel_id}/videos", [
-                'replyToMessageId' => $this->replyTarget($video),
-                ...($video->status === VideoStatus::Completed
-                    ? ['videoUrl' => $video->url]
-                    : ['failureReason' => $video->failure_reason]),
-            ]);
+        $response = $this->discordService->sendVideo($event->assistantId, $conversation->discord_channel_id, [
+            'replyToMessageId' => $this->replyTarget($video),
+            ...($video->status === VideoStatus::Completed
+                ? ['videoUrl' => $video->url]
+                : ['failureReason' => $video->failure_reason]),
+        ]);
 
         if ($response->successful()) {
             return;

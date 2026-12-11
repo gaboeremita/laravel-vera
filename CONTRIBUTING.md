@@ -19,9 +19,17 @@ npm run build
 
 # Format PHP code
 ./vendor/bin/pint
+```
 
-# Run the queue worker (needed for archive embeddings)
-php artisan queue:work
+The [queue worker](./README.md#queue-worker) and Reverb have to run for background work and live updates; `composer run dev` starts both.
+
+CI runs these checks on every pull request:
+
+```bash
+vendor/bin/pint --test
+php artisan test --compact
+npm run lint
+node --test 'tests/Unit/**/*.test.js'
 ```
 
 ## Code Conventions
@@ -32,12 +40,12 @@ php artisan queue:work
 - Use PHP 8 constructor property promotion wherever possible.
 - Declare explicit return types and parameter type hints on all methods.
 - Prefer PHPDoc blocks over inline comments. Reserve inline comments for genuinely non-obvious logic.
-- Use `TitleCase` for Enum keys: `case Anthropic = 'anthropic'`, not `case ANTHROPIC`.
+- Use `TitleCase` for Enum keys: `case Anthropic = 'anthropic'`.
 - Use curly braces for all control structures, even single-line bodies.
 
 ### Naming
 
-- Variables and methods should be descriptive: `$isRegisteredForDiscounts`, not `$discount`.
+- Variables and methods have descriptive names, such as `$isRegisteredForDiscounts`.
 - Controller methods follow Laravel's resource naming: `index`, `show`, `store`, `update`, `destroy`.
 - Actions (in `app/Actions/`) are single-purpose and named for what they do: `BuildArchiveFile`.
 - Builders (in `app/Builders/`) use a fluent interface and end with `build()`.
@@ -45,31 +53,42 @@ php artisan queue:work
 
 ### Frontend (React)
 
-- Prettier is configured — run it before committing.
+- ESLint checks the code: `npm run lint`.
 - Components live in `resources/js/components/`. Check for an existing one before writing a new one.
 - Pages live in `resources/js/pages/`. Each page maps to a route in `app.jsx`.
-- Hooks live in `resources/js/hooks/`. Custom hooks encapsulate all API interaction and state — pages and components should not call `fetch` directly.
-- Use `resources/js/utils/api.js` for all API calls — it handles Sanctum CSRF and credentials automatically.
+- Hooks live in `resources/js/hooks/`. They hold the state and API calls that pages and components use.
+- Use `resources/js/utils/api.js` for all API calls. It sends the CSRF token and the session cookie.
 
-## Directory Structure
+## Where Code Goes
 
-Stick to the existing directory layout. Do not create new top-level directories under `app/` without discussion. The key directories and their roles:
+[ARCHITECTURE.md](./ARCHITECTURE.md#where-code-lives) has the map of the folders. Don't add a folder directly under `app/` without discussing it first.
 
-| Directory | Purpose |
+A controller method reads the request, calls what does the work and returns the response. Everything else has its own place:
+
+| Code that | Goes in |
 |---|---|
-| `app/Actions/` | Single-responsibility action classes |
-| `app/Builders/` | Fluent builder classes (no side effects) |
-| `app/Contracts/` | Interfaces |
-| `app/Directors/` | Orchestrate builders; own assembly logic |
-| `app/DTOs/` | Data transfer objects (readonly value holders) |
-| `app/Enums/` | PHP 8 backed enums |
-| `app/Http/Controllers/Api/` | API controllers (all Sanctum-protected) |
-| `app/Jobs/` | Queued jobs (async work) |
-| `app/Models/` | Eloquent models |
-| `app/Retrieval/` | Vector retrieval / RAG services |
-| `app/Rules/` | Custom validation rules |
-| `app/Services/LlmProviders/` | LLM provider implementations |
-| `app/Traits/` | Shared controller traits |
+| Checks the input | A form request in `app/Http/Requests`, or the method itself for a rule or two |
+| Loads a record from the address and checks who owns it | `AppServiceProvider::bindRouteRecords()` |
+| Refuses a request in a controller | `abort_if()` or `abort_unless()` with a status and a message |
+| Does an operation with several steps, or one used in two places | An action in `app/Actions` |
+| Builds a response used in two places | A resource in `app/Http/Resources` |
+| Turns a failure into a response | The exception, extending `RequestRejected`, or `ProviderFailed` for an outside service that failed |
+| Runs in the background | A job in `app/Jobs` |
+
+For a small function that helps other code:
+
+1. Used by one class: a private method of that class.
+2. About a model's data: a method of that model.
+3. About other structured data: a class for that data in `app/DTOs`, such as `RegionLayout` or `Condition`.
+4. Anything else used in several places: `app/Helpers`.
+
+Five more rules:
+
+- Build a new feature like its closest existing sibling, and share code between them instead of copying it.
+- Organize by domain. Code for worlds goes in the `World` folder of each layer, in the subfolder of its topic.
+- Receive what a class needs through its constructor or method.
+- Keep related methods together in one class. Split a class when its parts change for different reasons.
+- Add an interface or a pattern when there are already two cases that need it.
 
 ## Testing
 
@@ -95,25 +114,28 @@ php artisan make:test --pest --unit SomeUnitTest
 
 ## Adding a New LLM Provider
 
-1. Create a class in `app/Services/LlmProviders/` implementing `App\Contracts\LlmProvider`.
-2. Add a new case to `app/Enums/AiProviderFormat` and map it to the new class in `providerClass()`.
-3. The new format will automatically be available in the Providers UI.
+1. Create a class in `app/Services/LlmProviders/` that implements `App\Contracts\LlmProvider`.
+2. Add a case to `app/Enums/AiProviderFormat.php` and map it to the class in `providerClass()`.
+3. Add the format to `ai.formats` in `resources/js/components/ai/providerTypes.js`, which lists the options of the form.
+
+Image, video and voice providers work the same way, each with its own contract, enum and entry in `providerTypes.js`.
 
 ## Adding a New Theme
 
-1. Create `resources/css/themes/<name>.css` — declare all required CSS custom properties under `[data-theme="<name>"]`. Use an existing theme file as reference.
+1. Create `resources/css/themes/<name>.css` and declare the same CSS custom properties as the existing themes under `[data-theme="<name>"]`.
 2. Import it in `resources/css/styles.css`.
-3. Add a new case to `app/Enums/Theme.php`.
+3. Add a case to `app/Enums/Theme.php`.
+4. Add it to the theme list in `resources/js/components/world/regions/RegionForm.jsx`, so regions can use it.
 
-The new theme will appear in the Settings page automatically — `SettingsController@show` reads `Theme::cases()` dynamically.
+The Settings page reads its list from the enum.
 
 ## Commits & Pull Requests
 
 - Keep commits focused. One logical change per commit.
-- Write commit messages in the imperative: `Add embedding config to README`, not `Added embedding config`.
+- Write commit messages in the imperative: `Add embedding config to README`.
 - Do not commit `.env`, `storage/`, `public/build/`, or IDE files.
 - Do not commit or push unless explicitly asked to.
 
 ## Deployment
 
-VERA can be deployed via [Laravel Cloud](https://cloud.laravel.com/). Ensure the queue worker is running in production for archive embeddings to work.
+VERA can be deployed via [Laravel Cloud](https://cloud.laravel.com/). The queue worker and Reverb have to run in production.

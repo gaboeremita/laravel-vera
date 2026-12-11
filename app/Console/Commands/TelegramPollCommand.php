@@ -2,17 +2,13 @@
 
 namespace App\Console\Commands;
 
-use App\Actions\BuildConversationHistory;
-use App\Actions\ComposeChatRequest;
-use App\Actions\TermRules\MarkTermRules;
-use App\Directors\PromptDirector;
+use App\DTOs\IncomingChatMessage;
 use App\Exceptions\TelegramApiException;
-use App\Models\Assistant;
-use App\Models\AssistantUser;
-use App\Models\Message;
+use App\Models\Assistants\AssistantUser;
+use App\Models\Conversations\Conversation;
 use App\Models\User;
-use App\Services\LlmProviders\LlmManager;
-use App\Services\LlmResponseTagParser;
+use App\Services\Chat\Channels\TelegramChat;
+use App\Services\Chat\ChatMessageHandler;
 use App\Services\TelegramService;
 use Illuminate\Console\Command;
 use Illuminate\Support\Facades\Log;
@@ -31,8 +27,6 @@ class TelegramPollCommand extends Command
 
     private AssistantUser $assistantUser;
 
-    private Assistant $assistant;
-
     public function handle(): int
     {
         $config = config('ai.telegram');
@@ -47,7 +41,6 @@ class TelegramPollCommand extends Command
         $this->assistantUser = AssistantUser::where('user_id', $this->user->id)
             ->where('assistant_id', $config['assistant_id'])
             ->firstOrFail();
-        $this->assistant = $this->assistantUser->assistant;
         $this->info('VERA Telegram bot started. Listening...');
         Log::info('VERA Telegram bot started. Listening...');
 
@@ -160,7 +153,7 @@ class TelegramPollCommand extends Command
     private function commandNew(int $chatId): void
     {
         $conversation = $this->assistantUser->conversations()->create([
-            'title' => 'New conversation',
+            'title' => Conversation::NEW_TITLE,
         ]);
 
         $this->activeConversationId = $conversation->id;
@@ -234,38 +227,18 @@ class TelegramPollCommand extends Command
 
         $this->telegram->sendTypingAction($chatId);
 
-        $message = $conversation->messages()->create([
-            'role' => 'user',
-            'content' => $text,
-        ]);
-
-        $markedMessage = app(MarkTermRules::class)->forAssistant($this->assistant, $text);
-        $currentMessage = [
-            'role' => 'user',
-            'content' => $markedMessage?->text ?? $text,
-            ...($image ? ['images' => [$image]] : []),
-        ];
-
-        $director = new PromptDirector($this->assistant->prompt);
-        $archive = $this->assistant->archive;
-
-        if ($archive && ! empty($text)) {
-            $director->withRetrieval($text, $archive->id);
-        }
-
-        $layout = $director
-            ->except(['emotion tags', 'opening_message'])
-            ->build();
-
         try {
-            $llm = (new LlmManager)->forAssistantUser($this->assistantUser);
-            $response = $llm->chat(
-                messages: app(ComposeChatRequest::class)->handle($layout, app(BuildConversationHistory::class)->handle($conversation, $this->assistant, $message->id), $currentMessage),
-                conversationKey: $conversation->providerSessionKey(),
-            );
+            // Built again for each message: these classes cache pose names, which go stale while the command keeps running.
+            $reply = app(ChatMessageHandler::class)->handle(new IncomingChatMessage(
+                channel: app(TelegramChat::class),
+                assistantUser: $this->assistantUser,
+                conversation: $conversation,
+                content: $text,
+                images: $image ? [$image] : [],
+            ));
         } catch (\Throwable $e) {
-            $this->error("LLM error: {$e->getMessage()}");
-            Log::error('Telegram LLM request failed', [
+            $this->error("Chat turn error: {$e->getMessage()}");
+            Log::error('Telegram chat turn failed', [
                 'chat_id' => $chatId,
                 'conversation_id' => $conversation->id,
                 'exception' => $e->getMessage(),
@@ -276,24 +249,8 @@ class TelegramPollCommand extends Command
             return;
         }
 
-        $parsed = app(LlmResponseTagParser::class)->parse($markedMessage?->restore($response->content) ?? $response->content, $this->assistant);
-        $content = $parsed['content'];
-        $emotion = $parsed['emotion'] ?? 'neutral';
-
-        $conversation->messages()->create([
-            'role' => 'assistant',
-            'content' => $content,
-            'thinking' => $response->thinking,
-            'expression' => Message::expressionFrom(['emotion' => $emotion, 'pose' => $parsed['pose'], 'tags' => $parsed['tags']]),
-        ]);
-
-        if ($conversation->title === 'New conversation') {
-            $conversation->update([
-                'title' => str($text)->limit(50)->toString(),
-            ]);
-        }
-
-        $this->trySendMessage($chatId, $content);
+        $emotion = $reply->expression['emotion'] ?? 'neutral';
+        $this->trySendMessage($chatId, $reply->content ?? '');
         $this->info("Processed. Emotion: {$emotion}");
         Log::info('Telegram message processed', ['chat_id' => $chatId, 'emotion' => $emotion]);
     }
