@@ -343,7 +343,7 @@ A resident has a position, an optional opening message and an optional prompt fo
 - **Stationary**: they stay where they are
 - **Roam**: they walk in random directions, a short stretch at a time
 - **Route**: they walk through a list of stops
-- **Autonomous**: they decide what to do with their own LLM, every 10 to 30 seconds. They stop deciding after 5 minutes without any input from you
+- **Autonomous**: they decide what to do with their own LLM, every 10 to 30 seconds, or every 20 to 60 while they sit, lie or recline. They stop deciding after 5 minutes without any input from you
 
 An assistant needs an LLM that supports tool calling to live in a world.
 
@@ -372,9 +372,12 @@ Walk with the keyboard and look with the mouse. Within 4 m of a resident, `C` st
 | `K` | Quests |
 | `E`, `G` | See what you can do with the nearest object, or in this area |
 | `O` | Hear residents' lines spoken, or stop hearing them |
+| `L` | Listen in on residents talking within 12 m, or stop |
+| `N` | Mute the region's music, or play it again |
 | `Q`, `Shift`, `Space` | Crouch, run, jump |
 | `P` | Pause |
 | `T` | Creator menu |
+| `I` | Show or hide the performance display |
 
 During a conversation, residents can go somewhere, follow you, sit, swim, use objects, do several things in order, or go and talk to someone else.
 
