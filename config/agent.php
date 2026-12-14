@@ -4,7 +4,7 @@ return [
 
     'tool_timeout' => (int) env('AGENT_TOOL_TIMEOUT', 60),
 
-    'step_limit' => (int) env('AGENT_STEP_LIMIT', 10),
+    'step_limit' => (int) env('AGENT_STEP_LIMIT', 25),
 
     'mcp_tool_timeout' => (int) env('AGENT_MCP_TOOL_TIMEOUT', 90),
 

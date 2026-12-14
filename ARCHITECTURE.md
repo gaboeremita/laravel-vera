@@ -748,7 +748,7 @@ The image and video tools are offered when the assistant has a model for them. T
 
 ### Loop Mechanics
 
-- **Step limit.** Each tool call is a step. The limit is `AGENT_STEP_LIMIT` (10), or the assistant's own `agent_config.step_limit`. When it is reached, the model is asked to summarize what it did and what is left.
+- **Step limit.** Each tool call is a step. The limit is `AGENT_STEP_LIMIT` (25), or the assistant's own `agent_config.step_limit`. When it is reached, the model is asked to summarize what it did and what is left.
 - **Timeout.** Each call is limited to the tool's `timeoutSeconds()` (`AGENT_TOOL_TIMEOUT`, 60 s). The image and video tools allow more, based on the timeout of the model they wait for. The limit is applied with `pcntl_alarm`, so the `pcntl` extension is required.
 - **Retries.** A failing call is tried up to `AGENT_TOOL_RETRY_ATTEMPTS` times (3). After that, the error goes to the model, which can try something else. The loop ends after the same number of failed calls in a row.
 - **Model.** Agent mode needs a selected LLM with `supports_tools`. Without one, the message is rejected with a 422.
