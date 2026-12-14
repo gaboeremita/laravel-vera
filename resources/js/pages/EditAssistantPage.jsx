@@ -15,6 +15,7 @@ import { api, readJson } from '../utils/api.js';
 import { carriesClips } from '../utils/assistantBody.js';
 import { assistantPayload, toAssistantDetails } from '../utils/assistantDetails.js';
 import { FIELD_LABEL } from '../utils/formFieldStyles.js';
+import { loadConnectedMcpServerIds, syncMcpConnections } from '../utils/mcpConnections.js';
 import { modelVoiceSettings, toModelVoice } from '../utils/modelVoiceSettings.js';
 import { pageStatus } from '../utils/pageStatus.js';
 import { reportChange } from '../utils/reportChange.js';
@@ -25,8 +26,9 @@ async function loadModelVoice(assistantId) {
 	return toModelVoice(await readJson(await api.get(route('settings.show', { assistant: assistantId }))));
 }
 
-function EditForm({ assistant, savedModelVoice, prompt, isNpc, onBack, addToast }) {
-	const [details, setDetails] = useState(() => toAssistantDetails(assistant));
+function EditForm({ assistant, savedModelVoice, savedMcpServerIds, prompt, isNpc, onBack, addToast }) {
+	const [details, setDetails] = useState(() => toAssistantDetails(assistant, savedMcpServerIds));
+	const [connectedMcpServerIds, setConnectedMcpServerIds] = useState(savedMcpServerIds);
 	const [modelVoice, setModelVoice] = useState(savedModelVoice);
 	const [isSaving, setIsSaving] = useState(false);
 	const emotions = useSavedEmotions(assistant, addToast);
@@ -50,7 +52,12 @@ function EditForm({ assistant, savedModelVoice, prompt, isNpc, onBack, addToast 
 
 		await reportChange(addToast, { success: `${isNpc ? 'NPC' : 'Assistant'} saved`, failure: `Failed to save the ${isNpc ? 'NPC' : 'assistant'}`, setIsBusy: setIsSaving }, async () => {
 			await readJson(await api.patch(route('assistants.update', { assistant: assistant.id }), payload));
-			if (!isNpc) changeDetails({ sentiments: toSentimentRows(payload.sentimentDefinitions) });
+			if (isNpc) return;
+			changeDetails({ sentiments: toSentimentRows(payload.sentimentDefinitions) });
+			const { ids, failure } = await syncMcpConnections(assistant.id, connectedMcpServerIds, details.mcpServerIds);
+			setConnectedMcpServerIds(ids);
+			changeDetails({ mcpServerIds: ids });
+			if (failure) throw new Error(`Saved, but an MCP server connection failed: ${failure.message}`);
 		});
 	};
 
@@ -127,11 +134,12 @@ export default function EditAssistantPage({ kind = 'assistant' }) {
 		let isCurrent = true;
 		const load = async () => {
 			try {
-				const [assistant, modelVoice] = await Promise.all([
+				const [assistant, modelVoice, mcpServerIds] = await Promise.all([
 					api.get(route('assistants.show', { assistant: assistantId })).then(readJson),
 					isNpc ? loadModelVoice(assistantId) : null,
+					isNpc ? [] : loadConnectedMcpServerIds(assistantId),
 				]);
-				if (isCurrent) setSaved({ assistant, modelVoice });
+				if (isCurrent) setSaved({ assistant, modelVoice, mcpServerIds });
 			} catch (error) {
 				if (isCurrent) giveUp(error);
 			}
@@ -155,5 +163,5 @@ export default function EditAssistantPage({ kind = 'assistant' }) {
 		);
 	}
 
-	return <EditForm key={assistantId} assistant={saved.assistant} savedModelVoice={saved.modelVoice} prompt={prompt} isNpc={isNpc} onBack={leave} addToast={addToast} />;
+	return <EditForm key={assistantId} assistant={saved.assistant} savedModelVoice={saved.modelVoice} savedMcpServerIds={saved.mcpServerIds} prompt={prompt} isNpc={isNpc} onBack={leave} addToast={addToast} />;
 }

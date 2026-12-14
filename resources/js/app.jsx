@@ -28,6 +28,7 @@ import WorldPage from './pages/world/WorldPage.jsx';
 import WorldSessionsPage from './pages/world/WorldSessionsPage.jsx';
 import MemoryPage from './pages/MemoryPage.jsx';
 import DiscordPage from './pages/DiscordPage.jsx';
+import McpServersPage from './pages/McpServersPage.jsx';
 globalThis.Ziggy = Ziggy;
 
 createRoot(document.getElementById('root')).render(
@@ -50,6 +51,7 @@ createRoot(document.getElementById('root')).render(
                         <Route path="/npcs" element={<NpcsPage />} />
                         <Route path="/conversations" element={<AllConversationsPage />} />
                         <Route path="/conversations/:conversationId" element={<AllConversationsPage />} />
+                        <Route path="/mcp-servers" element={<McpServersPage />} />
                         <Route path="/npcs/create" element={<CreateNpcPage />} />
 						<Route path="/npcs/:assistantId/edit" element={<EditAssistantPage kind="world_npc" />} />
                         <Route path="/assistants/:assistantId/edit" element={<EditAssistantPage />} />
@@ -66,6 +68,7 @@ createRoot(document.getElementById('root')).render(
                             <Route path="image-gen-providers" element={<ProvidersPage key="imageGen" type={PROVIDER_TYPES.imageGen} />} />
                             <Route path="video-gen-providers" element={<ProvidersPage key="videoGen" type={PROVIDER_TYPES.videoGen} />} />
                             <Route path="voice" element={<ProvidersPage key="voice" type={PROVIDER_TYPES.voice} />} />
+                            <Route path="mcp-servers" element={<McpServersPage />} />
                             <Route path="discord" element={<DiscordPage />} />
                         </Route>
                     </Route>

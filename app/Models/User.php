@@ -12,6 +12,7 @@ use App\Models\Archives\Tag;
 use App\Models\Assistants\Assistant;
 use App\Models\Assistants\AssistantUser;
 use App\Models\Conversations\Conversation;
+use App\Models\Mcp\McpServer;
 use App\Models\World\World;
 use App\Models\World\WorldUser;
 use Database\Factories\UserFactory;
@@ -83,6 +84,11 @@ class User extends Authenticatable
     public function voiceProviders(): HasMany
     {
         return $this->hasMany(VoiceProvider::class);
+    }
+
+    public function mcpServers(): HasMany
+    {
+        return $this->hasMany(McpServer::class);
     }
 
     public function assistants(): BelongsToMany

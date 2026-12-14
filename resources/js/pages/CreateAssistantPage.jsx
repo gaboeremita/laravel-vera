@@ -14,6 +14,7 @@ import { api, ensureOk, readJson, toFormData } from '../utils/api.js';
 import { carriesClips, modelExtension } from '../utils/assistantBody.js';
 import { assistantPayload, newAssistantDetails } from '../utils/assistantDetails.js';
 import { FIELD_LABEL } from '../utils/formFieldStyles.js';
+import { syncMcpConnections } from '../utils/mcpConnections.js';
 import { modelVoiceSettings } from '../utils/modelVoiceSettings.js';
 import { pageStatus } from '../utils/pageStatus.js';
 
@@ -94,6 +95,10 @@ export default function CreateAssistantPage({ kind = 'assistant' }) {
 		} catch (error) {
 			const unsaved = isNpc ? 'its model and voice could not be saved' : 'its model file could not be uploaded';
 			addToast(`${kindName} created, but ${unsaved}${error.message ? ` (${error.message})` : ''}. Set them on the edit screen.`, 'error');
+		}
+		if (!isNpc && details.mode === 'agent' && details.mcpServerIds.length > 0) {
+			const { failure } = await syncMcpConnections(created.id, [], details.mcpServerIds);
+			if (failure) addToast(`Assistant created, but connecting it to an MCP server failed (${failure.message}). Connect it on the edit screen.`, 'error');
 		}
 		navigate(collectionPath);
 	};

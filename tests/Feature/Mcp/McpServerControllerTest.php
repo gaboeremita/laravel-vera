@@ -1,0 +1,34 @@
+<?php
+
+use App\Models\Mcp\McpServer;
+use App\Models\User;
+use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\DB;
+
+uses(RefreshDatabase::class);
+
+it('stores the token encrypted and never sends it back', function () {
+    $user = User::factory()->create();
+
+    $this->actingAs($user)->postJson(route('mcp-servers.store'), [
+        'name' => 'Adventure Works',
+        'url' => 'http://localhost:3000',
+        'token' => 'client-token',
+    ])->assertCreated()->assertJsonMissingPath('token')->assertJsonPath('has_token', true);
+
+    $this->getJson(route('mcp-servers.index'))->assertJsonMissingPath('0.token')->assertJsonPath('0.has_token', true);
+
+    expect(DB::table('mcp_servers')->value('token'))->not->toBe('client-token')
+        ->and(McpServer::sole()->token)->toBe('client-token');
+});
+
+it("keeps a user out of another user's servers", function () {
+    $server = McpServer::factory()->create();
+    $this->actingAs(User::factory()->create());
+
+    $this->getJson(route('mcp-servers.index'))->assertExactJson([]);
+    $this->patchJson(route('mcp-servers.update', ['mcpServer' => $server->id]), ['name' => 'Taken'])->assertNotFound();
+    $this->deleteJson(route('mcp-servers.destroy', ['mcpServer' => $server->id]))->assertNotFound();
+
+    expect($server->fresh()->name)->not->toBe('Taken');
+});

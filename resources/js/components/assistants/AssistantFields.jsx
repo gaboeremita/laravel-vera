@@ -3,6 +3,7 @@ import useServerData from '../../hooks/useServerData.js';
 import { api, readJson } from '../../utils/api.js';
 import { FIELD_LABEL } from '../../utils/formFieldStyles.js';
 import ModelVoiceFields from '../ai/ModelVoiceFields.jsx';
+import McpServerChecklist from '../mcp/McpServerChecklist.jsx';
 import { SelectField, TextAreaField, TextField } from '../common/FormFields.jsx';
 import SentimentsEditor from './SentimentsEditor.jsx';
 import TermRuleSettings from './TermRuleSettings.jsx';
@@ -48,6 +49,8 @@ export default function AssistantFields({ details, onChange, isNpc, isNew, model
 					<option value="agent">Agent</option>
 				</SelectField>
 			)}
+
+			{!isNpc && details.mode === 'agent' && <McpServerChecklist value={details.mcpServerIds} onChange={set('mcpServerIds')} addToast={addToast} />}
 
 			{!isNpc && (
 				<>

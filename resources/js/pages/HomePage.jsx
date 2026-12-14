@@ -33,6 +33,10 @@ export default function HomePage() {
 						<p className="text-accent text-sm tracking-[0.08em]">CONVERSATIONS</p>
 						<p className="mt-2 text-fg-3 text-xs">Read every conversation: your chats and the ones your assistants have with each other.</p>
 					</button>
+					<button type="button" onClick={() => navigate('/mcp-servers')} className="border border-line-1 bg-bg-1 p-5 text-left transition-colors hover:border-accent/50">
+						<p className="text-accent text-sm tracking-[0.08em]">MCP SERVERS</p>
+						<p className="mt-2 text-fg-3 text-xs">Add the MCP servers your agents can connect to for their tools.</p>
+					</button>
 				</div>
 			</div>
 		</>
