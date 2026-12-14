@@ -263,7 +263,7 @@ class AgentLoopRunner
      */
     private function withToolUsageInstructions(array $messages): array
     {
-        $instruction = 'You have tools available for this task. Use the tool-calling mechanism provided by the API to call one — never describe a tool call as text or JSON in your reply. Once a tool result has been given back to you, treat that tool as already done: respond to the user in natural language, and only call a tool again if the task genuinely still needs it.';
+        $instruction = 'You have tools available for this task. Use the tool-calling mechanism provided by the API to call one — never describe a tool call as text or JSON in your reply. Once a tool result has been given back to you, treat that tool as already done: respond to the user in natural language, and only call a tool again if the task genuinely still needs it. Text you write alongside a tool call is shown to the user as the start of your reply: do not repeat it in your final answer, and do not announce the tools you are about to use.';
 
         if (($messages[0]['role'] ?? null) === 'system' && is_array($messages[0]['content'])) {
             $messages[0]['content'][0]['text'] = trim("{$messages[0]['content'][0]['text']}\n\n{$instruction}");

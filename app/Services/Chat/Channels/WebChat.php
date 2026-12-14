@@ -11,6 +11,7 @@ use App\Services\Chat\Commands\CreateVideoCommand;
 use App\Services\Chat\Commands\SendVoiceMessageCommand;
 use App\Services\Chat\Prompt\ExpressionTagsPrompt;
 use App\Services\Chat\Prompt\LongTermMemoryPrompt;
+use App\Services\Chat\Prompt\McpServersPrompt;
 use App\Services\Chat\Prompt\RetrievalPrompt;
 use App\Services\Chat\Prompt\SentimentsPrompt;
 use App\Services\Chat\Prompt\SpokenReplyPrompt;
@@ -20,6 +21,7 @@ use App\Services\Chat\Prompt\World\WorldInventoryPrompt;
 use App\Services\Chat\Prompt\World\WorldQuestsPrompt;
 use App\Services\Chat\Prompt\World\WorldScenePrompt;
 use App\Services\Chat\Tools\AgentModeTools;
+use App\Services\Chat\Tools\McpTools;
 use App\Services\Chat\Tools\SentimentTools;
 use App\Services\Chat\Tools\World\WorldFactTools;
 use App\Services\Chat\Tools\World\WorldInventoryTools;
@@ -46,6 +48,7 @@ class WebChat implements ChatChannel
             ExpressionTagsPrompt::class,
             RetrievalPrompt::class,
             LongTermMemoryPrompt::class,
+            McpServersPrompt::class,
             WorldInventoryPrompt::class,
             WorldActivitiesPrompt::class,
             WorldFactsPrompt::class,
@@ -58,6 +61,7 @@ class WebChat implements ChatChannel
     {
         return [
             AgentModeTools::class,
+            McpTools::class,
             WorldNavigationTools::class,
             WorldInventoryTools::class,
             WorldFactTools::class,

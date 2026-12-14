@@ -1,0 +1,72 @@
+<?php
+
+namespace App\Services\Mcp;
+
+use App\Models\Assistants\Assistant;
+use App\Models\Mcp\AssistantMcpServer;
+use Illuminate\Support\Facades\Log;
+use Laravel\Mcp\Client;
+
+/**
+ * The open connections to the MCP servers of an assistant, each made with the
+ * assistant's own token. Bound per request or job, so the prompt and the
+ * tools of one chat turn share them.
+ */
+class McpConnections
+{
+    /**
+     * @var array<int, array{connected: list<array{server: AssistantMcpServer, client: Client}>, unreachable: list<AssistantMcpServer>}>
+     */
+    private array $connections = [];
+
+    /**
+     * The assistant's servers that answered.
+     *
+     * @return list<array{server: AssistantMcpServer, client: Client}>
+     */
+    public function forAssistant(Assistant $assistant): array
+    {
+        return $this->connect($assistant)['connected'];
+    }
+
+    /**
+     * The assistant's servers that could not be reached this turn. Each is
+     * logged, and the turn goes on without its tools.
+     *
+     * @return list<AssistantMcpServer>
+     */
+    public function unreachableFor(Assistant $assistant): array
+    {
+        return $this->connect($assistant)['unreachable'];
+    }
+
+    /**
+     * @return array{connected: list<array{server: AssistantMcpServer, client: Client}>, unreachable: list<AssistantMcpServer>}
+     */
+    private function connect(Assistant $assistant): array
+    {
+        if (isset($this->connections[$assistant->id])) {
+            return $this->connections[$assistant->id];
+        }
+
+        $connections = ['connected' => [], 'unreachable' => []];
+
+        $servers = AssistantMcpServer::with('mcpServer')->where('assistant_id', $assistant->id)->get();
+        foreach ($servers as $server) {
+            try {
+                $client = Client::web(rtrim($server->mcpServer->url, '/').'/mcp')
+                    ->withToken($server->token)
+                    ->withoutCache()
+                    ->connect();
+
+                $connections['connected'][] = ['server' => $server, 'client' => $client];
+            } catch (\Throwable $e) {
+                Log::warning("MCP server {$server->mcpServer->name} could not be reached: {$e->getMessage()}", ['exception' => $e]);
+
+                $connections['unreachable'][] = $server;
+            }
+        }
+
+        return $this->connections[$assistant->id] = $connections;
+    }
+}

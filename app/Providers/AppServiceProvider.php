@@ -24,6 +24,7 @@ use App\Models\World\Regions\Region;
 use App\Models\World\Sessions\WorldSession;
 use App\Models\World\World;
 use App\Services\EmbeddingProviders\OllamaEmbeddingProvider;
+use App\Services\Mcp\McpConnections;
 use App\Services\SttProviders\WhisperSttProvider;
 use Illuminate\Database\Eloquent\Relations\Relation;
 use Illuminate\Routing\Route as RoutingRoute;
@@ -38,6 +39,7 @@ class AppServiceProvider extends ServiceProvider
      */
     public function register(): void
     {
+        $this->app->scoped(McpConnections::class);
 
         $this->app->bind(EmbeddingProvider::class, function () {
             return new OllamaEmbeddingProvider(
