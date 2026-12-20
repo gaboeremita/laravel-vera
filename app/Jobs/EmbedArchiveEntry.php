@@ -4,6 +4,7 @@ namespace App\Jobs;
 
 use App\Contracts\EmbeddingProvider;
 use App\Models\Archives\ArchiveEntry;
+use App\Models\Archives\Draft;
 use Illuminate\Contracts\Queue\ShouldQueue;
 use Illuminate\Foundation\Bus\Dispatchable;
 use Illuminate\Foundation\Queue\Queueable;
@@ -17,30 +18,23 @@ class EmbedArchiveEntry implements ShouldQueue
 
     public int $backoff = 10;
 
+    public bool $deleteWhenMissingModels = true;
+
     public function __construct(
-        public ArchiveEntry $entry,
+        public ArchiveEntry|Draft $entry,
     ) {}
 
     public function handle(EmbeddingProvider $provider): void
     {
-        $tags = $this->entry->tags->pluck('name')->implode(', ');
-
-        $textToEmbed = $this->entry->title;
-
-        if ($tags) {
-            $textToEmbed .= " [{$tags}]";
-        }
-
-        $textToEmbed .= ": {$this->entry->content}";
-
-        $embedding = $provider->embed($textToEmbed);
+        $embedding = $provider->embed($this->entry->embeddingText());
         $this->entry->update(compact('embedding'));
     }
 
     public function failed(\Throwable $exception): void
     {
         Log::error('Failed to embed archive entry', [
-            'entry_id' => $this->entry->id,
+            'type' => $this->entry::class,
+            'id' => $this->entry->id,
             'error' => $exception->getMessage(),
         ]);
     }

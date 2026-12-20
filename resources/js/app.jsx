@@ -7,6 +7,7 @@ import { Ziggy } from './ziggy.js';
 import AuthenticatedLayout from './layouts/AuthenticatedLayout.jsx';
 import AssistantLayout from './layouts/AssistantLayout.jsx';
 import LoginPage from './pages/LoginPage.jsx';
+import DocumentPage from './pages/DocumentPage.jsx';
 import HomePage from './pages/HomePage.jsx';
 import AssistantsPage from './pages/AssistantsPage.jsx';
 import CreateAssistantPage from './pages/CreateAssistantPage.jsx';
@@ -14,6 +15,8 @@ import EditAssistantPage from './pages/EditAssistantPage.jsx';
 import ConversationsPage from './pages/ConversationsPage.jsx';
 import ChatPage from './pages/ChatPage.jsx';
 import ArchivePage from './pages/ArchivePage.jsx';
+import ArchivesPage from './pages/ArchivesPage.jsx';
+import CreateArchivePage from './pages/CreateArchivePage.jsx';
 import PromptPage from './pages/PromptPage.jsx';
 import SettingsPage from './pages/SettingsPage.jsx';
 import ProvidersPage from './pages/ProvidersPage.jsx';
@@ -51,6 +54,10 @@ createRoot(document.getElementById('root')).render(
                         <Route path="/npcs" element={<NpcsPage />} />
                         <Route path="/conversations" element={<AllConversationsPage />} />
                         <Route path="/conversations/:conversationId" element={<AllConversationsPage />} />
+                        <Route path="/archives" element={<ArchivesPage />} />
+                        <Route path="/archives/create" element={<CreateArchivePage />} />
+                        <Route path="/archives/:archiveId" element={<ArchivePage />} />
+                        <Route path="/archives/:archiveId/documents/:documentId" element={<DocumentPage />} />
                         <Route path="/mcp-servers" element={<McpServersPage />} />
                         <Route path="/npcs/create" element={<CreateNpcPage />} />
 						<Route path="/npcs/:assistantId/edit" element={<EditAssistantPage kind="world_npc" />} />

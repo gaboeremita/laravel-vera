@@ -4,15 +4,15 @@ import { DeleteConfirmation } from '../ConfirmationModal.jsx';
 const LABEL = 'text-fg-3 text-[0.65rem] tracking-[0.1em] uppercase block';
 const BUTTON = 'text-[0.65rem] tracking-[0.1em] px-3 py-1 border transition-colors cursor-pointer disabled:opacity-50 disabled:cursor-default';
 
-/** A hidden file input, which forgets the chosen file so the same one can be picked again. */
-function HiddenFileInput({ ref, accept, onPick }) {
+/** A hidden file input, which gives the chosen files as a list and forgets them, so the same ones can be picked again. */
+export function HiddenFileInput({ ref, accept, multiple = false, onPick }) {
 	const handleChange = (event) => {
-		const file = event.target.files?.[0];
+		const files = [...event.target.files];
 		event.target.value = '';
-		if (file) onPick(file);
+		if (files.length > 0) onPick(files);
 	};
 
-	return <input ref={ref} type="file" accept={accept} onChange={handleChange} className="hidden" />;
+	return <input ref={ref} type="file" accept={accept} multiple={multiple} onChange={handleChange} className="hidden" />;
 }
 
 /** A picture the user changes by clicking on it. */
@@ -38,7 +38,7 @@ export function ImageUploadField({ label, hint = null, isRequired = false, previ
 					</span>
 				)}
 			</button>
-			<HiddenFileInput ref={inputRef} accept="image/*" onPick={onUpload} />
+			<HiddenFileInput ref={inputRef} accept="image/*" onPick={([file]) => onUpload(file)} />
 		</div>
 	);
 }
@@ -82,7 +82,7 @@ export function FileUploadField({ label, hint = null, accept, filename, uploadLa
 					</button>
 				)}
 			</div>
-			<HiddenFileInput ref={inputRef} accept={accept} onPick={(file) => void run('upload', () => onUpload(file))} />
+			<HiddenFileInput ref={inputRef} accept={accept} onPick={([file]) => void run('upload', () => onUpload(file))} />
 
 			{isConfirming && <DeleteConfirmation title="Delete file" message={deleteQuestion} onConfirm={deleteFile} onCancel={() => setIsConfirming(false)} />}
 		</div>

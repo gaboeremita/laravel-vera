@@ -86,7 +86,8 @@ Nothing uses Laravel's scheduler.
 
 | Job | What it does | Tries | Time limit |
 |---|---|---|---|
-| `EmbedArchiveEntry` | Gets the vector of an archive entry | 3, 10 s apart | Default |
+| `DraftDocumentEntries` | Drafts entries from a part of a document | 1 | 180 s |
+| `EmbedArchiveEntry` | Gets the vector of an archive entry or a draft | 3, 10 s apart | Default |
 | `SummarizeConversation` | Writes a conversation summary | 3, 10 s apart | 180 s |
 | `GenerateAvatarBackground` | Creates the two background images | 1 | 180 s |
 | `PollVideoGeneration` | Starts a video, then checks it every 30 s | Until the model's timeout | Default |

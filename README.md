@@ -41,6 +41,7 @@ More documentation:
 - PostgreSQL with [pgvector](https://github.com/pgvector/pgvector)
 - An LLM API (OpenRouter, Anthropic, a local server)
 - [Ollama](https://ollama.com), for the archive
+- `bsdtar`, to add zip and rar files to an archive. macOS includes it; on Debian and Ubuntu it's in the `libarchive-tools` package
 - Optional, for voice mode: whisper.cpp and a speech service (see [Voice Mode](#voice-mode))
 
 ## Installation
@@ -199,9 +200,16 @@ Each assistant's prompt is a tree of sections, stored as JSON and edited on the 
 
 ### Archive
 
-An archive is a knowledge base: entries with a title, content, tags and keywords, edited on the assistant's Archive page. With each message, up to five entries whose meaning is close to it are sent to the assistant. Several assistants can share an archive.
+An archive is a knowledge base. The Archives page lists yours and creates and deletes them, and an assistant's edit page sets which one they use. Several assistants can share an archive. It holds two things:
 
-It needs Ollama, with the model set in `AI_EMBEDDING_MODEL`, and the [queue worker](#queue-worker):
+- **Entries**, with a title, content, tags and keywords. With each message, the entries closest to it in meaning are sent to the assistant, up to the archive's "Entries per message", which is 5 unless you change it.
+- **Documents**, which are Markdown files. You add `.md` files, or zip and rar files with them inside, when you create the archive or later, next to the documents already there or in place of all of them. A file with the same name as a document replaces it.
+
+Assistants don't read documents, but a model can draft entries from them. Choose the archive's drafting model, which has to support tools, then press "Draft all" for every document not drafted yet, or open one and press "Draft entries". It runs on the [queue worker](#queue-worker). Each draft appears next to the text it comes from and the closest entry of the archive, with a warning for numbers and names the document doesn't have. You can edit a draft, then accept it as a new entry, replace the closest entry with it, or reject it. Nothing enters the archive until you accept it. Replacing a document with a different text deletes its unreviewed drafts.
+
+PHP's `upload_max_filesize`, `post_max_size` and `max_file_uploads` settings limit how much can be added at once. A compressed file counts as one file.
+
+Entries need Ollama, with the model set in `AI_EMBEDDING_MODEL`, and the [queue worker](#queue-worker):
 
 ```bash
 ollama pull nomic-embed-text

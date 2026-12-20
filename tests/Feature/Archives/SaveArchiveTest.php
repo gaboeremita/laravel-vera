@@ -1,8 +1,12 @@
 <?php
 
+use App\Actions\Archives\RetrieveArchiveEntries;
+use App\Contracts\EmbeddingProvider;
 use App\Jobs\EmbedArchiveEntry;
 use App\Models\Archives\Archive;
+use App\Models\Archives\Document;
 use App\Models\Archives\Tag;
+use App\Models\Assistants\Assistant;
 use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Queue;
@@ -29,9 +33,9 @@ it('creates an archive with its entries and tags', function () {
     Queue::assertPushed(EmbedArchiveEntry::class, 1);
 });
 
-it('saves exactly the entries it is sent and embeds only the new and rewritten ones', function () {
+it('deletes only the removed entries and embeds only the new and rewritten ones', function () {
     $archive = Archive::factory()->for($this->user)->create();
-    [$kept, $rewritten, $removed] = collect(['Kept', 'Rewritten', 'Removed'])->map(fn (string $title) => $archive->entries()->create(['title' => $title, 'content' => "{$title} text", 'keywords' => []]));
+    [$kept, $rewritten, $removed, $addedElsewhere] = collect(['Kept', 'Rewritten', 'Removed', 'Added elsewhere'])->map(fn (string $title) => $archive->entries()->create(['title' => $title, 'content' => "{$title} text", 'keywords' => []]));
     $kept->tags()->attach(Tag::create(['name' => 'old', 'user_id' => $this->user->id]));
 
     $this->putJson(route('archives.update', ['archive' => $archive->id]), [
@@ -42,13 +46,29 @@ it('saves exactly the entries it is sent and embeds only the new and rewritten o
             ['id' => $rewritten->id, 'title' => 'Rewritten', 'content' => 'Another text'],
             ['title' => 'Added', 'content' => 'Added text'],
         ],
-    ])->assertSuccessful()->assertJsonPath('name', 'Renamed')->assertJsonCount(3, 'entries');
+        'removedEntryIds' => [$removed->id],
+    ])->assertSuccessful()->assertJsonPath('name', 'Renamed')->assertJsonCount(4, 'entries');
 
     $this->assertModelMissing($removed);
+    $this->assertModelExists($addedElsewhere);
     expect($kept->tags()->count())->toBe(0)
         ->and($rewritten->fresh()->content)->toBe('Another text');
     $embedded = Queue::pushed(EmbedArchiveEntry::class)->map(fn (EmbedArchiveEntry $job) => $job->entry->title)->sort()->values()->all();
     expect($embedded)->toBe(['Added', 'Rewritten']);
+});
+
+it('gives assistants as many entries as the archive says, five unless it is changed', function () {
+    [$user, $assistant, $archive] = setUpAssistantWithArchive();
+    $embedding = array_fill(0, 768, 0.5);
+    $this->mock(EmbeddingProvider::class)->shouldReceive('embed')->andReturn($embedding);
+    $archive->entries()->createMany(array_map(fn (int $number) => ['title' => "Entry {$number}", 'content' => 'Text', 'keywords' => [], 'embedding' => $embedding], range(1, 8)));
+    $save = fn (int $limit) => $this->actingAs($user)->putJson(route('archives.update', ['archive' => $archive->id]), ['name' => 'Harbour', 'description' => 'Notes', 'retrievalLimit' => $limit, 'entries' => []]);
+    $retrieved = fn () => app(RetrieveArchiveEntries::class)->handle($assistant->fresh(), 'Anything');
+
+    expect($retrieved())->toHaveCount(5);
+    $save(7)->assertSuccessful()->assertJsonPath('retrieval_limit', 7);
+    expect($retrieved())->toHaveCount(7);
+    $save(0)->assertUnprocessable()->assertJsonValidationErrors('retrievalLimit');
 });
 
 it('exports an archive as a Markdown file', function () {
@@ -68,4 +88,31 @@ it('returns 404 for another user\'s archive', function () {
     $this->putJson(route('archives.update', ['archive' => $archive->id]), ['name' => 'Taken', 'description' => 'Taken', 'entries' => []])->assertNotFound();
 
     expect($archive->fresh()->name)->toBe('Private');
+});
+
+it('lists the archives with what they hold and the user\'s assistants on them', function () {
+    [$user, $assistant, $archive] = setUpAssistantWithArchive();
+    $archive->entries()->create(['title' => 'Lighthouse', 'content' => 'It is red.', 'keywords' => []]);
+    Assistant::factory()->create(['archive_id' => $archive->id, 'name' => 'Of another user']);
+
+    $this->actingAs($user)->getJson(route('archives.index'))->assertSuccessful()->assertExactJson([[
+        'id' => $archive->id,
+        'name' => $archive->name,
+        'description' => $archive->description,
+        'entryCount' => 1,
+        'documentCount' => 0,
+        'assistantNames' => [$assistant->name],
+    ]]);
+});
+
+it('deletes an archive with its contents and leaves its assistants without one', function () {
+    [$user, $assistant, $archive] = setUpAssistantWithArchive();
+    $document = Document::factory()->for($archive)->create();
+
+    $this->deleteJson(route('archives.destroy', ['archive' => $archive->id]))->assertNotFound();
+    $this->actingAs($user)->deleteJson(route('archives.destroy', ['archive' => $archive->id]))->assertSuccessful();
+
+    $this->assertModelMissing($archive);
+    $this->assertModelMissing($document);
+    expect($assistant->fresh()->archive_id)->toBeNull();
 });

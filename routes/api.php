@@ -31,6 +31,8 @@ use App\Http\Controllers\Api\Conversations\ConversationBrowserController;
 use App\Http\Controllers\Api\Conversations\ConversationController;
 use App\Http\Controllers\Api\Conversations\ConversationMemoryController;
 use App\Http\Controllers\Api\DiscordController;
+use App\Http\Controllers\Api\DocumentController;
+use App\Http\Controllers\Api\DraftController;
 use App\Http\Controllers\Api\Mcp\McpServerController;
 use App\Http\Controllers\Api\Mcp\McpServerRoleController;
 use App\Http\Controllers\Api\Mcp\McpServerRolePermissionController;
@@ -301,5 +303,11 @@ Route::middleware('auth:sanctum')->group(function () {
     Route::get('/archives/{archive}/search', [ArchiveController::class, 'search'])->name('archives.search');
     Route::post('/archives', [ArchiveController::class, 'store'])->name('archives.store');
     Route::put('/archives/{archive}', [ArchiveController::class, 'update'])->name('archives.update');
+    Route::delete('/archives/{archive}', [ArchiveController::class, 'destroy'])->name('archives.destroy');
+    Route::put('/archives/{archive}/drafting-model', [ArchiveController::class, 'updateDraftingModel'])->name('archives.drafting-model.update');
+    Route::post('/archives/{archive}/drafts', [DraftController::class, 'storeAll'])->name('archives.drafts.store');
+    Route::apiResource('archives.documents', DocumentController::class)->only(['index', 'show', 'store', 'destroy']);
+    Route::apiResource('archives.documents.drafts', DraftController::class)->only(['index', 'store', 'destroy']);
+    Route::post('/archives/{archive}/documents/{document}/drafts/{draft}/accept', [DraftController::class, 'accept'])->name('archives.documents.drafts.accept');
 
 });

@@ -2,6 +2,7 @@
 
 namespace App\Models\Archives;
 
+use App\Contracts\Embeddable;
 use App\Models\World\Inventory\Item;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
@@ -9,7 +10,7 @@ use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\MorphToMany;
 
-class ArchiveEntry extends Model
+class ArchiveEntry extends Model implements Embeddable
 {
     use HasFactory;
 
@@ -23,6 +24,8 @@ class ArchiveEntry extends Model
         'keywords',
         'embedding',
         'archive_id',
+        'document_id',
+        'excerpt',
     ];
 
     protected $casts = [
@@ -33,6 +36,14 @@ class ArchiveEntry extends Model
     public function archive(): BelongsTo
     {
         return $this->belongsTo(Archive::class);
+    }
+
+    /**
+     * The document it was written from, if any.
+     */
+    public function document(): BelongsTo
+    {
+        return $this->belongsTo(Document::class);
     }
 
     public function tags(): MorphToMany
@@ -60,5 +71,32 @@ class ArchiveEntry extends Model
     public function scopeSimilarTo(Builder $query, array $embedding): void
     {
         $query->whereNotNull('embedding')->whereVectorSimilarTo('embedding', $embedding, minSimilarity: self::MIN_SIMILARITY);
+    }
+
+    /**
+     * Like similarTo, for an embedding held in a column of an outer query.
+     *
+     * @param  Builder<self>  $query
+     */
+    public function scopeClosestToColumn(Builder $query, string $column): void
+    {
+        $distance = "archive_entries.embedding <=> {$query->getGrammar()->wrap($column)}";
+
+        $query->whereRaw("({$distance}) <= ?", [1 - self::MIN_SIMILARITY])->orderByRaw($distance);
+    }
+
+    public function embeddingText(): string
+    {
+        return self::describe($this->title, $this->tags->pluck('name')->all(), $this->content);
+    }
+
+    /**
+     * The text whose meaning stands for an entry.
+     *
+     * @param  list<string>  $tags
+     */
+    public static function describe(string $title, array $tags, string $content): string
+    {
+        return $title.($tags === [] ? '' : ' ['.implode(', ', $tags).']').": {$content}";
     }
 }
