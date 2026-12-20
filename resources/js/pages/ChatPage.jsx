@@ -15,6 +15,7 @@ import AgentProgressIndicator from '../components/chat/AgentProgressIndicator.js
 import ChatMessage from '../components/chat/ChatMessage.jsx';
 import ConversationTitle from '../components/chat/ConversationTitle.jsx';
 import MessageBar from '../components/chat/MessageBar.jsx';
+import MessageCharts from '../components/chat/MessageCharts.jsx';
 import QuestionCard from '../components/chat/QuestionCard.jsx';
 import { VoiceModeButton } from '../components/chat/SpeechButtons.jsx';
 import IconButton from '../components/common/IconButton.jsx';
@@ -139,6 +140,7 @@ function Conversation({ conversationId }) {
 				{messages.map((message) => (
 					<Fragment key={message.id}>
 						<ChatMessage msg={asked && message === latest ? withoutQuestions(message) : message} assistantName={assistantName} />
+						<MessageCharts toolCalls={message.toolCalls} />
 						<McpActionRequests toolCalls={message.toolCalls} mcpActions={mcpActions} disabled={!isReady} />
 					</Fragment>
 				))}

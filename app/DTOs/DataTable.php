@@ -1,0 +1,54 @@
+<?php
+
+namespace App\DTOs;
+
+/**
+ * A table of data a tool returned, such as the result of a query.
+ */
+class DataTable
+{
+    /**
+     * @param  list<string>  $columns
+     * @param  list<array<string, mixed>>  $rows
+     * @param  bool  $isTruncated  whether the data had more rows than these
+     */
+    public function __construct(
+        public readonly array $columns,
+        public readonly array $rows,
+        public readonly bool $isTruncated,
+    ) {}
+
+    /**
+     * Reads a JSON object with `columns`, `rows` and optionally `truncated`; any other text is no table.
+     */
+    public static function fromJson(string $json): ?self
+    {
+        $data = json_decode($json, true);
+
+        if (! is_array($data['columns'] ?? null) || ! is_array($data['rows'] ?? null)) {
+            return null;
+        }
+
+        return new self($data['columns'], $data['rows'], $data['truncated'] ?? false);
+    }
+
+    /**
+     * Whether a column has values and all of them are numbers. Databases may send theirs as text.
+     */
+    public function isNumeric(string $column): bool
+    {
+        $values = $this->values($column);
+
+        return $values !== [] && array_all($values, fn (mixed $value) => is_numeric($value));
+    }
+
+    /**
+     * The values of a column, without its blanks.
+     *
+     * @return list<mixed>
+     */
+    public function values(string $column): array
+    {
+        return array_values(array_filter(array_column($this->rows, $column), fn (mixed $value) => $value !== null));
+    }
+}

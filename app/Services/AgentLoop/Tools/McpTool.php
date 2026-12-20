@@ -3,6 +3,7 @@
 namespace App\Services\AgentLoop\Tools;
 
 use App\Contracts\AgentTool;
+use App\DTOs\DataTable;
 use App\Models\Mcp\McpServer;
 use Illuminate\Support\Str;
 use Laravel\Mcp\Client;
@@ -44,7 +45,7 @@ class McpTool implements AgentTool
      * A tool error the server reports, such as a refused query, goes back to the
      * model as the result, so it can explain or correct it rather than retry. An
      * action that waits for approval is named in the result, so the chat can ask
-     * the user about it.
+     * the user about it. A table gets an id, so a chart can be drawn from it.
      */
     public function handle(array $arguments): array
     {
@@ -57,6 +58,7 @@ class McpTool implements AgentTool
         $actionId = $result->meta[self::ACTION_ID] ?? null;
 
         return [
+            ...(DataTable::fromJson($result->text()) === null ? [] : ['resultId' => Str::lower(Str::random(6))]),
             'result' => $result->text(),
             ...($actionId === null ? [] : ['mcpAction' => ['id' => (string) $actionId, 'mcpServerId' => $this->server->id]]),
         ];

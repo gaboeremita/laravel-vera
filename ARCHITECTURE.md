@@ -259,7 +259,7 @@ Two helpers show those failures to the user:
 
 ### Theme System
 
-`app/Enums/Theme.php` lists the themes. Each has a CSS file in `resources/css/themes/` that sets colors, fonts, radii and shadows under `[data-theme="<value>"]`. Spacing and layout are in `base.css`, so changing the theme never moves anything.
+`app/Enums/Theme.php` lists the themes. Each has a CSS file in `resources/css/themes/` that sets colors (`--chart-1` to `--chart-8` are the series of a chart, starting from its accent; a chart with more series continues with darker and lighter shades of them, and a funnel or a treemap without groups fades the first one), fonts, radii and shadows under `[data-theme="<value>"]`. Spacing and layout are in `base.css`, so changing the theme never moves anything.
 
 `AssistantLayout` reads the assistant's theme from the settings and gives it to `ThemeContext`, which sets `data-theme` on `<html>`. The settings response lists the themes from the enum, so a new case appears on the Settings page by itself. A region of a world has a theme of its own (see [World Theme](#world-theme)).
 
@@ -756,6 +756,9 @@ A tool implements `App\Contracts\AgentTool`: its name, description, parameters (
 | `generate_image` | Creates an image and adds it to the conversation |
 | `generate_video` | Starts a video (see [Video Generation](#video-generation)) |
 | `change_background` | Changes the background of a 3D avatar |
+| `show_chart` | Shows a chart under the reply, drawn from a table an MCP server returned. `McpTools` adds it next to the servers' tools. Not offered in worlds |
+
+A chart takes its figures from the stored result, so the model never copies them. `McpTool` gives every result that is a table (JSON with `columns` and `rows`) a `resultId`, and `show_chart` receives that id with the columns to draw. `BuildChart` turns the table into series and points, and refuses what would mislead, such as a result with rows missing. A funnel is drawn from its largest step to its smallest, and one whose steps are all equal is refused. Options that don't fit the chart are left out, and the tool's result names them. It also gives the sum of each series, except for percentages, funnels, radars and charts of dots, so the model has the totals without adding them up. `App\Enums\ChartType` lists the types and the options each one draws. `components/common/charts/Chart.jsx` draws them with Recharts, which loads with the first chart, and `ChartPlot.jsx` names the component that draws each type.
 
 The image and video tools are offered when the assistant has a model for them. To add a tool, implement `AgentTool` and return it from a tool provider that a channel profile lists. A tool that runs actions names them in its constructor, and its provider makes it with the container, passing only the data of the turn.
 

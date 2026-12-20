@@ -2,18 +2,24 @@
 
 namespace App\Services\Chat\Tools;
 
+use App\Actions\Charts\BuildChart;
 use App\Contracts\ToolProvider;
 use App\DTOs\ChatTurnContext;
 use App\Enums\AssistantMode;
 use App\Services\AgentLoop\Tools\McpTool;
+use App\Services\AgentLoop\Tools\ShowChartTool;
 use App\Services\Mcp\McpConnections;
 
 /**
- * Gives an agent the tools of the MCP servers it is connected to.
+ * Gives an agent the tools of the MCP servers it is connected to and, outside
+ * worlds, the one that draws charts from the tables they return.
  */
 class McpTools implements ToolProvider
 {
-    public function __construct(private readonly McpConnections $connections) {}
+    public function __construct(
+        private readonly McpConnections $connections,
+        private readonly BuildChart $buildChart,
+    ) {}
 
     public function tools(ChatTurnContext $turn): array
     {
@@ -26,6 +32,10 @@ class McpTools implements ToolProvider
             foreach ($client->tools() as $tool) {
                 $tools[] = new McpTool($client, $server->mcpServer, $tool);
             }
+        }
+
+        if ($tools !== [] && $turn->world() === null) {
+            $tools[] = new ShowChartTool($this->buildChart, $turn->conversation());
         }
 
         return $tools;

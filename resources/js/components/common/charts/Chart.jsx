@@ -1,0 +1,56 @@
+import { lazy, Suspense } from 'react';
+import { chartTable, formatFigure } from '../../../utils/charts.js';
+import CollapsibleSection from '../CollapsibleSection.jsx';
+import { Table, TableCell, TableHead, TableHeader } from '../Table.jsx';
+
+const ChartPlot = lazy(() => import('./ChartPlot.jsx'));
+
+const HEIGHT_PX = 300;
+const ROW_PX = 28;
+
+/** Flat bars and flows need room for each one, so their chart grows with them. */
+function plotHeight({ type, isHorizontal, isStacked, series, points }) {
+	if (type === 'sankey') return Math.max(HEIGHT_PX, Math.max(points.length, series.length) * ROW_PX);
+	if (type === 'bar' && isHorizontal) return Math.max(HEIGHT_PX, points.length * (isStacked ? 1 : series.length) * ROW_PX);
+	return HEIGHT_PX;
+}
+
+/** What the chart's axes or rings measure, where the title can't be relied on to say it. */
+function measureOf({ type, x, size, unit, reference }) {
+	if (type === 'scatter') return x;
+	if (type === 'bubble') return `${x} (dot size: ${size})`;
+	if (type === 'radial_bar' && reference) return `Full ring: ${reference.label}, ${formatFigure(reference.value, unit)}`;
+	return null;
+}
+
+function ChartTable({ chart }) {
+	const { columns, rows } = chartTable(chart);
+
+	return (
+		<Table>
+			<TableHead><tr>{columns.map((column) => <TableHeader key={column}>{column}</TableHeader>)}</tr></TableHead>
+			<tbody>
+				{rows.map((cells, row) => <tr key={row}>{cells.map((cell, column) => <TableCell key={columns[column]}>{cell}</TableCell>)}</tr>)}
+			</tbody>
+		</Table>
+	);
+}
+
+/** A chart as BuildChart makes it on the server, with its figures also in a table. */
+export default function Chart({ chart }) {
+	const height = plotHeight(chart);
+	const measure = measureOf(chart);
+
+	return (
+		<figure className="bg-bg-1 border border-line-1 p-4 space-y-3">
+			<figcaption className="text-fg-1 text-sm">{chart.title}</figcaption>
+			<Suspense fallback={<div style={{ height }} />}>
+				<ChartPlot chart={chart} height={height} />
+			</Suspense>
+			{measure && <p className="text-fg-2 text-xs text-center">{measure}</p>}
+			<CollapsibleSection title="Table">
+				<ChartTable chart={chart} />
+			</CollapsibleSection>
+		</figure>
+	);
+}

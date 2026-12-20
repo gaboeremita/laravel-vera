@@ -53,3 +53,14 @@ it('names the action a tool result says waits for approval', function (?array $m
     'an action' => [['approval/actionId' => '12'], ['mcpAction' => ['id' => '12', 'mcpServerId' => 3]]],
     'no action' => [null, []],
 ]);
+
+it('gives a table a tool returns an id, for charts to name it', function () {
+    $table = '{"columns":["month","sales"],"rows":[{"month":"Jan","sales":"10.5"}],"truncated":false}';
+    $client = Mockery::mock(Client::class);
+    $client->shouldReceive('callTool')->andReturn(new ToolResult([['type' => 'text', 'text' => $table]], false));
+
+    $result = (new McpTool($client, new McpServer(['name' => 'Adventure Works']), Tool::from(null, ['name' => 'run_query'])))->handle([]);
+
+    expect($result['resultId'])->toBeString()->not->toBeEmpty()
+        ->and($result['result'])->toBe($table);
+});

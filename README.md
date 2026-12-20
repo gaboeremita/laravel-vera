@@ -172,6 +172,7 @@ An assistant's mode is chosen on their edit page. In **assistant** mode they ans
 - `ask_user`: questions for you, on a card with a field for your answer (text, a number, a date or a period) and, when there is something to suggest, options
 - `generate_image` and `generate_video`: images and videos
 - `change_background`: the background of a 3D avatar
+- `show_chart`: charts of the data an MCP server returned (line, area, bar, bars with lines, scatter, bubble, pie, donut, funnel, treemap, sunburst, radar, radial bar and sankey), with the figures also in a table
 
 Agent mode needs a selected LLM with **Supports Tool Calling**; without one, a message returns an error. The `AGENT_*` settings control the number of steps, the timeout and the retries. See [ARCHITECTURE.md → Agent Mode](./ARCHITECTURE.md#agent-mode--image-generation).
 

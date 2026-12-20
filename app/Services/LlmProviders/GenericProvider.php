@@ -75,7 +75,7 @@ class GenericProvider implements LlmProvider
         $toolCalls = array_map(fn (array $toolCall) => new ToolCallRequest(
             id: $toolCall['id'],
             name: $toolCall['function']['name'],
-            arguments: json_decode($toolCall['function']['arguments'], associative: true) ?? [],
+            arguments: ToolCallArguments::fromJson($toolCall['function']['arguments']),
         ), $choice['tool_calls'] ?? []);
 
         $content = $choice['content'] ?? '';
