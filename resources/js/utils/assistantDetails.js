@@ -17,12 +17,12 @@ export function newAssistantDetails(isNpc) {
 		shimmers: false,
 		termRules: NO_TERM_RULES,
 		sentiments: [],
-		mcpServerIds: [],
+		mcpConnections: {},
 	};
 }
 
-/** A saved assistant's details as the form edits them, with the MCP servers it is connected to. */
-export function toAssistantDetails(assistant, mcpServerIds = []) {
+/** A saved assistant's details as the form edits them, with its MCP server connections. */
+export function toAssistantDetails(assistant, mcpConnections = {}) {
 	return {
 		name: assistant.name,
 		slug: assistant.slug,
@@ -36,8 +36,13 @@ export function toAssistantDetails(assistant, mcpServerIds = []) {
 		shimmers: assistant.shimmers,
 		termRules: assistant.agent_config?.termRules ?? NO_TERM_RULES,
 		sentiments: toSentimentRows(assistant.sentimentDefinitions),
-		mcpServerIds,
+		mcpConnections,
 	};
+}
+
+/** The details with the changes applied; `changes` may also be a function of the current details. */
+export function withChanges(current, changes) {
+	return { ...current, ...(typeof changes === 'function' ? changes(current) : changes) };
 }
 
 /** What the server saves of the details. Term rules and sentiments are an assistant's only. */

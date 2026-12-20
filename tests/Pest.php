@@ -12,6 +12,7 @@ use App\Models\Archives\Archive;
 use App\Models\Assistants\Assistant;
 use App\Models\Assistants\AssistantUser;
 use App\Models\Conversations\Conversation;
+use App\Models\Mcp\McpServer;
 use App\Models\Settings;
 use App\Models\User;
 use App\Models\World\Facts\Fact;
@@ -368,4 +369,18 @@ function worldSentiments(World $world, array $names = ['romance', 'trust', 'liki
 function questStateOf(WorldSession $session): QuestSessionState
 {
     return QuestSessionState::for($session, app(ResolveInventory::class)->forPlayer($session));
+}
+
+/**
+ * A user with an assistant and an MCP server the assistant isn't connected to.
+ *
+ * @return array{0: User, 1: Assistant, 2: McpServer}
+ */
+function connectableAssistant(): array
+{
+    $user = User::factory()->create();
+    $assistant = Assistant::factory()->create(['name' => 'Clara']);
+    $user->assistants()->attach($assistant);
+
+    return [$user, $assistant, McpServer::factory()->for($user)->create(['url' => 'https://fake-mcp.test/', 'token' => 'client-token'])];
 }

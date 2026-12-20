@@ -1,12 +1,12 @@
 import { useState } from 'react';
 import { route } from 'ziggy-js';
 import { api, readJson } from '../../../utils/api.js';
-import { FormActions } from '../../common/FormFields.jsx';
+import { FormActions } from '../../common/FormButtons.jsx';
 import ConditionBuilder from './ConditionBuilder.jsx';
 import { EVERYWHERE_CONDITION_TYPES, OFFER_WHEN_CONDITION_TYPES } from '../../../utils/world/questConditionTypes.js';
 import QuestBeatEditor from './QuestBeatEditor.jsx';
 import RubricEditor, { FieldErrors } from './RubricEditor.jsx';
-import Toggle from '../../common/Toggle.jsx';
+import Toggle from '../../common/fields/Toggle.jsx';
 import { FIELD_INPUT, FIELD_LABEL } from '../../../utils/formFieldStyles.js';
 
 const HINT = 'normal-case text-fg-3';

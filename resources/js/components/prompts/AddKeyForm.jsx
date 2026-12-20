@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { TextField } from '../common/FormFields.jsx';
+import TextField from '../common/fields/TextField.jsx';
 import { FIELD_LABEL } from '../../utils/formFieldStyles.js';
 
 const TYPES = ['string', 'list', 'object'];

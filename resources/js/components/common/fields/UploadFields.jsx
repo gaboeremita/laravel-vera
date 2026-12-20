@@ -1,5 +1,5 @@
 import { useRef, useState } from 'react';
-import { DeleteConfirmation } from './ConfirmationModal.jsx';
+import { DeleteConfirmation } from '../ConfirmationModal.jsx';
 
 const LABEL = 'text-fg-3 text-[0.65rem] tracking-[0.1em] uppercase block';
 const BUTTON = 'text-[0.65rem] tracking-[0.1em] px-3 py-1 border transition-colors cursor-pointer disabled:opacity-50 disabled:cursor-default';

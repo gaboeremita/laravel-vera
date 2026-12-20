@@ -2,7 +2,7 @@ import { useState } from 'react';
 import { route } from 'ziggy-js';
 import { api, ensureOk, toFormData } from '../../utils/api.js';
 import { reportChange } from '../../utils/reportChange.js';
-import { FileUploadField } from '../common/UploadFields.jsx';
+import { FileUploadField } from '../common/fields/UploadFields.jsx';
 
 /** The music that plays in a region. */
 export default function WorldTrackEditor({ worldId, regionId, trackOriginalName, addToast }) {

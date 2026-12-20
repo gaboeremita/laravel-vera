@@ -13,6 +13,7 @@ use App\Http\Controllers\Api\Assistants\AssistantController;
 use App\Http\Controllers\Api\Assistants\AssistantDiscordChannelController;
 use App\Http\Controllers\Api\Assistants\AssistantEmotionController;
 use App\Http\Controllers\Api\Assistants\AssistantImageController;
+use App\Http\Controllers\Api\Assistants\AssistantMcpServerActionController;
 use App\Http\Controllers\Api\Assistants\AssistantMcpServerController;
 use App\Http\Controllers\Api\Assistants\AssistantMemoryPromptController;
 use App\Http\Controllers\Api\Assistants\AssistantPoseAnimationController;
@@ -31,6 +32,8 @@ use App\Http\Controllers\Api\Conversations\ConversationController;
 use App\Http\Controllers\Api\Conversations\ConversationMemoryController;
 use App\Http\Controllers\Api\DiscordController;
 use App\Http\Controllers\Api\Mcp\McpServerController;
+use App\Http\Controllers\Api\Mcp\McpServerRoleController;
+use App\Http\Controllers\Api\Mcp\McpServerRolePermissionController;
 use App\Http\Controllers\Api\SettingsController;
 use App\Http\Controllers\Api\World\Activities\ActivityTermsController;
 use App\Http\Controllers\Api\World\Activities\ActivityUseController;
@@ -91,8 +94,12 @@ Route::middleware('auth:sanctum')->group(function () {
     Route::post('/assistants/{assistant}/image', [AssistantImageController::class, 'store'])->name('assistants.image.store');
     Route::delete('/assistants/{assistant}/image', [AssistantImageController::class, 'destroy'])->name('assistants.image.destroy');
     Route::get('/assistants/{assistant}/mcp-servers', [AssistantMcpServerController::class, 'index'])->name('assistants.mcp-servers.index');
+    Route::get('/assistants/{assistant}/mcp-servers/{mcpServer}', [AssistantMcpServerController::class, 'show'])->name('assistants.mcp-servers.show');
     Route::put('/assistants/{assistant}/mcp-servers/{mcpServer}', [AssistantMcpServerController::class, 'update'])->name('assistants.mcp-servers.update');
     Route::delete('/assistants/{assistant}/mcp-servers/{mcpServer}', [AssistantMcpServerController::class, 'destroy'])->name('assistants.mcp-servers.destroy');
+    Route::get('/assistants/{assistant}/mcp-servers/{mcpServer}/actions', [AssistantMcpServerActionController::class, 'index'])->name('assistants.mcp-servers.actions.index');
+    Route::get('/assistants/{assistant}/mcp-servers/{mcpServer}/actions/{action}/rows', [AssistantMcpServerActionController::class, 'rows'])->name('assistants.mcp-servers.actions.rows');
+    Route::post('/assistants/{assistant}/mcp-servers/{mcpServer}/actions/{action}/answer', [AssistantMcpServerActionController::class, 'answer'])->name('assistants.mcp-servers.actions.answer');
 
     Route::apiResource('worlds', WorldController::class);
     Route::post('/worlds/{world}/card-image', [WorldImageController::class, 'storeCard'])->name('worlds.image.card.store');
@@ -285,6 +292,8 @@ Route::middleware('auth:sanctum')->group(function () {
     }
 
     Route::apiResource('mcp-servers', McpServerController::class)->except('show')->parameters(['mcp-servers' => 'mcpServer']);
+    Route::post('/mcp-servers/roles', [McpServerRoleController::class, 'index'])->name('mcp-servers.roles.load');
+    Route::post('/mcp-servers/roles/{role}/permissions', [McpServerRolePermissionController::class, 'index'])->name('mcp-servers.roles.permissions.load');
 
     Route::get('/archives', [ArchiveController::class, 'index'])->name('archives.index');
     Route::get('/archives/{archive}', [ArchiveController::class, 'show'])->name('archives.show');

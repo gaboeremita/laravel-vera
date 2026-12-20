@@ -2,7 +2,7 @@ import { useCallback } from 'react';
 import { route } from 'ziggy-js';
 import { api, readJson } from '../utils/api.js';
 import { changed, formState } from '../utils/editableRecords.js';
-import { loadConnectedMcpServerIds, setMcpConnection } from '../utils/mcpConnections.js';
+import { hasConnectionWithoutRoles, loadMcpConnections, NOT_WANTED, setMcpConnection } from '../utils/mcpConnections.js';
 import { savePayload } from '../utils/providerPayloads.js';
 import useServerData from './useServerData.js';
 
@@ -10,41 +10,41 @@ const FIELDS = ['name', 'url', 'token'];
 
 /**
  * The user's MCP servers, as the MCP servers page edits them. Given an
- * assistant, each server also says whether that assistant is connected to it.
+ * assistant, each server also says whether that assistant is connected to it,
+ * and its `connection` holds whether it should be and with which roles, which
+ * saving the server applies.
  */
 export default function useMcpServers(addToast, assistantId = null) {
 	const load = useCallback(async () => {
-		const [loaded, connectedIds] = await Promise.all([
+		const [loaded, connections] = await Promise.all([
 			readJson(await api.get(route('mcp-servers.index'))),
-			assistantId ? loadConnectedMcpServerIds(assistantId) : [],
+			assistantId ? loadMcpConnections(assistantId) : {},
 		]);
-		return loaded.map((server) => formState({ ...server, token: '', connected: connectedIds.includes(server.id), connecting: false }, true));
+		return loaded.map((server) => formState({ ...server, token: '', connected: !!connections[server.id], connection: connections[server.id] ?? NOT_WANTED }, true));
 	}, [assistantId]);
 	const { data: servers, setData: setServers, isLoading } = useServerData(load, { initial: [], failure: 'Failed to load MCP servers', addToast });
 
 	const updateServer = (server, changes) => setServers((current) => changed(current, server.uid, changes));
 
-	const addServer = () => setServers((current) => [...current, formState({ name: '', url: '', token: '', has_token: false, connected: !!assistantId, connecting: false }, false)]);
+	const updateConnection = (server, changes) => setServers((current) => current.map((entry) => (entry.uid === server.uid
+		? { ...entry, connection: { ...entry.connection, ...changes } }
+		: entry)));
 
-	const setConnection = async (server, serverId, connected) => {
-		updateServer(server, { connecting: true });
-		try {
-			await setMcpConnection(assistantId, serverId, connected);
-			updateServer(server, { connected, connecting: false });
-			addToast(connected ? `Connected to ${server.name}` : `Disconnected from ${server.name}`, 'success');
-		} catch (error) {
-			updateServer(server, { connecting: false });
-			addToast(error.message || `Failed to ${connected ? 'connect to' : 'disconnect from'} ${server.name}`, 'error');
-		}
-	};
+	const addServer = () => setServers((current) => [...current, formState({ name: '', url: '', token: '', has_token: false, connected: false, connection: NOT_WANTED }, false)]);
 
-	/** A saved server connects or disconnects at once; a new one does when it is saved. */
-	const toggleConnection = (server, connected) => {
-		if (!server.id) {
-			updateServer(server, { connected });
-			return;
+	/** Whether the server can't be saved yet: the assistant is to be connected to it without a role. */
+	const lacksRoles = (server) => !!assistantId && hasConnectionWithoutRoles({ [server.id ?? 0]: server.connection }, server.connected ? [server.id] : []);
+
+	/** Connects, gives roles to or disconnects the assistant as the server's connection says. */
+	const applyConnection = async (server, serverId) => {
+		const { wanted, roleIds } = server.connection;
+		if (wanted && roleIds?.length > 0) {
+			await setMcpConnection(assistantId, serverId, roleIds);
+			updateServer(server, { connected: true });
+		} else if (!wanted && server.connected) {
+			await setMcpConnection(assistantId, serverId, null);
+			updateServer(server, { connected: false });
 		}
-		void setConnection(server, server.id, connected);
 	};
 
 	const saveServer = async (server) => {
@@ -54,9 +54,10 @@ export default function useMcpServers(addToast, assistantId = null) {
 			const saved = await readJson(server.id
 				? await api.patch(route('mcp-servers.update', { mcpServer: server.id }), payload)
 				: await api.post(route('mcp-servers.store'), payload));
-			updateServer(server, { id: saved.id, has_token: saved.has_token, token: '', saving: false, ...(!server.id && { connected: false }) });
+			updateServer(server, { id: saved.id, has_token: saved.has_token, token: '' });
+			if (assistantId) await applyConnection(server, saved.id);
+			updateServer(server, { saving: false });
 			addToast('MCP server saved', 'success');
-			if (!server.id && assistantId && server.connected) await setConnection(server, saved.id, true);
 		} catch (error) {
 			updateServer(server, { saving: false });
 			addToast(error.message || 'Failed to save MCP server', 'error');
@@ -73,5 +74,5 @@ export default function useMcpServers(addToast, assistantId = null) {
 		}
 	};
 
-	return { servers, isLoading, addServer, updateServer, saveServer, deleteServer, toggleConnection };
+	return { servers, isLoading, addServer, updateServer, updateConnection, lacksRoles, saveServer, deleteServer };
 }

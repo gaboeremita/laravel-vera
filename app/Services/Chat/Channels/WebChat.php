@@ -9,6 +9,7 @@ use App\Services\Chat\Commands\ChangeBackgroundCommand;
 use App\Services\Chat\Commands\CreateImageCommand;
 use App\Services\Chat\Commands\CreateVideoCommand;
 use App\Services\Chat\Commands\SendVoiceMessageCommand;
+use App\Services\Chat\Prompt\CurrentDatePrompt;
 use App\Services\Chat\Prompt\ExpressionTagsPrompt;
 use App\Services\Chat\Prompt\LongTermMemoryPrompt;
 use App\Services\Chat\Prompt\McpServersPrompt;
@@ -48,6 +49,7 @@ class WebChat implements ChatChannel
             ExpressionTagsPrompt::class,
             RetrievalPrompt::class,
             LongTermMemoryPrompt::class,
+            CurrentDatePrompt::class,
             McpServersPrompt::class,
             WorldInventoryPrompt::class,
             WorldActivitiesPrompt::class,

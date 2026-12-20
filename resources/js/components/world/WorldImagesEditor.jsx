@@ -3,7 +3,7 @@ import { route } from 'ziggy-js';
 import { api, readJson, toFormData } from '../../utils/api.js';
 import { reportChange } from '../../utils/reportChange.js';
 import { FIELD_LABEL } from '../../utils/formFieldStyles.js';
-import { ImageUploadField } from '../common/UploadFields.jsx';
+import { ImageUploadField } from '../common/fields/UploadFields.jsx';
 
 export default function WorldImagesEditor({ routePrefix, routeParams, cardImageUrl, portraitImageUrl, addToast }) {
 	const [cardPreview, setCardPreview] = useState(cardImageUrl ?? null);

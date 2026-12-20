@@ -7,6 +7,7 @@ use App\DTOs\ChatTurnContext;
 use App\Enums\AssistantMode;
 use App\Enums\AssistantPortraitType;
 use App\Exceptions\ChatTurnRejected;
+use App\Services\AgentLoop\Tools\AskUserTool;
 use App\Services\AgentLoop\Tools\BasicCalculatorTool;
 use App\Services\AgentLoop\Tools\ChangeBackgroundTool;
 use App\Services\AgentLoop\Tools\GetCurrentDatetimeTool;
@@ -39,7 +40,7 @@ class AgentModeTools implements ToolProvider
         $assistantUser = $turn->message->assistantUser;
         $conversation = $turn->conversation();
 
-        $tools = $turn->world() === null ? [new GetCurrentDatetimeTool] : [];
+        $tools = $turn->world() === null ? [new GetCurrentDatetimeTool, new AskUserTool] : [];
         $tools[] = new BasicCalculatorTool;
 
         if ($this->videoGenerationService->isAvailableFor($assistantUser)) {

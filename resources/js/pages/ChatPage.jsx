@@ -1,16 +1,20 @@
-import { useEffect, useRef, useState } from 'react';
+import { Fragment, useEffect, useRef, useState } from 'react';
 import { useNavigate, useOutletContext, useParams } from 'react-router-dom';
 import { Brain, Mic, MicOff, Volume2, VolumeX } from 'lucide-react';
 import { getAssistantMenuItems } from '../utils/assistantMenu.jsx';
 import { stripForSpeech } from '../utils/parsers.js';
+import { askedQuestions, withoutQuestions } from '../utils/questions.js';
 import { playRecording, synthesizeSpeech } from '../utils/speech.js';
 import { useConversationChat } from '../hooks/useConversationChat.js';
 import useDraft from '../hooks/useDraft.js';
+import useMcpActions from '../hooks/useMcpActions.js';
 import { useVoiceMode } from '../hooks/useVoiceMode.js';
 import AgentProgressIndicator from '../components/chat/AgentProgressIndicator.jsx';
 import ChatMessage from '../components/chat/ChatMessage.jsx';
 import ConversationTitle from '../components/chat/ConversationTitle.jsx';
 import { AttachImageButton, AttachedImage } from '../components/chat/ImageAttachment.jsx';
+import QuestionCard from '../components/chat/QuestionCard.jsx';
+import McpActionRequests from '../components/mcp/McpActionRequests.jsx';
 import Header from '../components/Header.jsx';
 
 const LOAD_OLDER_WITHIN_PX = 100;
@@ -73,6 +77,7 @@ function Conversation({ conversationId }) {
 		onLoadError: () => navigate(`/assistants/${assistantId}/conversations`, { replace: true }),
 		addToast,
 	});
+	const mcpActions = useMcpActions({ assistantId, messages, onAnswered: (line) => void sendMessage(line), addToast });
 
 	useEffect(() => {
 		setActiveConversationId(conversationId);
@@ -81,9 +86,9 @@ function Conversation({ conversationId }) {
 
 	useEffect(() => {
 		scrollRef.current.scrollTop = scrollRef.current.scrollHeight;
-	}, [messages]);
+	}, [messages, mcpActions.isLatestLoaded]);
 
-	const isReady = isLoaded && !isLoading;
+	const isReady = isLoaded && !isLoading && !mcpActions.isAnswering;
 	const canSend = isReady && (input.trim() !== '' || image !== null);
 	const send = (text, options) => {
 		setImage(null);
@@ -105,6 +110,9 @@ function Conversation({ conversationId }) {
 		setVoiceMuted(!voiceMuted);
 	};
 
+	const latest = messages.at(-1);
+	const asked = askedQuestions(latest);
+
 	const status = hasError ? 'error' : isLoading ? 'thinking' : 'ready';
 
 	return (
@@ -121,7 +129,13 @@ function Conversation({ conversationId }) {
 
 			<div ref={scrollRef} onScroll={({ currentTarget }) => { if (currentTarget.scrollTop < LOAD_OLDER_WITHIN_PX) void loadOlderMessages(currentTarget); }} className="flex-1 overflow-y-auto p-5 space-y-4">
 				{isLoadingMore && <div className="text-center text-fg-3 text-xs tracking-[0.1em] py-2">LOADING...</div>}
-				{messages.map((message) => <ChatMessage key={message.id} msg={message} assistantName={assistantName} />)}
+				{messages.map((message) => (
+					<Fragment key={message.id}>
+						<ChatMessage msg={asked && message === latest ? withoutQuestions(message) : message} assistantName={assistantName} />
+						<McpActionRequests toolCalls={message.toolCalls} mcpActions={mcpActions} disabled={!isReady} />
+					</Fragment>
+				))}
+				{asked && <QuestionCard key={latest.id} {...asked} disabled={!isReady} onAnswer={send} />}
 				<AgentProgressIndicator assistantId={assistantId} conversationId={conversationId} active={isLoading} />
 			</div>
 

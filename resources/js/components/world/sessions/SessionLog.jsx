@@ -2,7 +2,7 @@ import { useCallback, useState } from 'react';
 import { route } from 'ziggy-js';
 import { api, readJson } from '../../../utils/api.js';
 import Accordion from '../../common/Accordion.jsx';
-import { SelectField } from '../../common/FormFields.jsx';
+import SelectField from '../../common/fields/SelectField.jsx';
 import useServerData from '../../../hooks/useServerData.js';
 
 function Entries({ routeName, worldId, sessionId, emptyMessage, failure, Row, addToast }) {

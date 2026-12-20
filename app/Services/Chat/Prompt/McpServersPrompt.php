@@ -31,7 +31,7 @@ class McpServersPrompt implements PromptContributor
 
         foreach ($this->connections->unreachableFor($turn->assistant) as $server) {
             $director->addToTurn(TurnSection::CurrentState, 'unreachable mcp servers', [
-                "{$server->mcpServer->name} could not be reached, so its tools and data are unavailable right now. When a request needs them, tell the user so plainly instead of guessing or naming tools you do not have.",
+                "{$server->mcpServer->name} could not be reached, so its tools and data are unavailable right now. When a request needs them, tell the user so plainly, and answer the rest with the tools you have.",
             ]);
         }
     }

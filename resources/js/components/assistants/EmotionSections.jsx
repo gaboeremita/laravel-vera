@@ -1,6 +1,6 @@
 import { useRef, useState } from 'react';
 import { DeleteConfirmation } from '../common/ConfirmationModal.jsx';
-import { ImageUploadField } from '../common/UploadFields.jsx';
+import { ImageUploadField } from '../common/fields/UploadFields.jsx';
 import { FIELD_INPUT } from '../../utils/formFieldStyles.js';
 
 function EmotionCard({ emotion, onReplaceImage, onDelete }) {

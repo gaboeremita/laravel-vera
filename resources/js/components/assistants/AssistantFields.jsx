@@ -4,7 +4,9 @@ import { api, readJson } from '../../utils/api.js';
 import { FIELD_LABEL } from '../../utils/formFieldStyles.js';
 import ModelVoiceFields from '../ai/ModelVoiceFields.jsx';
 import McpServerChecklist from '../mcp/McpServerChecklist.jsx';
-import { SelectField, TextAreaField, TextField } from '../common/FormFields.jsx';
+import SelectField from '../common/fields/SelectField.jsx';
+import TextAreaField from '../common/fields/TextAreaField.jsx';
+import TextField from '../common/fields/TextField.jsx';
 import SentimentsEditor from './SentimentsEditor.jsx';
 import TermRuleSettings from './TermRuleSettings.jsx';
 
@@ -15,9 +17,11 @@ const loadArchives = async () => readJson(await api.get(route('archives.index'))
  * are shown. `onChange` gets the details that changed. A new NPC gets its
  * slug, opening message, mode and kind of portrait without being asked, and
  * chooses its body, which can't change later. `promptSections` are offered to
- * the term rules.
+ * the term rules. `onChange` also takes a function of the current details.
+ * A saved assistant comes with its `assistantId` and, in `connectedMcpServerIds`,
+ * the MCP servers it is connected to now.
  */
-export default function AssistantFields({ details, onChange, isNpc, isNew, modelVoice, onModelVoiceChange, promptSections, addToast }) {
+export default function AssistantFields({ details, onChange, isNpc, isNew, modelVoice, onModelVoiceChange, promptSections, assistantId = null, connectedMcpServerIds = [], addToast }) {
 	const { data: archives } = useServerData(loadArchives, { initial: [], failure: 'Failed to load the archives', addToast });
 	const isNewNpc = isNpc && isNew;
 	const set = (field) => (value) => onChange({ [field]: value });
@@ -50,7 +54,7 @@ export default function AssistantFields({ details, onChange, isNpc, isNew, model
 				</SelectField>
 			)}
 
-			{!isNpc && details.mode === 'agent' && <McpServerChecklist value={details.mcpServerIds} onChange={set('mcpServerIds')} addToast={addToast} />}
+			{!isNpc && details.mode === 'agent' && <McpServerChecklist value={details.mcpConnections} assistantId={assistantId} connectedIds={connectedMcpServerIds} onChange={onChange} addToast={addToast} />}
 
 			{!isNpc && (
 				<>

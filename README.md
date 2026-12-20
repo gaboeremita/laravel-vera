@@ -168,6 +168,7 @@ An assistant's mode is chosen on their edit page. In **assistant** mode they ans
 
 - `get_current_datetime`: the date and time
 - `basic_calculator`: arithmetic
+- `ask_user`: questions for you, on a card with options and a field for your own answer: text, a number, a date or a period
 - `generate_image` and `generate_video`: images and videos
 - `change_background`: the background of a 3D avatar
 

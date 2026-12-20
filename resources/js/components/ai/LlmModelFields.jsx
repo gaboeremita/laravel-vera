@@ -1,4 +1,5 @@
-import { CheckboxField, TextField } from '../common/FormFields.jsx';
+import CheckboxField from '../common/fields/CheckboxField.jsx';
+import TextField from '../common/fields/TextField.jsx';
 
 export default function LlmModelFields({ model, onUpdate }) {
 	return (

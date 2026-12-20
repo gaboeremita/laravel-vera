@@ -42,6 +42,106 @@ class McpServerAdmin
     }
 
     /**
+     * Every role the server can give its assistants.
+     *
+     * @return list<array{id: string, name: string}>
+     *
+     * @throws McpServerFailed
+     */
+    public function roles(McpServer $server): array
+    {
+        return $this->send($server, fn (PendingRequest $request) => $request->get($this->url($server, 'admin/roles')))->json();
+    }
+
+    /**
+     * What is inside one group of the role's permissions, or its outermost
+     * groups. A group with a `key` is read separately, by that key; any other
+     * comes with its contents.
+     *
+     * @return array{groups: list<array<string, mixed>>, permissions: list<array{name: string, description?: string}>}
+     *
+     * @throws McpServerFailed
+     */
+    public function rolePermissions(McpServer $server, string $roleId, ?string $group = null): array
+    {
+        return $this->send($server, fn (PendingRequest $request) => $request->get(
+            $this->url($server, 'admin/roles/'.rawurlencode($roleId).'/permissions'),
+            $group === null ? [] : ['group' => $group],
+        ))->json();
+    }
+
+    /**
+     * @return list<string>
+     *
+     * @throws McpServerFailed
+     */
+    public function assistantRoleIds(McpServer $server, string $remoteId): array
+    {
+        $roles = $this->send($server, fn (PendingRequest $request) => $request->get($this->url($server, "admin/assistants/{$remoteId}/roles")))->json();
+
+        return array_map(fn (array $role) => (string) $role['id'], $roles);
+    }
+
+    /**
+     * @param  list<string>  $roleIds
+     *
+     * @throws McpServerFailed
+     */
+    public function replaceAssistantRoles(McpServer $server, string $remoteId, array $roleIds): void
+    {
+        $this->send($server, fn (PendingRequest $request) => $request->put($this->url($server, "admin/assistants/{$remoteId}/roles"), ['roleIds' => $roleIds]));
+    }
+
+    /**
+     * Those of the given actions that the assistant asked for.
+     *
+     * @param  list<string>  $actionIds
+     * @return list<array<string, mixed>>
+     *
+     * @throws McpServerFailed
+     */
+    public function actions(McpServer $server, string $remoteId, array $actionIds): array
+    {
+        return $this->send($server, fn (PendingRequest $request) => $request->get(
+            $this->url($server, "admin/assistants/{$remoteId}/actions"),
+            ['ids' => implode(',', $actionIds)],
+        ))->json();
+    }
+
+    /**
+     * Some of the rows an action changes, from the offset on.
+     *
+     * @return list<array{before: ?array<string, mixed>, after: ?array<string, mixed>}>
+     *
+     * @throws McpServerFailed
+     */
+    public function actionRows(McpServer $server, string $remoteId, string $actionId, int $offset): array
+    {
+        return $this->send($server, fn (PendingRequest $request) => $request->get(
+            $this->url($server, "admin/assistants/{$remoteId}/actions/".rawurlencode($actionId).'/rows'),
+            ['offset' => $offset],
+        ))->json();
+    }
+
+    /**
+     * Approves an action, which runs it, or denies it. The version is the one
+     * the user decided on; the server refuses the decision when it has changed.
+     *
+     * @return array<string, mixed> the action after the decision
+     *
+     * @throws McpServerFailed
+     */
+    public function decideAction(McpServer $server, string $remoteId, string $actionId, string $version, bool $approve): array
+    {
+        $decision = $approve ? 'approve' : 'deny';
+
+        return $this->send($server, fn (PendingRequest $request) => $request->timeout(config('agent.mcp_tool_timeout'))->post(
+            $this->url($server, "admin/assistants/{$remoteId}/actions/".rawurlencode($actionId)."/{$decision}"),
+            ['version' => $version],
+        ))->json();
+    }
+
+    /**
      * @param  callable(PendingRequest): Response  $call
      */
     private function send(McpServer $server, callable $call, bool $allowNotFound = false): Response

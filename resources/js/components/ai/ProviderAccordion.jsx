@@ -1,7 +1,9 @@
 import { AnimatePresence } from 'framer-motion';
 import Accordion from '../common/Accordion.jsx';
 import CollapsibleSection from '../common/CollapsibleSection.jsx';
-import { SaveButton, SelectField, TextField } from '../common/FormFields.jsx';
+import { SaveButton } from '../common/FormButtons.jsx';
+import SelectField from '../common/fields/SelectField.jsx';
+import TextField from '../common/fields/TextField.jsx';
 
 /**
  * One provider with its models. What differs between provider types comes from

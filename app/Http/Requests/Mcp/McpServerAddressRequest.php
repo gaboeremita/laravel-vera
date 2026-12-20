@@ -1,0 +1,39 @@
+<?php
+
+namespace App\Http\Requests\Mcp;
+
+use App\Models\Mcp\McpServer;
+use Illuminate\Foundation\Http\FormRequest;
+
+/**
+ * An MCP server as the form has it, saved or not. On a saved server, a missing
+ * name, URL or token is the one saved for it. The token comes in the body, so
+ * requests that read from a server this way are POSTs.
+ */
+class McpServerAddressRequest extends FormRequest
+{
+    /**
+     * @return array<string, array<int, string>>
+     */
+    public function rules(): array
+    {
+        return [
+            'mcpServerId' => ['nullable', 'integer'],
+            'name' => ['nullable', 'string', 'max:255'],
+            'url' => ['required_without:mcpServerId', 'nullable', 'string', 'url', 'max:255'],
+            'token' => ['nullable', 'string'],
+        ];
+    }
+
+    public function mcpServer(): McpServer
+    {
+        $validated = $this->validated();
+        $saved = isset($validated['mcpServerId']) ? $this->user()->mcpServers()->findOrFail($validated['mcpServerId']) : null;
+
+        return new McpServer([
+            'name' => $validated['name'] ?? $saved?->name ?? $validated['url'],
+            'url' => $validated['url'] ?? $saved?->url,
+            'token' => $validated['token'] ?? $saved?->token,
+        ]);
+    }
+}

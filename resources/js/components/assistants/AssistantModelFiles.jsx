@@ -3,7 +3,7 @@ import { route } from 'ziggy-js';
 import { api, ensureOk, readJson, toFormData } from '../../utils/api.js';
 import { modelExtension } from '../../utils/assistantBody.js';
 import { reportChange } from '../../utils/reportChange.js';
-import { FileUploadField, ImageUploadField } from '../common/UploadFields.jsx';
+import { FileUploadField, ImageUploadField } from '../common/fields/UploadFields.jsx';
 
 /**
  * The files of a saved assistant's 3D avatar: the model, its low-detail

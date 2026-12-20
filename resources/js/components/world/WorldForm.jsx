@@ -3,10 +3,11 @@ import { Eye, EyeOff } from 'lucide-react';
 import Accordion from '../common/Accordion.jsx';
 import PassageSelect from './regions/PassageSelect.jsx';
 import NarratorModelSelect from './narration/NarratorModelSelect.jsx';
-import Toggle from '../common/Toggle.jsx';
+import Toggle from '../common/fields/Toggle.jsx';
 import SentimentsEditor from '../assistants/SentimentsEditor.jsx';
 import { FIELD_LABEL, FIELD_INPUT } from '../../utils/formFieldStyles.js';
-import { TextAreaField, TextField } from '../common/FormFields.jsx';
+import TextAreaField from '../common/fields/TextAreaField.jsx';
+import TextField from '../common/fields/TextField.jsx';
 
 export default function WorldForm({ value, onChange, regions = null, imagesEditor = null, itemsEditor = null, playerInventoryEditor = null, isSaving, onSubmit }) {
 	const set = (field) => (fieldValue) => onChange({ ...value, [field]: fieldValue });

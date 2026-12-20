@@ -1,5 +1,5 @@
 import { useId, useState } from 'react';
-import { FileUploadField } from '../common/UploadFields.jsx';
+import { FileUploadField } from '../common/fields/UploadFields.jsx';
 import { EXPRESSION_SUGGESTIONS } from '../../utils/vrmExpressions.js';
 
 const INPUT = 'bg-bg-0 border border-line-1 text-accent text-xs px-2 py-1 outline-none focus:border-accent/50 transition-colors';

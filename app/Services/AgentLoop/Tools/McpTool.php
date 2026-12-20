@@ -3,6 +3,7 @@
 namespace App\Services\AgentLoop\Tools;
 
 use App\Contracts\AgentTool;
+use App\Models\Mcp\McpServer;
 use Illuminate\Support\Str;
 use Laravel\Mcp\Client;
 use Laravel\Mcp\Client\Primitives\Tool;
@@ -13,20 +14,25 @@ use Laravel\Mcp\Client\Primitives\Tool;
  */
 class McpTool implements AgentTool
 {
+    /**
+     * Where a server's result names an action that waits for the user's approval.
+     */
+    private const string ACTION_ID = 'approval/actionId';
+
     public function __construct(
         private readonly Client $client,
-        private readonly string $serverName,
+        private readonly McpServer $server,
         private readonly Tool $tool,
     ) {}
 
     public function name(): string
     {
-        return Str::slug($this->serverName, '_').'__'.$this->tool->name;
+        return Str::slug($this->server->name, '_').'__'.$this->tool->name;
     }
 
     public function description(): string
     {
-        return "{$this->serverName}: ".($this->tool->description ?? $this->tool->title ?? $this->tool->name);
+        return "{$this->server->name}: ".($this->tool->description ?? $this->tool->title ?? $this->tool->name);
     }
 
     public function parameters(): array
@@ -36,13 +42,24 @@ class McpTool implements AgentTool
 
     /**
      * A tool error the server reports, such as a refused query, goes back to the
-     * model as the result, so it can explain or correct it rather than retry.
+     * model as the result, so it can explain or correct it rather than retry. An
+     * action that waits for approval is named in the result, so the chat can ask
+     * the user about it.
      */
     public function handle(array $arguments): array
     {
         $result = $this->client->callTool($this->tool->name, $arguments);
 
-        return $result->isError ? ['error' => $result->text()] : ['result' => $result->text()];
+        if ($result->isError) {
+            return ['error' => $result->text()];
+        }
+
+        $actionId = $result->meta[self::ACTION_ID] ?? null;
+
+        return [
+            'result' => $result->text(),
+            ...($actionId === null ? [] : ['mcpAction' => ['id' => (string) $actionId, 'mcpServerId' => $this->server->id]]),
+        ];
     }
 
     public function timeoutSeconds(): int

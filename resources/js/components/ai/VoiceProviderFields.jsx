@@ -1,5 +1,5 @@
 import { route } from 'ziggy-js';
-import { TextAreaField } from '../common/FormFields.jsx';
+import TextAreaField from '../common/fields/TextAreaField.jsx';
 import VoicePromptEditor from './VoicePromptEditor.jsx';
 
 const URL_PATTERN = /(https?:\/\/[^\s]+)/g;

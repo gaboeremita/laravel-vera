@@ -6,6 +6,8 @@ import VoiceInstructionsBlock from "./VoiceInstructionsBlock";
 import AgentToolCallsTrace from "./AgentToolCallsTrace";
 import VoiceMessagePlayer from "./VoiceMessagePlayer";
 import MessageVideo from "./MessageVideo";
+import CodeBlock from '../common/CodeBlock.jsx';
+import { Table, TableCell, TableHead, TableHeader } from '../common/Table.jsx';
 import veraAvatar from '../../../images/vera-avatar.png';
 import { underlinedParts } from '../../utils/termHighlights.js';
 
@@ -86,25 +88,17 @@ const markdownComponents = {
             {children}
         </code>
     ),
-    pre: ({ children }) => (
-        <pre className="bg-bg-1 border border-line-1 text-accent text-[0.8em] p-3 my-2 overflow-x-auto font-mono [&>code]:border-0 [&>code]:bg-transparent [&>code]:p-0">
-            {children}
-        </pre>
-    ),
+    pre: ({ children }) => <CodeBlock>{children}</CodeBlock>,
     ul: ({ children }) => <ul className="list-disc list-inside space-y-0.5 my-1 text-fg-1">{children}</ul>,
     ol: ({ children }) => <ol className="list-decimal list-inside space-y-0.5 my-1 text-fg-1">{children}</ol>,
     li: ({ children }) => <li className="text-fg-1">{children}</li>,
     blockquote: ({ children }) => (
         <blockquote className="border-l-2 border-accent/50 pl-3 my-2 text-fg-2 italic">{children}</blockquote>
     ),
-    table: ({ children }) => (
-        <div className="overflow-x-auto my-2">
-            <table className="w-full text-sm border-collapse">{children}</table>
-        </div>
-    ),
-    thead: ({ children }) => <thead className="text-accent border-b border-line-2">{children}</thead>,
-    th: ({ children }) => <th className="text-left px-3 py-1 text-[0.7rem] tracking-[0.1em] uppercase">{children}</th>,
-    td: ({ children }) => <td className="px-3 py-1 border-b border-line-1 text-fg-1">{children}</td>,
+    table: ({ children }) => <Table>{children}</Table>,
+    thead: ({ children }) => <TableHead>{children}</TableHead>,
+    th: ({ children }) => <TableHeader>{children}</TableHeader>,
+    td: ({ children }) => <TableCell>{children}</TableCell>,
     hr: () => <hr className="border-t border-line-1 my-3" />,
     a: ({ href, children }) => (
         <a href={href} className="text-accent underline hover:text-accent/70 transition-colors" target="_blank" rel="noreferrer">

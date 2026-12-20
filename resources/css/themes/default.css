@@ -56,6 +56,8 @@
 }
 
 [data-theme="default"][data-mode="dark"] {
+  color-scheme: dark;
+
   --bg-0: oklch(16% 0.004 260);
   --bg-1: oklch(20% 0.005 260);
   --bg-2: oklch(24% 0.006 260);

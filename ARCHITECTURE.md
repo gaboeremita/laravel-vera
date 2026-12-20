@@ -740,6 +740,7 @@ A tool implements `App\Contracts\AgentTool`: its name, description, parameters (
 |---|---|
 | `get_current_datetime` | Returns the date and time. Not offered in worlds |
 | `basic_calculator` | Solves an arithmetic expression with its own parser |
+| `ask_user` | Ends the turn with questions, which `QuestionCard` shows with options and a field for another answer. `App\Enums\AnswerType` lists the kinds of field. Not offered in worlds |
 | `generate_image` | Creates an image and adds it to the conversation |
 | `generate_video` | Starts a video (see [Video Generation](#video-generation)) |
 | `change_background` | Changes the background of a 3D avatar |
@@ -749,6 +750,7 @@ The image and video tools are offered when the assistant has a model for them. T
 ### Loop Mechanics
 
 - **Step limit.** Each tool call is a step. The limit is `AGENT_STEP_LIMIT` (25), or the assistant's own `agent_config.step_limit`. When it is reached, the model is asked to summarize what it did and what is left.
+- **Ending the turn.** A tool that implements `App\Contracts\EndsTurn` can end the turn with its own reply. `ask_user` does, and the answers are the user's next message.
 - **Timeout.** Each call is limited to the tool's `timeoutSeconds()` (`AGENT_TOOL_TIMEOUT`, 60 s). The image and video tools allow more, based on the timeout of the model they wait for. The limit is applied with `pcntl_alarm`, so the `pcntl` extension is required.
 - **Retries.** A failing call is tried up to `AGENT_TOOL_RETRY_ATTEMPTS` times (3). After that, the error goes to the model, which can try something else. The loop ends after the same number of failed calls in a row.
 - **Model.** Agent mode needs a selected LLM with `supports_tools`. Without one, the message is rejected with a 422.

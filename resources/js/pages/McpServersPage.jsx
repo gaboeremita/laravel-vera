@@ -15,7 +15,7 @@ import { pageStatus } from '../utils/pageStatus.js';
 export default function McpServersPage() {
 	const navigate = useNavigate();
 	const { addToast, assistantId, assistantName } = useOutletContext();
-	const { servers, isLoading, addServer, updateServer, saveServer, deleteServer, toggleConnection } = useMcpServers(addToast, assistantId ?? null);
+	const { servers, isLoading, addServer, updateServer, updateConnection, lacksRoles, saveServer, deleteServer } = useMcpServers(addToast, assistantId ?? null);
 	const [deleteTarget, setDeleteTarget] = useState(null);
 
 	const confirmDelete = () => {
@@ -51,8 +51,11 @@ export default function McpServersPage() {
 									onUpdate={(changes) => updateServer(server, changes)}
 									onSave={() => saveServer(server)}
 									onDelete={() => setDeleteTarget(server)}
+									assistantId={assistantId ?? null}
 									assistantName={assistantId ? assistantName || 'this assistant' : null}
-									onToggleConnection={(connected) => toggleConnection(server, connected)}
+									onConnectionChange={(changes) => updateConnection(server, changes)}
+									lacksRoles={lacksRoles(server)}
+									addToast={addToast}
 								/>
 							))}
 						</AnimatePresence>

@@ -24,7 +24,7 @@ class McpTools implements ToolProvider
         $tools = [];
         foreach ($this->connections->forAssistant($turn->assistant) as ['server' => $server, 'client' => $client]) {
             foreach ($client->tools() as $tool) {
-                $tools[] = new McpTool($client, $server->mcpServer->name, $tool);
+                $tools[] = new McpTool($client, $server->mcpServer, $tool);
             }
         }
 

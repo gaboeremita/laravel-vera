@@ -1,6 +1,7 @@
 import { Sparkles } from 'lucide-react';
 import Accordion from '../common/Accordion.jsx';
-import { TextAreaField, TextField } from '../common/FormFields.jsx';
+import TextAreaField from '../common/fields/TextAreaField.jsx';
+import TextField from '../common/fields/TextField.jsx';
 
 export default function EntryAccordion({ entry, index, isSemanticMatch, onUpdate, onDelete }) {
 	const set = (field) => (value) => onUpdate({ [field]: value });

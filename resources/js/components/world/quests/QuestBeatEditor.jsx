@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import ConditionBuilder from './ConditionBuilder.jsx';
-import Toggle from '../../common/Toggle.jsx';
+import Toggle from '../../common/fields/Toggle.jsx';
 import { FieldErrors } from './RubricEditor.jsx';
 import { FIELD_INPUT, FIELD_LABEL } from '../../../utils/formFieldStyles.js';
 

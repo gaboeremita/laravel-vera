@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { useNavigate, useOutletContext } from 'react-router-dom';
 import { AnimatePresence } from 'framer-motion';
-import { SelectField } from '../components/common/FormFields.jsx';
+import SelectField from '../components/common/fields/SelectField.jsx';
 import Header from '../components/Header.jsx';
 import DiscordServerAccordion from '../components/discord/DiscordServerAccordion.jsx';
 import DiscordDmAccordion from '../components/discord/DiscordDmAccordion.jsx';

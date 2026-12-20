@@ -3,6 +3,7 @@
 namespace App\Services\AgentLoop;
 
 use App\Contracts\AgentTool;
+use App\Contracts\EndsTurn;
 use App\Contracts\LlmProvider;
 use App\DTOs\LlmResponse;
 use App\DTOs\ModelRunResult;
@@ -115,6 +116,11 @@ class AgentLoopRunner
                         break;
                     }
                 }
+
+                $closingReply = $this->closingReply();
+                if ($closingReply !== null) {
+                    return new ModelRunResult($this->joinReply($earlierReplies, $closingReply), $toolCallsSummary, $this->joinThinking($thinkingSteps), $usage);
+                }
             }
 
             $summary = $this->requestFinalSummary($messages, $conversationKey);
@@ -198,6 +204,20 @@ class AgentLoopRunner
         }
     }
 
+    /**
+     * The reply of the tool that ended the turn, or null when none did.
+     */
+    private function closingReply(): ?string
+    {
+        foreach ($this->tools as $tool) {
+            if ($tool instanceof EndsTurn && $tool->closingReply() !== null) {
+                return $tool->closingReply();
+            }
+        }
+
+        return null;
+    }
+
     private function findTool(string $name): AgentTool
     {
         foreach ($this->tools as $tool) {
@@ -234,7 +254,9 @@ class AgentLoopRunner
      */
     private function joinReply(array $earlierReplies, string $finalContent): string
     {
-        return implode("\n\n", array_filter([...$earlierReplies, $finalContent], 'filled'));
+        $unrepeated = array_filter(array_unique($earlierReplies), fn (string $reply) => ! str_contains($finalContent, trim($reply)));
+
+        return implode("\n\n", array_filter([...$unrepeated, $finalContent], 'filled'));
     }
 
     /**
@@ -263,7 +285,7 @@ class AgentLoopRunner
      */
     private function withToolUsageInstructions(array $messages): array
     {
-        $instruction = 'You have tools available for this task. Use the tool-calling mechanism provided by the API to call one — never describe a tool call as text or JSON in your reply. Once a tool result has been given back to you, treat that tool as already done: respond to the user in natural language, and only call a tool again if the task genuinely still needs it. Text you write alongside a tool call is shown to the user as the start of your reply: do not repeat it in your final answer, and do not announce the tools you are about to use.';
+        $instruction = 'You have tools available for this task. Use the tool-calling mechanism provided by the API to call one — never describe a tool call as text or JSON in your reply. Once a tool result has been given back to you, treat that tool as already done: respond to the user in natural language, and only call a tool again if the task genuinely still needs it. Text you write alongside a tool call is shown to the user as the start of your reply: write there only what belongs in the answer, and continue from it in your final answer.';
 
         if (($messages[0]['role'] ?? null) === 'system' && is_array($messages[0]['content'])) {
             $messages[0]['content'][0]['text'] = trim("{$messages[0]['content'][0]['text']}\n\n{$instruction}");

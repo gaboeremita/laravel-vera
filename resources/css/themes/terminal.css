@@ -8,6 +8,8 @@
    ========================================================================== */
 
 [data-theme="terminal"] {
+  color-scheme: dark;
+
   --font-display: "Instrument Sans", system-ui, sans-serif;
   --font-secondary: "Instrument Sans", system-ui, sans-serif;
   --font-primary: "Share Tech Mono", ui-monospace, monospace;

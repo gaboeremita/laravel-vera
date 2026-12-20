@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useEffectEvent, useRef, useState } from 'react';
+import { Fragment, useCallback, useEffect, useEffectEvent, useRef, useState } from 'react';
 import { Gift, Mic, MicOff } from 'lucide-react';
 import { route } from 'ziggy-js';
 import { api, readJson } from '../../utils/api.js';
@@ -7,12 +7,14 @@ import { stripForSpeech } from '../../utils/parsers.js';
 import { synthesizeSpeech } from '../../utils/speech.js';
 import { useConversationChat } from '../../hooks/useConversationChat.js';
 import useDraft from '../../hooks/useDraft.js';
+import useMcpActions from '../../hooks/useMcpActions.js';
 import useServerData from '../../hooks/useServerData.js';
 import { useTheme } from '../../hooks/useTheme.js';
 import { useVoiceMode } from '../../hooks/useVoiceMode.js';
 import { useKeyShortcuts } from '../../hooks/world/useWorldKeys.js';
 import ChatMessage from '../chat/ChatMessage.jsx';
 import { AttachImageButton, AttachedImage } from '../chat/ImageAttachment.jsx';
+import McpActionRequests from '../mcp/McpActionRequests.jsx';
 import GivePanel from './inventory/GivePanel.jsx';
 import GoodsStrip from './inventory/GoodsStrip.jsx';
 import { askForLine } from './inventory/inventoryChanges.js';
@@ -160,17 +162,18 @@ export default function WorldChat({ world, sessionId, live, chat, inventory, onI
 		onLoadError: () => closeAfter('Unable to load this conversation'),
 		addToast,
 	});
-	const isReady = isLoaded && !isLoading;
+	// What the user does in the world is said in the chat as well, once the reply before it has arrived.
+	const queueLine = useCallback((line) => setQueuedLines((current) => [...current, line]), []);
+	const mcpActions = useMcpActions({ assistantId: assistant.id, messages, onAnswered: queueLine, addToast });
+	const isReady = isLoaded && !isLoading && !mcpActions.isAnswering;
 	const canSend = isReady && (input.trim() !== '' || image !== null);
 
 	useEffect(() => {
 		scrollRef.current.scrollTop = scrollRef.current.scrollHeight;
-	}, [messages]);
+	}, [messages, mcpActions.isLatestLoaded]);
 
 	const voice = useVoiceMode({ assistantId: assistant.id, onWords: (words) => void sendMessage(words, { voiceMode: true }), addToast });
 
-	// What the user does in the world is said in the chat as well, once the reply before it has arrived.
-	const queueLine = useCallback((line) => setQueuedLines((current) => [...current, line]), []);
 	if (openingLine && openingLine.key !== queuedOpeningKey) {
 		setQueuedOpeningKey(openingLine.key);
 		queueLine(openingLine.text);
@@ -240,7 +243,12 @@ export default function WorldChat({ world, sessionId, live, chat, inventory, onI
 			</header>
 			<GoodsStrip goods={goods} onPick={(item) => queueLine(askForLine(item))} />
 			<div ref={scrollRef} className="flex-1 space-y-3 overflow-y-auto p-4 custom-scrollbar">
-				{messages.map((message) => <ChatMessage key={message.id} msg={message} assistantName={assistant.name} />)}
+				{messages.map((message) => (
+					<Fragment key={message.id}>
+						<ChatMessage msg={message} assistantName={assistant.name} />
+						<McpActionRequests toolCalls={message.toolCalls} mcpActions={mcpActions} disabled={!isReady} />
+					</Fragment>
+				))}
 				{questOffer && (
 					<button type="button" onClick={chat.openQuestOffer} className="hud-enter-rise flex w-full items-center gap-3 border border-accent/50 bg-accent/10 px-3 py-2 text-left cursor-pointer transition-colors hover:bg-accent/20">
 						<span className="h-2 w-2 shrink-0 rotate-45 border border-accent hud-glow-sm" />

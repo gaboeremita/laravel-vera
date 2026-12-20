@@ -1,5 +1,5 @@
 import { FIELD_LABEL } from '../../utils/formFieldStyles.js';
-import { TextAreaField } from '../common/FormFields.jsx';
+import TextAreaField from '../common/fields/TextAreaField.jsx';
 import SchemaEditor from './SchemaEditor.jsx';
 
 export default function PromptAndSchemaFields({ provider, onUpdate }) {
