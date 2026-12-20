@@ -1,4 +1,6 @@
 import { useRef } from 'react';
+import { Paperclip } from 'lucide-react';
+import IconButton from '../common/IconButton.jsx';
 
 /** Picks a picture from the user's files and hands it over as a data URL. */
 export function AttachImageButton({ onAttach, disabled = false }) {
@@ -16,9 +18,9 @@ export function AttachImageButton({ onAttach, disabled = false }) {
 	return (
 		<>
 			<input ref={inputRef} type="file" accept="image/*" onChange={handleSelect} className="hidden" />
-			<button type="button" onClick={() => inputRef.current.click()} disabled={disabled} title="Attach an image" className="text-fg-3 hover:text-accent transition-colors shrink-0 cursor-pointer disabled:opacity-50 disabled:cursor-default">
-				📎
-			</button>
+			<IconButton label="Attach an image" onClick={() => inputRef.current.click()} disabled={disabled}>
+				<Paperclip size={16} />
+			</IconButton>
 		</>
 	);
 }

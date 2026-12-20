@@ -5,6 +5,7 @@ namespace App\Services\Chat\Channels;
 use App\Actions\Conversations\BuildConversationHistory;
 use App\Contracts\ChatChannel;
 use App\DTOs\ChatTurnContext;
+use App\Enums\AssistantMode;
 use App\Services\Chat\Commands\ChangeBackgroundCommand;
 use App\Services\Chat\Commands\CreateImageCommand;
 use App\Services\Chat\Commands\CreateVideoCommand;
@@ -94,6 +95,11 @@ class WebChat implements ChatChannel
 
     public function history(ChatTurnContext $turn): array
     {
-        return $this->buildConversationHistory->handle($turn->conversation(), $turn->assistant, $turn->userMessage->id);
+        $arguments = [$turn->conversation(), $turn->assistant, $turn->userMessage->id];
+
+        // In a world, the conversation also stores the tools residents call on their own, which their activity log covers.
+        return $turn->assistant->mode === AssistantMode::Agent && $turn->world() === null
+            ? $this->buildConversationHistory->withToolCalls(...$arguments)
+            : $this->buildConversationHistory->handle(...$arguments);
     }
 }

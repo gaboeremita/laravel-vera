@@ -7,6 +7,7 @@ use App\Models\Conversations\Conversation;
 use App\Models\Conversations\Message;
 use App\Models\User;
 use App\Services\LlmResponseTagParser;
+use Illuminate\Support\Arr;
 use Illuminate\Support\Collection;
 
 /**
@@ -28,11 +29,33 @@ class BuildConversationHistory
      */
     public function handle(Conversation $conversation, Assistant $assistant, ?int $excludeMessageId = null): array
     {
-        $messages = $this->stored($conversation, $excludeMessageId)
-            ->map(fn (Message $message) => $this->forChat($message, $assistant))
-            ->all();
+        return array_map(fn (Message $message) => $this->forChat($message, $assistant), $this->chatMessages($conversation, $excludeMessageId));
+    }
 
-        return $this->window($messages, self::CHAT_JUMP);
+    /**
+     * The same messages, with the tools the assistant called between them and
+     * what each one returned.
+     *
+     * @return list<array<string, mixed>>
+     */
+    public function withToolCalls(Conversation $conversation, Assistant $assistant, ?int $excludeMessageId = null): array
+    {
+        $messages = $this->chatMessages($conversation, $excludeMessageId);
+        if ($messages === []) {
+            return [];
+        }
+
+        $toolCalls = $conversation->messages()
+            ->where('role', 'tool_call')
+            ->where('id', '>', $messages[0]->id)
+            ->get(['id', 'role', 'tool_calls']);
+
+        return collect($messages)
+            ->concat($toolCalls)
+            ->sortBy('id')
+            ->flatMap(fn (Message $message) => $message->role === 'tool_call' ? $this->forToolCalls($message) : [$this->forChat($message, $assistant)])
+            ->values()
+            ->all();
     }
 
     /**
@@ -112,6 +135,14 @@ class BuildConversationHistory
     }
 
     /**
+     * @return list<Message>
+     */
+    private function chatMessages(Conversation $conversation, ?int $excludeMessageId): array
+    {
+        return $this->window($this->stored($conversation, $excludeMessageId)->all(), self::CHAT_JUMP);
+    }
+
+    /**
      * The messages the model reads back. Idle decisions shown in the chat stay out, since the resident's activity log
      * already carries them.
      *
@@ -147,5 +178,16 @@ class BuildConversationHistory
             'role' => $message->role,
             'content' => $content,
         ];
+    }
+
+    /**
+     * @return list<array<string, mixed>>
+     */
+    private function forToolCalls(Message $message): array
+    {
+        return collect($message->tool_calls)->flatMap(fn (array $call) => [
+            ['role' => 'assistant', 'content' => null, 'tool_calls' => [Arr::only($call, ['id', 'name', 'arguments'])]],
+            ['role' => 'tool', 'tool_call_id' => $call['id'], 'content' => json_encode($call['error'] !== null ? ['error' => $call['error']] : $call['result'])],
+        ])->all();
     }
 }

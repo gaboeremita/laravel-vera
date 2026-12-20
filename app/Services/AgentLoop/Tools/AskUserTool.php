@@ -59,7 +59,7 @@ class AskUserTool implements AgentTool, EndsTurn
                             ],
                             'multiple' => ['type' => 'boolean', 'description' => __('tools.ask_user.multiple')],
                         ],
-                        'required' => ['decision', 'question', 'answer_type', 'options'],
+                        'required' => ['decision', 'question', 'answer_type'],
                     ],
                 ],
             ],
@@ -76,6 +76,8 @@ class AskUserTool implements AgentTool, EndsTurn
             throw new RuntimeException('You already asked the user this turn; their answer comes in their next message.');
         }
 
+        $isNextStep = ($arguments['next_step'] ?? false) === true && count((array) ($arguments['questions'] ?? [])) === 1;
+
         $validator = Validator::make($arguments, [
             'message' => ['required', 'string'],
             'next_step' => ['nullable', 'boolean'],
@@ -84,7 +86,7 @@ class AskUserTool implements AgentTool, EndsTurn
             'questions.*.question' => ['required', 'string'],
             'questions.*.answer_type' => ['required', Rule::enum(AnswerType::class)],
             'questions.*.unit' => ['nullable', 'string'],
-            'questions.*.options' => ['required', 'list', ($arguments['next_step'] ?? false) === true ? 'min:1' : 'min:2'],
+            'questions.*.options' => [Rule::requiredIf($isNextStep), 'nullable', 'list'],
             'questions.*.options.*.label' => ['required', 'string'],
             'questions.*.options.*.description' => ['nullable', 'string'],
             'questions.*.multiple' => ['nullable', 'boolean'],
@@ -103,13 +105,13 @@ class AskUserTool implements AgentTool, EndsTurn
             'options' => array_map(fn (array $option) => [
                 'label' => trim($option['label']),
                 'description' => $option['description'] ?? null,
-            ], $question['options']),
+            ], $question['options'] ?? []),
             'multiple' => (bool) ($question['multiple'] ?? false),
         ], $arguments['questions']);
         $questionsText = implode("\n\n", array_column($questions, 'question'));
         $this->closingReply = trim($arguments['message'])."\n\n{$questionsText}";
 
-        return ['questions' => $questions, 'questionsText' => $questionsText, 'isNextStep' => (bool) ($arguments['next_step'] ?? false)];
+        return ['questions' => $questions, 'questionsText' => $questionsText, 'isNextStep' => $isNextStep];
     }
 
     /**
@@ -119,7 +121,7 @@ class AskUserTool implements AgentTool, EndsTurn
     {
         $undated = collect($questions)
             ->filter(fn (array $question) => AnswerType::from($question['answer_type'])->isDated())
-            ->flatMap(fn (array $question) => array_column($question['options'], 'label'))
+            ->flatMap(fn (array $question) => array_column($question['options'] ?? [], 'label'))
             ->reject(fn (string $label) => preg_match('/\d/', $label) === 1);
 
         if ($undated->isNotEmpty()) {

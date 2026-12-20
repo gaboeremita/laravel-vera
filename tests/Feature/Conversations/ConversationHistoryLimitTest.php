@@ -95,3 +95,30 @@ it('gives a conversation between residents its own 60 and 30 history limit', fun
     expect($messages)->toHaveCount(40)
         ->and($messages[0]->content)->toBe('line 31');
 });
+
+it('places each tool call and its result before the reply they led to, from the first kept message on', function () {
+    [, $assistant, $conversation] = setUpAgentAssistant();
+    $callTool = fn (string $id, ?array $result, ?string $error) => $conversation->messages()->create([
+        'role' => 'tool_call',
+        'tool_calls' => [['id' => $id, 'name' => 'run_query', 'arguments' => ['sql' => 'select 1'], 'result' => $result, 'error' => $error]],
+    ]);
+    $asked = fn (string $id) => ['role' => 'assistant', 'content' => null, 'tool_calls' => [['id' => $id, 'name' => 'run_query', 'arguments' => ['sql' => 'select 1']]]];
+
+    $callTool('dropped', ['rows' => 0], null);
+    seedTurns($conversation, 99);
+    $callTool('worked', ['rows' => 1], null);
+    $callTool('failed', null, 'No such table');
+    $conversation->messages()->create(['role' => 'assistant', 'content' => 'line 100']);
+
+    $history = historyBuilder()->withToolCalls($conversation, $assistant);
+
+    expect($history)->toHaveCount(54)
+        ->and($history[0]['content'])->toBe('line 51')
+        ->and(array_slice($history, -5))->toBe([
+            $asked('worked'),
+            ['role' => 'tool', 'tool_call_id' => 'worked', 'content' => '{"rows":1}'],
+            $asked('failed'),
+            ['role' => 'tool', 'tool_call_id' => 'failed', 'content' => '{"error":"No such table"}'],
+            ['role' => 'assistant', 'content' => 'line 100'],
+        ]);
+});

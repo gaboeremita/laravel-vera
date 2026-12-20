@@ -8,6 +8,7 @@ VERA lets you configure AI assistants and talk with them in the web app, Discord
 
 - **Agent mode** lets an assistant call tools over several steps, such as generating an image.
 - **Voice mode** lets you speak to an assistant and hear the replies.
+- **Dictation** writes what you say in the message input, to correct or send.
 - An **archive** adds relevant knowledge to each conversation, and **long-term memory** keeps what happened earlier.
 - **Worlds** are 3D places you explore, where assistants and NPCs live.
 
@@ -168,7 +169,7 @@ An assistant's mode is chosen on their edit page. In **assistant** mode they ans
 
 - `get_current_datetime`: the date and time
 - `basic_calculator`: arithmetic
-- `ask_user`: questions for you, on a card with options and a field for your own answer: text, a number, a date or a period
+- `ask_user`: questions for you, on a card with a field for your answer (text, a number, a date or a period) and, when there is something to suggest, options
 - `generate_image` and `generate_video`: images and videos
 - `change_background`: the background of a 3D avatar
 
@@ -237,6 +238,12 @@ Voice mode needs three things:
    | `node_modules/onnxruntime-web/dist/`: the `.mjs` files | `storage/app/vad/` |
 
 The app doesn't start or stop the speech services.
+
+### Dictation
+
+Press the microphone next to the message input, or next to a text answer on a question card, speak, and press it again to stop. What you said is added to that field, and nothing is sent until you send it. Dictation only needs the speech to text service. Voice mode and dictation use one microphone, so starting one ends the other.
+
+whisper.cpp expects English unless it is started with `--language`. `--language auto` detects the language.
 
 **Example setup: Orpheus (macOS, with Homebrew).** A large, expressive model with vocal tags such as `<laugh>`:
 
@@ -366,6 +373,7 @@ Walk with the keyboard and look with the mouse. Within 4 m of a resident, `C` st
 |---|---|
 | `C` | Talk to the nearest resident |
 | `V` | Voice mode, during a conversation |
+| `B` | Start or stop a dictation, during a conversation |
 | `F`, `X` | Ask the resident to follow you, or to stop |
 | `M` | Map |
 | `Tab` | Inventory |

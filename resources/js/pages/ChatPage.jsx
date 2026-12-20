@@ -1,19 +1,23 @@
 import { Fragment, useEffect, useRef, useState } from 'react';
 import { useNavigate, useOutletContext, useParams } from 'react-router-dom';
-import { Brain, Mic, MicOff, Volume2, VolumeX } from 'lucide-react';
+import { Brain, Volume2, VolumeX } from 'lucide-react';
 import { getAssistantMenuItems } from '../utils/assistantMenu.jsx';
-import { stripForSpeech } from '../utils/parsers.js';
+import { focusAtEnd } from '../utils/focusAtEnd.js';
+import { addWords, stripForSpeech } from '../utils/parsers.js';
 import { askedQuestions, withoutQuestions } from '../utils/questions.js';
 import { playRecording, synthesizeSpeech } from '../utils/speech.js';
 import { useConversationChat } from '../hooks/useConversationChat.js';
+import { useDictationField } from '../hooks/useDictation.js';
 import useDraft from '../hooks/useDraft.js';
 import useMcpActions from '../hooks/useMcpActions.js';
-import { useVoiceMode } from '../hooks/useVoiceMode.js';
+import { useSpeechInput } from '../hooks/useSpeechInput.js';
 import AgentProgressIndicator from '../components/chat/AgentProgressIndicator.jsx';
 import ChatMessage from '../components/chat/ChatMessage.jsx';
 import ConversationTitle from '../components/chat/ConversationTitle.jsx';
-import { AttachImageButton, AttachedImage } from '../components/chat/ImageAttachment.jsx';
+import MessageBar from '../components/chat/MessageBar.jsx';
 import QuestionCard from '../components/chat/QuestionCard.jsx';
+import { VoiceModeButton } from '../components/chat/SpeechButtons.jsx';
+import IconButton from '../components/common/IconButton.jsx';
 import McpActionRequests from '../components/mcp/McpActionRequests.jsx';
 import Header from '../components/Header.jsx';
 
@@ -89,21 +93,24 @@ function Conversation({ conversationId }) {
 	}, [messages, mcpActions.isLatestLoaded]);
 
 	const isReady = isLoaded && !isLoading && !mcpActions.isAnswering;
-	const canSend = isReady && (input.trim() !== '' || image !== null);
 	const send = (text, options) => {
 		setImage(null);
 		void sendMessage(text, { ...options, image });
 	};
+
+	const { voice, dictation } = useSpeechInput({
+		assistantId,
+		onSpoken: (words) => { if (isReady) send(words, { voiceMode: true }); },
+		onSwitch: replies.pause,
+		addToast,
+	});
+	const messageDictation = useDictationField(dictation, (words) => setInput(addWords(input, words)));
+
+	const canSend = isReady && !messageDictation.isActive && (input.trim() !== '' || image !== null);
 	const sendInput = () => {
 		if (!canSend) return;
 		send(input);
 		setInput('');
-	};
-
-	const voice = useVoiceMode({ assistantId, onWords: (words) => { if (isReady) send(words, { voiceMode: true }); }, addToast });
-	const toggleVoiceMode = () => {
-		if (voice.isListening) replies.pause();
-		void voice.toggle();
 	};
 	const toggleVoiceMuted = () => {
 		if (!voiceMuted) replies.pause();
@@ -135,42 +142,35 @@ function Conversation({ conversationId }) {
 						<McpActionRequests toolCalls={message.toolCalls} mcpActions={mcpActions} disabled={!isReady} />
 					</Fragment>
 				))}
-				{asked && <QuestionCard key={latest.id} {...asked} disabled={!isReady} onAnswer={send} />}
+				{asked && <QuestionCard key={latest.id} {...asked} dictation={dictation} disabled={!isReady} onAnswer={send} />}
 				<AgentProgressIndicator assistantId={assistantId} conversationId={conversationId} active={isLoading} />
 			</div>
 
-			{image && <AttachedImage image={image} onRemove={() => setImage(null)} className="px-5" />}
-
-			<div className="px-5 py-3 border-t border-line-1 flex gap-2 items-center shrink-0">
-				<span className="text-fg-3 text-xs shrink-0">USER&gt;</span>
-				<AttachImageButton onAttach={setImage} />
-				<button
-					type="button"
-					onClick={toggleVoiceMode}
-					title={voice.isListening ? 'Stop voice mode' : 'Start voice mode'}
-					className={`transition-colors shrink-0 cursor-pointer ${voice.isSpeaking ? 'text-accent' : voice.isListening ? 'text-fg-1' : 'text-fg-3 hover:text-accent'}`}
-				>
-					{voice.isListening ? <Mic size={16} /> : <MicOff size={16} />}
-				</button>
-				{voice.isListening && (
-					<button type="button" onClick={toggleVoiceMuted} title={voiceMuted ? 'Unmute voice replies' : 'Mute voice replies'} className="text-fg-3 hover:text-accent transition-colors shrink-0 cursor-pointer">
-						{voiceMuted ? <VolumeX size={16} /> : <Volume2 size={16} />}
-					</button>
+			<MessageBar
+				prompt="USER>"
+				image={image}
+				onImage={setImage}
+				ref={focusAtEnd}
+				value={input}
+				onChange={setInput}
+				canSend={canSend}
+				isSending={isLoading}
+				onSend={sendInput}
+				dictation={messageDictation}
+				actions={(
+					<>
+						<VoiceModeButton voice={voice} />
+						{voice.isListening && (
+							<IconButton label={voiceMuted ? 'Unmute voice replies' : 'Mute voice replies'} onClick={toggleVoiceMuted}>
+								{voiceMuted ? <VolumeX size={16} /> : <Volume2 size={16} />}
+							</IconButton>
+						)}
+					</>
 				)}
-				<input
-					autoFocus
-					type="text"
-					value={input}
-					onChange={(event) => setInput(event.target.value)}
-					onKeyDown={(event) => { if (event.key === 'Enter') sendInput(); }}
-					disabled={isLoading}
-					placeholder={isLoading ? `${assistantName} is processing...` : 'Type something...'}
-					className="flex-1 bg-transparent border-none outline-none text-fg-1 text-sm caret-accent placeholder:text-line-2"
-				/>
-				<button type="button" onClick={sendInput} disabled={!canSend} className="bg-transparent border border-line-2 text-accent text-[0.7rem] px-3 py-1.5 tracking-[0.1em] transition-all shrink-0 cursor-pointer disabled:text-line-2 disabled:cursor-default">
-					SEND
-				</button>
-			</div>
+				disabled={isLoading}
+				placeholder={isLoading ? `${assistantName} is processing...` : 'Type something...'}
+				className="px-5"
+			/>
 		</>
 	);
 }

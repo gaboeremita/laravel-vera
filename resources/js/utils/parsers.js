@@ -133,3 +133,8 @@ export function spokenWords(transcript) {
 
     return /[\p{L}\p{N}]/u.test(words) ? words : '';
 }
+
+/** A text with more words after it, kept apart by a space. */
+export function addWords(text, words) {
+    return text === '' || /\s$/u.test(text) ? text + words : `${text} ${words}`;
+}

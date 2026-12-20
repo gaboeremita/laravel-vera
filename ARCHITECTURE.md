@@ -417,13 +417,25 @@ The bundle, the Silero models and the WASM files are copied from `node_modules` 
 
 ### Frontend: From Speech to Reply
 
+`useSpeechInput` gives a chat its two ways of talking, voice mode and [dictation](#dictation), and ends one when the other starts.
+
 `useVoiceMode` starts and stops the microphone. `MicVAD` keeps the callback it was created with, so the hook passes it one that reads the current callback from a ref; otherwise later messages would use the state of the first one.
 
 Each time the user stops speaking:
 
-1. `useVoiceMode` sends the audio to `/voice/transcribe` and calls `onWords` with the result. `spokenWords()` removes the sound descriptions whisper adds for noise, such as `[BLANK_AUDIO]` or `(water splashing)`, and a transcript with nothing else is dropped.
+1. `useVoiceMode` sends the audio to `/voice/transcribe`, one phrase at a time so they stay in order, and calls `onWords` with the result. `spokenWords()` removes the sound descriptions whisper adds for noise, such as `[BLANK_AUDIO]` or `(water splashing)`, and a transcript with nothing else is dropped.
 2. `ChatPage` or `WorldChat` sends the words as a chat message with `voice_mode: true`.
 3. The same component sends the reply to `/voice/synthesize` without its actions (`stripForSpeech()`) and plays the audio. In a world, the voice comes from where the resident stands.
+
+### Dictation
+
+`useDictation` makes one recording from the first press of the button to the second, and adds its words to one field. It sends no message, so the user can correct them first. Each field joins through `useDictationField`: the message input, and the own answer of a text question in `QuestionCard`. While one is dictated, the others can't start.
+
+1. `recordMicrophone()` records with the browser's `MediaRecorder`, which needs no voice detection. `RecordingWave` draws the level of the sound meanwhile.
+2. The recording goes to `/voice/transcribe` as a webm or mp4 file, depending on the browser. whisper.cpp reads them because it runs with `--convert`.
+3. The field adds the words after the text it already has (`addWords()`).
+
+A field that goes away, such as when the user leaves the chat, turns the microphone off and discards the recording.
 
 ### Known Limitations
 
@@ -740,7 +752,7 @@ A tool implements `App\Contracts\AgentTool`: its name, description, parameters (
 |---|---|
 | `get_current_datetime` | Returns the date and time. Not offered in worlds |
 | `basic_calculator` | Solves an arithmetic expression with its own parser |
-| `ask_user` | Ends the turn with questions, which `QuestionCard` shows with options and a field for another answer. `App\Enums\AnswerType` lists the kinds of field. Not offered in worlds |
+| `ask_user` | Ends the turn with questions, which `QuestionCard` shows with a field for the answer and any options the assistant suggests. `App\Enums\AnswerType` lists the kinds of field. Not offered in worlds |
 | `generate_image` | Creates an image and adds it to the conversation |
 | `generate_video` | Starts a video (see [Video Generation](#video-generation)) |
 | `change_background` | Changes the background of a 3D avatar |
@@ -789,7 +801,7 @@ An attached image becomes the first frame. OpenRouter has to download it, so `PU
 
 ## Conversation Memory
 
-The history sent to the model has a limit. A conversation's `long_term_memory` is a written summary of what came before, added to the system prompt, so the assistant remembers older events. The user can write it, ask for a summary, or turn on automatic summaries on the **Memory** page.
+The history sent to the model has a limit. For an agent in the web chat, it also includes the tools they called and what each one returned. In worlds it has only the messages, because residents' own actions are in their activity log. A conversation's `long_term_memory` is a written summary of what came before, added to the system prompt, so the assistant remembers older events. The user can write it, ask for a summary, or turn on automatic summaries on the **Memory** page.
 
 ### How Summarization Works
 

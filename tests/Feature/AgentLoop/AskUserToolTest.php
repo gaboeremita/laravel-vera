@@ -34,18 +34,19 @@ it('ends the turn with the questions and keeps them for the next one', function 
 
     ($this->send)('Toon, but with big ears');
 
-    expect(collect(Http::recorded()[1][0]['messages'])->where('role', 'assistant')->pluck('content')->all())
-        ->toBe(["A cat it is.\n\nWhich art style?"]);
+    [$toolCall, $reply] = collect(Http::recorded()[1][0]['messages'])->where('role', 'assistant')->values();
+    expect($toolCall['tool_calls'][0]['function']['name'])->toBe('ask_user')
+        ->and($reply['content'])->toBe("A cat it is.\n\nWhich art style?");
 });
 
-it('gives a question without its decision or options, or with an unknown answer type, back to the model to correct', function () {
+it('gives a question without its decision, or with an unknown answer type, back to the model to correct', function () {
     Http::fake(['fake-llm.test/*' => Http::sequence()
         ->push(toolCallResponse('call_1', 'ask_user', ['message' => 'A cat it is.', 'questions' => [['question' => 'Which art style?', 'answer_type' => 'color']]]))
         ->push(finalAnswerResponse('Any style in mind?'))]);
 
     ($this->send)('I need a cat model')->assertSuccessful()->assertJsonPath('content', 'Any style in mind?');
 
-    expect(toolResultSentBack())->toContain('decision')->toContain('options')->toContain('answer_type');
+    expect(toolResultSentBack())->toContain('decision')->toContain('answer_type');
 });
 
 it('says text written next to the questions once when the message repeats it', function () {
@@ -56,15 +57,15 @@ it('says text written next to the questions once when the message repeats it', f
     ($this->send)('I need a cat model')->assertSuccessful()->assertJsonPath('content', "A cat it is.\n\nWhich art style?");
 });
 
-it('needs two options to choose from, unless one button decides the next step', function (bool $nextStep, string $reply) {
+it('needs an option only for a next step, which shows them as buttons', function (bool $nextStep, string $reply) {
     Http::fake(['fake-llm.test/*' => Http::sequence()
-        ->push(toolCallResponse('call_1', 'ask_user', ['message' => 'A cat it is.', 'next_step' => $nextStep, 'questions' => [['decision' => 'start', 'question' => 'Shall I start?', 'answer_type' => 'text', 'options' => [['label' => 'Start']]]]]))
+        ->push(toolCallResponse('call_1', 'ask_user', ['message' => 'A cat it is.', 'next_step' => $nextStep, 'questions' => [['decision' => 'name', 'question' => 'What is it called?', 'answer_type' => 'text']]]))
         ->push(finalAnswerResponse('Asked again.'))]);
 
     ($this->send)('I need a cat model')->assertSuccessful()->assertJsonPath('content', $reply);
 })->with([
-    'a question before a task' => [false, 'Asked again.'],
-    'a next step' => [true, "A cat it is.\n\nShall I start?"],
+    'a question before a task' => [false, "A cat it is.\n\nWhat is it called?"],
+    'a next step' => [true, 'Asked again.'],
 ]);
 
 it('gives a question back when it names no answer type, or offers a date option without a date', function (array $question, string $problem) {
