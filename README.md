@@ -6,7 +6,9 @@ Multi-assistant AI platform with RAG-driven context, agentic capabilities, tool 
 
 VERA lets you configure AI assistants and talk with them in the web app, Discord and Telegram. Each assistant has their own prompt, expressions and knowledge base, all stored in the database.
 
-- **Agent mode** lets an assistant call tools over several steps, such as generating an image.
+- **Agent mode** lets an assistant call tools over several steps, such as generating an image. You pick the tools each one can use.
+- **MCP servers** give agents the tools and data of other systems.
+- **Subagents** study the parts of a large question at the same time, in the background.
 - **Voice mode** lets you speak to an assistant and hear the replies.
 - **Dictation** writes what you say in the message input, to correct or send.
 - An **archive** adds relevant knowledge to each conversation, and **long-term memory** keeps what happened earlier.
@@ -166,7 +168,7 @@ ngrok http https://laravel-vera.test --url=<your-ngrok-domain> --traffic-policy-
 
 ### Agent Mode
 
-An assistant's mode is chosen on their edit page. In **assistant** mode they answer once per message. In **agent** mode they can call tools before answering in the web chat:
+An assistant's mode is chosen on their edit page. In **assistant** mode they answer once per message. In **agent** mode they can call tools before answering in the web chat, if you [picked them](#tools):
 
 - `get_current_datetime`: the date and time
 - `basic_calculator`: arithmetic
@@ -177,6 +179,31 @@ An assistant's mode is chosen on their edit page. In **assistant** mode they ans
 - `start_subagents` and `request_review`: [subagents](#subagents)
 
 Agent mode needs a selected LLM with **Supports Tool Calling**; without one, a message returns an error. The `AGENT_*` settings control the number of steps, the timeout and the retries. See [ARCHITECTURE.md → Agent Mode](./ARCHITECTURE.md#agent-mode--image-generation).
+
+### Tools
+
+The Tools section of the create and edit pages has a checkbox for each tool an assistant or NPC can use, for each group of tools and for all of them. They are only offered the ticked ones.
+
+| Group | Tools for | Mode |
+|---|---|---|
+| General | The date, arithmetic, questions, charts, subagents and reviews | Agent |
+| Images and video | Creating images and videos, and changing a 3D avatar's background | Agent |
+| Feelings | Changing how they feel about you | Any |
+| World | Moving around, talking to others, items, secrets and quests in a [world](#worlds) | Any |
+| MCP servers | Whatever each connected [server](#mcp-servers) offers | Agent |
+
+A new assistant starts with none of VERA's tools ticked, and a new NPC with Feelings and World. The form shows the ticks, so you can change them before saving.
+
+### MCP Servers
+
+An [MCP](https://modelcontextprotocol.io) server gives agents the tools of another system, such as a company's database.
+
+1. **Add the server** on the MCP Servers page, with a name, the full address of its MCP endpoint (such as `http://localhost:3000/mcp`) and a token if it needs one. Saving connects to it and shows what it offers.
+2. **Connect an assistant or NPC** in agent mode: tick "Connect to this server" under "MCP servers" in their [Tools](#tools) section. All the server's tools start ticked.
+
+A server can manage its own assistants. Connecting to one also asks for the roles the assistant has there, and the changes they request on it wait for your approval on a card in the chat.
+
+When a server can't be reached, the assistant is told, so they can say that its data is missing. See [ARCHITECTURE.md → MCP Servers](./ARCHITECTURE.md#mcp-servers).
 
 ### Subagents
 
@@ -205,12 +232,22 @@ Each assistant has a theme, chosen on the Settings page (`/assistants/:id/settin
 
 | Value | Description |
 |---|---|
-| `default` | Clean, minimal, light/dark |
+| `default` | Light, clean, minimal |
 | `terminal` | Classic green-on-black CRT terminal |
-| `slate` | Cool blue-grey dark theme |
-| `grimoire` | Dark, arcane, warm-toned |
+| `slate` | Light, cool blue-grey, squared-off |
+| `grimoire` | Light parchment, warm-toned, with serif lettering |
 
 [CONTRIBUTING.md](./CONTRIBUTING.md#adding-a-new-theme) explains how to add one.
+
+### Branding
+
+An assistant can carry the brand of the company they work for. It is set on their Settings page or when they are created, and every part is optional:
+
+- **Company name**
+- **Three colors**: main, second and third. They are saved for reports, and nothing in the app uses them yet.
+- **Logo** (the symbol with the name), **icon** (only the symbol) and **wordmark** (only the name), as SVG, PNG, JPG or WebP files. Each can have a version for dark backgrounds. Scripts and links to other sites are removed from SVG files.
+
+The header of the assistant's pages shows the icon, or else the logo, the wordmark or the company name, whichever is set first in that order.
 
 ### Prompt Configuration
 
