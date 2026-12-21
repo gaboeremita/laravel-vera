@@ -44,7 +44,7 @@ class ResidentConversationController extends Controller
 
     public function show(World $world, WorldSession $session, Conversation $residentConversation): ConversationTranscriptResource
     {
-        return new ConversationTranscriptResource($residentConversation->load('messages'));
+        return new ConversationTranscriptResource($residentConversation->load(['messages' => fn ($query) => $query->shownToUser()]));
     }
 
     public function turn(StoreResidentConversationTurnRequest $request, World $world, WorldSession $session, Conversation $residentConversation, GenerateResidentConversationTurn $generateTurn): JsonResponse

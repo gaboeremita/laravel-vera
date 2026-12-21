@@ -60,7 +60,17 @@ abstract class ProviderManager
      */
     public function selectedModel(AssistantUser $assistantUser): ?ProviderModel
     {
-        $modelId = $assistantUser->setting($this->settingKey());
+        return $this->modelInSetting($assistantUser, $this->settingKey());
+    }
+
+    /**
+     * The user's model whose id the setting holds, or null when it holds none.
+     *
+     * @return TModel|null
+     */
+    protected function modelInSetting(AssistantUser $assistantUser, string $setting): ?ProviderModel
+    {
+        $modelId = $assistantUser->setting($setting);
 
         if ($modelId === null) {
             return null;
@@ -71,8 +81,8 @@ abstract class ProviderManager
             ->find($modelId);
 
         if ($model === null) {
-            Log::warning('The model selected for the assistant no longer exists. Using the fallback model.', [
-                'setting' => $this->settingKey(),
+            Log::warning('The model selected for the assistant no longer exists. Using the one it falls back to.', [
+                'setting' => $setting,
                 'model_id' => $modelId,
                 'user_id' => $assistantUser->user_id,
                 'assistant_id' => $assistantUser->assistant_id,

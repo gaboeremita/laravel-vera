@@ -2,7 +2,7 @@ import { useCallback, useEffect, useEffectEvent, useState } from 'react';
 import { route } from 'ziggy-js';
 import { api, readJson } from '../utils/api.js';
 import { readReply, sentMessage, storedMessage } from '../utils/chatMessages.js';
-import useConversationVideos from './useConversationVideos.js';
+import useConversationEvent from './useConversationEvent.js';
 
 const MAX_ATTEMPTS = 3;
 const RETRY_AFTER_MS = 2000;
@@ -38,18 +38,20 @@ export function useConversationChat({
 	addToast,
 }) {
 	const [messages, setMessages] = useState([]);
-	const [isLoading, setIsLoading] = useState(false);
+	const [isSending, setIsSending] = useState(false);
+	const [isContinuing, setIsContinuing] = useState(false);
 	const [hasError, setHasError] = useState(false);
 	const [hasMore, setHasMore] = useState(false);
 	const [isLoaded, setIsLoaded] = useState(false);
 	const [isLoadingMore, setIsLoadingMore] = useState(false);
 	const portrait = { portraitType, poseNames, emotionNames };
 	const isAvatar = portraitType === 'avatar3d';
+	const isLoading = isSending || isContinuing;
 
-	const applyVideoUpdate = useCallback((data) => {
+	const applyVideoUpdate = (data) => {
 		setMessages((current) => current.map((message) => (message.video?.id === data.video.id ? { ...message, video: data.video } : message)));
-	}, []);
-	useConversationVideos(conversationId, applyVideoUpdate);
+	};
+	useConversationEvent(conversationId, '.video-generation.updated', applyVideoUpdate);
 
 	// The last emotion goes on until the next one, so it is shown again; a pose is struck once, so it isn't.
 	const showLoadedMessages = useEffectEvent((data) => {
@@ -60,6 +62,34 @@ export function useConversationChat({
 		const lastEmotion = loaded.findLast((message) => message.role === 'assistant')?.emotion;
 		if (lastEmotion) onEmotion?.(lastEmotion);
 	});
+	const loadLatest = useCallback(
+		async () => readJson(await api.get(route('conversations.show', { assistant: assistantId, conversation: conversationId }))),
+		[assistantId, conversationId],
+	);
+
+	/** The assistant goes on by themself when their subagents finish, and the answer is loaded once it's written. */
+	const followContinuation = async ({ status, afterMessageId, failureReason }) => {
+		if (status === 'writing') {
+			setIsContinuing(true);
+			return;
+		}
+		try {
+			if (status === 'failed') throw new Error(failureReason);
+			const data = await loadLatest();
+			const added = data.messages.filter(({ id }) => id > afterMessageId).map((message) => storedMessage(message, portrait));
+			setMessages((current) => [...current.filter(({ id }) => !added.some((message) => message.id === id)), ...added]);
+			const { emotion } = added.at(-1) ?? {};
+			if (emotion) onEmotion?.(emotion);
+			setHasError(false);
+		} catch (error) {
+			setHasError(true);
+			addToast(error.message || 'The answer could not be finished', 'error');
+		} finally {
+			setIsContinuing(false);
+		}
+	};
+	useConversationEvent(conversationId, '.conversation.continued', (data) => void followContinuation(data));
+
 	const reportLoadError = useEffectEvent((error) => onLoadError(error));
 
 	useEffect(() => {
@@ -67,7 +97,7 @@ export function useConversationChat({
 		let cancelled = false;
 		const load = async () => {
 			try {
-				const data = await readJson(await api.get(route('conversations.show', { assistant: assistantId, conversation: conversationId })));
+				const data = await loadLatest();
 				if (!cancelled) showLoadedMessages(data);
 			} catch (error) {
 				if (!cancelled) reportLoadError(error);
@@ -77,7 +107,7 @@ export function useConversationChat({
 		return () => {
 			cancelled = true;
 		};
-	}, [assistantId, conversationId, portraitType]);
+	}, [assistantId, conversationId, portraitType, loadLatest]);
 
 	const loadOlderMessages = async (scrollElement) => {
 		if (isLoadingMore || !hasMore || messages.length === 0) return;
@@ -140,7 +170,7 @@ export function useConversationChat({
 		const sent = { id: `temp-${Date.now()}`, role: 'user', content, image };
 		const isGeneratingImage = content.toLowerCase().startsWith('/create-image ');
 		setMessages((current) => [...current, sent, { id: pendingIdOf(sent), role: 'assistant', content: '', loading: true, generatingImage: isGeneratingImage }]);
-		setIsLoading(true);
+		setIsSending(true);
 		try {
 			// The server reads the earlier messages from storage, so only the new one is sent.
 			showReply(await post({ content, ...(image && { images: [image.replace(/^data:image\/[^;]+;base64,/, '')] }) }, voiceMode), sent, voiceMode);
@@ -148,7 +178,7 @@ export function useConversationChat({
 			addToast(error.message || 'Connection to The Bridge failed', 'error');
 			settle(sent, [sent]);
 		} finally {
-			setIsLoading(false);
+			setIsSending(false);
 		}
 	};
 

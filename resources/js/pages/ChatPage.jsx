@@ -10,6 +10,7 @@ import { useConversationChat } from '../hooks/useConversationChat.js';
 import { useDictationField } from '../hooks/useDictation.js';
 import useDraft from '../hooks/useDraft.js';
 import useMcpActions from '../hooks/useMcpActions.js';
+import useSubagents from '../hooks/useSubagents.js';
 import { useSpeechInput } from '../hooks/useSpeechInput.js';
 import AgentProgressIndicator from '../components/chat/AgentProgressIndicator.jsx';
 import ChatMessage from '../components/chat/ChatMessage.jsx';
@@ -18,6 +19,7 @@ import MessageBar from '../components/chat/MessageBar.jsx';
 import MessageCharts from '../components/chat/MessageCharts.jsx';
 import QuestionCard from '../components/chat/QuestionCard.jsx';
 import { VoiceModeButton } from '../components/chat/SpeechButtons.jsx';
+import SubagentCards from '../components/chat/SubagentCards.jsx';
 import IconButton from '../components/common/IconButton.jsx';
 import McpActionRequests from '../components/mcp/McpActionRequests.jsx';
 import Header from '../components/Header.jsx';
@@ -83,6 +85,7 @@ function Conversation({ conversationId }) {
 		addToast,
 	});
 	const mcpActions = useMcpActions({ assistantId, messages, onAnswered: (line) => void sendMessage(line), addToast });
+	const subagents = useSubagents({ assistantId, conversationId, messages, addToast });
 
 	useEffect(() => {
 		setActiveConversationId(conversationId);
@@ -141,6 +144,7 @@ function Conversation({ conversationId }) {
 					<Fragment key={message.id}>
 						<ChatMessage msg={asked && message === latest ? withoutQuestions(message) : message} assistantName={assistantName} />
 						<MessageCharts toolCalls={message.toolCalls} />
+						<SubagentCards toolCalls={message.toolCalls} subagents={subagents} />
 						<McpActionRequests toolCalls={message.toolCalls} mcpActions={mcpActions} disabled={!isReady} />
 					</Fragment>
 				))}

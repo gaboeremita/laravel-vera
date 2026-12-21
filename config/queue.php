@@ -44,6 +44,16 @@ return [
             'after_commit' => false,
         ],
 
+        // retry_after has to be longer than its jobs can run, or a second worker starts them again.
+        'subagents' => [
+            'driver' => env('SUBAGENTS_QUEUE_DRIVER', 'database'),
+            'connection' => env('DB_QUEUE_CONNECTION'),
+            'table' => env('DB_QUEUE_TABLE', 'jobs'),
+            'queue' => 'subagents',
+            'retry_after' => config('agent.subagent_timeout') + 60,
+            'after_commit' => false,
+        ],
+
         'beanstalkd' => [
             'driver' => 'beanstalkd',
             'host' => env('BEANSTALKD_QUEUE_HOST', 'localhost'),

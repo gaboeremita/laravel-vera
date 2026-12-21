@@ -10,6 +10,7 @@ use App\Actions\World\Quests\BuildQuestsPrompt;
 use App\Directors\PromptDirector;
 use App\DTOs\ModelRunResult;
 use App\Enums\AssistantKind;
+use App\Enums\MessageSource;
 use App\Enums\Posture;
 use App\Enums\TurnMode;
 use App\Enums\TurnSection;
@@ -227,7 +228,7 @@ class MakeResidentDecision
             'zone_id' => $zoneId,
         ]);
 
-        $message = $line !== '' ? $conversation->messages()->create(['role' => 'assistant', 'source' => 'idle', 'content' => $line, 'expression' => Message::expressionFrom($parsed, $action === null ? null : Arr::except($action, ['expression']))]) : null;
+        $message = $line !== '' ? $conversation->messages()->create(['role' => 'assistant', 'source' => MessageSource::Idle, 'content' => $line, 'expression' => Message::expressionFrom($parsed, $action === null ? null : Arr::except($action, ['expression']))]) : null;
 
         return [
             'line' => $line,

@@ -43,11 +43,18 @@ return [
 
     'show_chart' => [
         'description' => <<<'TEXT'
-            Shows the user a chart, drawn from a query result you already have. Use it when the pattern in the figures matters, such as a trend, a ranking or a comparison between groups. One or two figures, or figures that are all the same, read better as text.
+            Shows the user a chart, drawn from a query result you already have or from figures you give. Use it when the pattern in the figures matters, such as a trend, a ranking or a comparison between groups. One or two figures, or figures that are all the same, read better as text.
 
-            Query the data with one row for each point, and sort the rows with ORDER BY into the order to draw them: dates from first to last, steps as they happen, and a ranking from the largest. Write names and dates in the query as they should read in the chart, such as "Online sales" and "Jan 2025". Then pass that result's resultId. The user sees the chart with a table of its figures. In your reply, call it "the chart" and say what it shows.
+            Give one row for each point, sorted into the order to draw them: dates from first to last, steps as they happen, and a ranking from the largest. Write names and dates as they should read in the chart, such as "Online sales" and "Jan 2025".
+
+            When a tool returns the data, shape it in the query, sort it with ORDER BY and pass that result's resultId, so the chart takes its figures from the source. When the figures are in the conversation, or you worked them out from it, pass them in figures. Every figure comes from the user or from a tool; ask the user for any that is missing.
+
+            The user sees the chart with a table of its figures. In your reply, call it "the chart" and say what it shows.
             TEXT,
-        'result_id' => 'The resultId of the query result to draw.',
+        'result_id' => 'The resultId of the query result to draw. Use it whenever a tool returned the data.',
+        'figures' => 'The table to draw, for figures that no tool result holds, such as ones the user wrote.',
+        'columns' => 'The names of the columns, as x, y and the other options refer to them.',
+        'rows' => 'The rows, each with one value for every column, in the same order. Write numbers with digits and a decimal point alone, such as 1200.5, and leave a value that is unknown empty.',
         'type' => <<<'TEXT'
             - line: a trend over time
             - area: a trend over time as a filled shape, or with stacked, how its parts add up
@@ -82,11 +89,11 @@ return [
         'left_out' => 'This chart is drawn without :options, which it has no use for. The chart is complete as it is.',
         'unknown_result' => 'No query result has the resultId ":id". Use the resultId of a table in this conversation, or run the query again.',
         'truncated' => 'That result holds only the first rows of the data. Group or filter the query so that every row comes back, then draw that result.',
-        'missing_columns' => 'The result has no column :missing. Its columns are: :columns.',
+        'missing_columns' => 'The table has no column :missing. Its columns are: :columns.',
         'not_numeric' => 'These columns have to hold numbers: :columns.',
         'one_value_column' => 'With series_by or size, or in a chart of parts, y takes a single column.',
         'negative' => 'These columns set how big each mark is, so their figures have to be zero or more: :columns. Show negative figures as bars.',
-        'repeated_points' => 'Several rows have the same :x. Group the query into one row for each, or name the column that tells them apart in series_by.',
+        'repeated_points' => 'Several rows have the same :x. Give one row for each, or name the column that tells them apart in series_by.',
         'circular_flow' => 'A sankey flows in one direction, and these lead back to themselves: :names. Give the two ends of a flow different names, such as "Stock in" and "Stock out".',
         'flat_funnel' => 'Every step of this funnel has the same figure. Tell the user in a sentence that everything reaches the last step.',
         'missing_options' => 'A :type chart also needs: :options.',

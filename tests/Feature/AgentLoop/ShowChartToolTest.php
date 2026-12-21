@@ -2,6 +2,7 @@
 
 use App\Actions\Charts\BuildChart;
 use App\Models\Conversations\Conversation;
+use App\Models\Conversations\Subagent;
 use App\Services\AgentLoop\Tools\ShowChartTool;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 
@@ -60,6 +61,40 @@ it('draws the figures of the result it names', function (array $rows, array $arg
         [['x' => 'Placed', 'y' => [9.0]], ['x' => 'Shipped', 'y' => [5.0]], ['x' => 'Paid', 'y' => [2.0]]],
     ],
 ]);
+
+it('draws a table a subagent of the conversation received', function () {
+    $question = $this->conversation->messages()->create(['role' => 'user', 'content' => 'How were sales?']);
+    Subagent::factory()->for($question)->create(['tool_calls' => [
+        ['id' => 'call_1', 'name' => 'get_current_datetime', 'arguments' => [], 'result' => ['now' => 'today'], 'error' => null],
+        ['id' => 'call_2', 'name' => 'run_query', 'arguments' => [], 'result' => ['resultId' => 'abc123', 'result' => json_encode(['columns' => ['month', 'sales'], 'rows' => [['month' => 'Jan', 'sales' => 1]], 'truncated' => false])], 'error' => null],
+    ]]);
+
+    expect(($this->showChart)([])['chart'])->toMatchArray(['points' => [['x' => 'Jan', 'y' => [1.0]]]]);
+});
+
+it('draws figures the assistant gives and marks them as entered', function () {
+    $figures = ['columns' => ['month', 'sales'], 'rows' => [['Jan', '10.5'], ['Feb', '']]];
+
+    expect(($this->showChart)(['result_id' => null, 'figures' => $figures])['chart'])->toMatchArray([
+        'points' => [['x' => 'Jan', 'y' => [10.5]], ['x' => 'Feb', 'y' => [null]]],
+        'hasEnteredFigures' => true,
+    ]);
+});
+
+it('draws the result of a tool over figures the assistant gives', function () {
+    storeTable($this->conversation, [['month' => 'Jan', 'sales' => 1]]);
+
+    $result = ($this->showChart)(['figures' => ['columns' => ['month', 'sales'], 'rows' => [['Jan', '99']]]]);
+
+    expect($result['chart'])->toMatchArray(['points' => [['x' => 'Jan', 'y' => [1.0]]], 'hasEnteredFigures' => false])
+        ->and($result['leftOut'])->toContain('without figures,');
+});
+
+it('refuses figures whose rows do not match their columns', function () {
+    $figures = ['columns' => ['month', 'sales'], 'rows' => [['Jan']]];
+
+    expect(fn () => ($this->showChart)(['result_id' => null, 'figures' => $figures]))->toThrow(RuntimeException::class, 'must contain 2 items');
+});
 
 it('refuses a chart that would mislead', function (array $rows, bool $truncated, array $arguments, string $problem) {
     storeTable($this->conversation, $rows, $truncated);

@@ -20,7 +20,7 @@ import { hasConnectionWithoutRoles, syncMcpConnections } from '../utils/mcpConne
 import { modelVoiceSettings } from '../utils/modelVoiceSettings.js';
 import { pageStatus } from '../utils/pageStatus.js';
 
-const DEFAULT_MODEL_VOICE = { aiModelId: null, imageGenModelId: null, ttsModelId: null, ttsVoice: null };
+const DEFAULT_MODEL_VOICE = { aiModelId: null, easyTasksModelId: null, imageGenModelId: null, ttsModelId: null, ttsVoice: null };
 
 export default function CreateAssistantPage({ kind = 'assistant' }) {
 	const navigate = useNavigate();
@@ -75,8 +75,9 @@ export default function CreateAssistantPage({ kind = 'assistant' }) {
 
 	/** What a new one gets with requests of its own, once it exists. */
 	const finishCreating = async (assistant) => {
-		if (isNpc) await ensureOk(await api.put(route('settings.update', { assistant }), modelVoiceSettings(modelVoice)));
-		else if (hasAvatar && modelFile) await ensureOk(await api.postForm(route('assistants.vrm.store', { assistant }), toFormData({ vrm: modelFile })));
+		const { easyTasksModelId } = modelVoice;
+		if (isNpc || easyTasksModelId) await ensureOk(await api.put(route('settings.update', { assistant }), modelVoiceSettings(isNpc ? modelVoice : { easyTasksModelId })));
+		if (!isNpc && hasAvatar && modelFile) await ensureOk(await api.postForm(route('assistants.vrm.store', { assistant }), toFormData({ vrm: modelFile })));
 	};
 
 	const create = async () => {
@@ -100,7 +101,7 @@ export default function CreateAssistantPage({ kind = 'assistant' }) {
 			await finishCreating(created.id);
 			addToast(`${kindName} created`, 'success');
 		} catch (error) {
-			const unsaved = isNpc ? 'its model and voice could not be saved' : 'its model file could not be uploaded';
+			const unsaved = isNpc ? 'its model and voice could not be saved' : 'its model for easy tasks or its model file could not be saved';
 			addToast(`${kindName} created, but ${unsaved}${error.message ? ` (${error.message})` : ''}. Set them on the edit screen.`, 'error');
 		}
 		if (hasBrandingChanges(branding)) {

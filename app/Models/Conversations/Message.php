@@ -2,13 +2,16 @@
 
 namespace App\Models\Conversations;
 
+use App\Enums\MessageSource;
 use App\Models\Media\Image;
 use App\Models\Media\Video;
 use Database\Factories\Conversations\MessageFactory;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Casts\Attribute;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
+use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Database\Eloquent\Relations\MorphOne;
 use Illuminate\Database\Eloquent\Relations\MorphTo;
 
@@ -41,6 +44,7 @@ class Message extends Model
         return [
             'tool_calls' => 'array',
             'expression' => 'array',
+            'source' => MessageSource::class,
         ];
     }
 
@@ -90,6 +94,25 @@ class Message extends Model
     public function speaker(): MorphTo
     {
         return $this->morphTo();
+    }
+
+    /**
+     * The messages the user sees, without what tools and subagents returned to the assistant.
+     *
+     * @param  Builder<self>  $query
+     */
+    public function scopeShownToUser(Builder $query): void
+    {
+        $query->where('role', '!=', 'tool_call')
+            ->where(fn (Builder $query) => $query->whereNull('source')->orWhere('source', '!=', MessageSource::Subagents));
+    }
+
+    /**
+     * The subagents started to answer this message.
+     */
+    public function subagents(): HasMany
+    {
+        return $this->hasMany(Subagent::class);
     }
 
     public function image(): MorphOne

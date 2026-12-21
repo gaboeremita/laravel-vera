@@ -22,7 +22,7 @@ import { pageStatus } from '../utils/pageStatus.js';
 import { reportChange } from '../utils/reportChange.js';
 import { toSentimentRows } from '../utils/sentiments.js';
 
-/** An NPC's model and voice are part of its settings, which an assistant has a page for. */
+/** The models and voice are part of the settings. An assistant chooses most of them on pages of their own. */
 async function loadModelVoice(assistantId) {
 	return toModelVoice(await readJson(await api.get(route('settings.show', { assistant: assistantId }))));
 }
@@ -39,7 +39,7 @@ function EditForm({ assistant, savedModelVoice, savedMcpConnections, prompt, isN
 	const bringsItsPoses = carriesClips(assistant.body);
 	const changeDetails = (changes) => setDetails((current) => withChanges(current, changes));
 
-	const saveModelVoice = (changes) => reportChange(addToast, { success: 'Saved', failure: 'Failed to save the model and voice' }, async () => {
+	const saveModelVoice = (changes) => reportChange(addToast, { success: 'Saved', failure: 'Failed to save the choice' }, async () => {
 		await readJson(await api.put(route('settings.update', { assistant: assistant.id }), modelVoiceSettings(changes)));
 		setModelVoice((current) => ({ ...current, ...changes }));
 	});
@@ -144,7 +144,7 @@ export default function EditAssistantPage({ kind = 'assistant' }) {
 			try {
 				const [assistant, modelVoice, mcpConnections] = await Promise.all([
 					api.get(route('assistants.show', { assistant: assistantId })).then(readJson),
-					isNpc ? loadModelVoice(assistantId) : null,
+					loadModelVoice(assistantId),
 					loadMcpConnections(assistantId),
 				]);
 				if (isCurrent) setSaved({ assistant, modelVoice, mcpConnections });

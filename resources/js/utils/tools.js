@@ -19,6 +19,11 @@ export function toolNamesIn({ tools, groups }) {
 	return [...tools.map((tool) => tool.name), ...groups.flatMap(toolNamesIn)];
 }
 
+/** The names of the tools a new assistant or NPC has until some are picked. An assistant starts without any. */
+export function startingToolNames(groups, isNpc) {
+	return isNpc ? groups.filter((group) => group.npcsStartWithIt).flatMap(toolNamesIn) : [];
+}
+
 /** Every tool of a group and of the groups inside it, each with the `serverId` of its MCP server, null for VERA's own. */
 export function toolsIn({ tools, groups, serverId = null }) {
 	return [...tools.map((tool) => ({ ...tool, serverId })), ...groups.flatMap(toolsIn)];
@@ -39,15 +44,15 @@ export function pickedFromServer(connection, listed) {
 
 /**
  * The part of the assistant's details that changes when tools are ticked or
- * unticked. `details.tools` is null until one is picked for a new assistant,
- * who starts with all of VERA's own.
+ * unticked. `details.tools` is null until one is picked for a new assistant
+ * or NPC, who has the `startingTools` until then.
  */
-export function withPickedTools(details, tools, isPicked, { groups, serverTools }) {
+export function withPickedTools(details, tools, isPicked, { startingTools, serverTools }) {
 	const own = tools.filter((tool) => tool.serverId === null).map((tool) => tool.name);
 	const serverIds = [...new Set(tools.map((tool) => tool.serverId).filter((serverId) => serverId !== null))];
 
 	return {
-		...(own.length > 0 && { tools: withNames(details.tools ?? groups.flatMap(toolNamesIn), own, isPicked) }),
+		...(own.length > 0 && { tools: withNames(details.tools ?? startingTools, own, isPicked) }),
 		...(serverIds.length > 0 && {
 			mcpConnections: {
 				...details.mcpConnections,

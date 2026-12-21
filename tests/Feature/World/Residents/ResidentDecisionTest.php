@@ -1,6 +1,7 @@
 <?php
 
 use App\Actions\World\Residents\RecallResidentMemory;
+use App\Enums\MessageSource;
 use App\Enums\Posture;
 use App\Models\Ai\AiModel;
 use App\Models\Archives\Archive;
@@ -159,7 +160,7 @@ it('decides an action, records it and stores the line in her session conversatio
     $conversation = Conversation::where('world_session_id', $scenario[5]->id)->sole();
     expect($conversation->messages()->find($response->json('messageId')))
         ->content->toBe('(The sun is too good to waste) *stretches out on the lounger*')
-        ->source->toBe('idle');
+        ->source->toBe(MessageSource::Idle);
 });
 
 it('reuses the conversation she already has in this session', function () {

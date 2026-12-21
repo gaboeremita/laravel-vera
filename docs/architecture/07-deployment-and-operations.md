@@ -75,6 +75,7 @@ flowchart TB
 
 - **The web application** serves Laravel and the built front end. `php artisan storage:link` makes the public files reachable.
 - **A queue worker** runs the jobs below. Queue, sessions and cache use the database in `.env.example`.
+- **`php artisan subagents:work`** runs the subagents, each in a process of its own.
 - **Reverb** sends live updates to the browser.
 - **`php artisan services:telegram`**, when Telegram is used.
 - **`node-discord-api`**, when Discord is used, with the same shared secret as this application.
@@ -95,8 +96,10 @@ Nothing uses Laravel's scheduler.
 | `AssessQuestEnding`, `AssessCampaignEnding` | Write an ending | 3, 10 s apart | 180 s |
 | `GiveQuestReward` | Gives the rewards of a quest | 3, 10 s apart | 180 s |
 | `DeliverVideoToDiscord` | Sends a finished video to Discord | 6, from 10 s to 5 min apart | 200 s |
+| `RunSubagent` | Runs a subagent, on the `subagents` connection | 1 | `AGENT_SUBAGENT_TIMEOUT`, 900 s |
+| `ContinueAfterSubagents` | Has the assistant answer from what the subagents found, on the `subagents` connection | 1, after waiting for the user's turn | `AGENT_SUBAGENT_TIMEOUT`, 900 s |
 
-`DB_QUEUE_RETRY_AFTER` has to be longer than the longest time limit, or the queue starts a job again while it is still running. `.env.example` sets 240.
+`DB_QUEUE_RETRY_AFTER` has to be longer than the longest time limit, or the queue starts a job again while it is still running. `.env.example` sets 240. The `subagents` connection has its own, a minute longer than `AGENT_SUBAGENT_TIMEOUT`.
 
 When a job fails for the last time, it goes to `failed_jobs` and cleans up what it left open: a summary releases its lock, a video is marked as failed with the reason, and a background request is closed.
 

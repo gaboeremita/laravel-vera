@@ -7,6 +7,7 @@ use App\Directors\PromptDirector;
 use App\DTOs\ChatTurnContext;
 use App\Enums\AssistantMode;
 use App\Enums\TurnSection;
+use App\Models\Assistants\Assistant;
 use App\Services\Mcp\McpConnections;
 
 /**
@@ -23,13 +24,18 @@ class McpServersPrompt implements PromptContributor
             return;
         }
 
-        foreach ($this->connections->forAssistant($turn->assistant) as ['server' => $server, 'client' => $client]) {
+        $this->describe($turn->assistant, $director);
+    }
+
+    public function describe(Assistant $assistant, PromptDirector $director): void
+    {
+        foreach ($this->connections->forAssistant($assistant) as ['server' => $server, 'client' => $client]) {
             if ($server->tools()->exists() && filled($instructions = $client->instructions())) {
                 $director->addOccasional('mcp servers', [$server->mcpServer->name => $instructions]);
             }
         }
 
-        foreach ($this->connections->unreachableFor($turn->assistant) as $server) {
+        foreach ($this->connections->unreachableFor($assistant) as $server) {
             $director->addToTurn(TurnSection::CurrentState, 'unreachable mcp servers', [
                 "{$server->mcpServer->name} could not be reached, so its tools and data are unavailable right now. When a request needs them, tell the user so plainly, and answer the rest with the tools you have.",
             ]);

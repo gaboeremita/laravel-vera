@@ -9,7 +9,7 @@ export default function AgentToolCallsTrace({ toolCalls }) {
 		<div className="my-3">
 			<button
 				onClick={() => setIsOpen(!isOpen)}
-				className="flex items-center gap-1.5 text-[0.7rem] tracking-[0.1em] uppercase text-fg-3 hover:text-fg-2 transition-colors cursor-pointer"
+				className="flex items-center gap-1.5 text-left text-[0.7rem] tracking-[0.1em] uppercase text-fg-3 hover:text-fg-2 transition-colors cursor-pointer"
 			>
 				<span className={`inline-block transition-transform duration-200 ${isOpen ? 'rotate-90' : ''}`}>▶</span>
 				Used {toolCalls.length} tool{toolCalls.length === 1 ? '' : 's'}: {toolCalls.map((call) => call.name).join(', ')}

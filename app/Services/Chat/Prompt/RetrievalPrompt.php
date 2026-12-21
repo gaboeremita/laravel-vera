@@ -13,7 +13,7 @@ class RetrievalPrompt implements PromptContributor
 
     public function contribute(ChatTurnContext $turn, PromptDirector $director): void
     {
-        $query = $turn->userMessage->content;
+        $query = ($turn->message->continuation?->question ?? $turn->userMessage)->content;
 
         if (! empty($query)) {
             $director->withRetrieval($this->retrieveArchiveEntries->handle($turn->assistant, $query));

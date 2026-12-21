@@ -326,13 +326,17 @@ test('a tool call that exceeds agent.tool_timeout is interrupted, not left to ru
         [$slowTool],
     );
 
+    pcntl_alarm(100);
     $start = microtime(true);
     $result = $runner->run(
         assistant: $assistant,
         messages: [['role' => 'user', 'content' => 'Use the slow tool.']],
-        conversation: $conversation,
+        recorder: $conversation,
     );
     $elapsed = microtime(true) - $start;
+
+    // The time the queue gave the job keeps running down through the calls.
+    expect(pcntl_alarm(0))->toBeBetween(90, 99);
 
     // Two attempts of 1 s each, where letting both sleeps finish would take 10 s.
     expect($elapsed)->toBeLessThan(4.0);

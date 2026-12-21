@@ -29,7 +29,7 @@ it('saves the tools picked for an assistant and leaves them alone when none are 
     $update(['tools' => ['launch_rocket']])->assertJsonValidationErrors('tools.0');
 });
 
-it('gives a new NPC every tool, or only the ones picked', function (array $tools, array $expected) {
+it('gives a new NPC the tools of worlds, or only the ones picked', function (array $tools, array $expected) {
     $this->actingAs(User::factory()->create())->post(route('npcs.store'), [
         'name' => 'Rex',
         'body' => 'humanoid',
@@ -39,10 +39,21 @@ it('gives a new NPC every tool, or only the ones picked', function (array $tools
 
     expect(Assistant::sole()->toolNames())->toEqualCanonicalizing($expected);
 })->with([
-    'nothing sent' => [[], ToolCatalog::names()],
+    'nothing sent' => [[], ['adjust_sentiments', ...ToolCatalog::namesInGroup('world')]],
     'one picked' => [['tools' => '["give"]'], ['give']],
     'all unticked' => [['tools' => '[]'], []],
 ]);
+
+it('gives a new assistant no tools until some are picked', function () {
+    $this->actingAs(User::factory()->create())->post(route('assistants.store'), [
+        'name' => 'Ada',
+        'slug' => 'ada',
+        'mode' => 'agent',
+        'portrait_type' => 'avatar3d',
+    ], ['Accept' => 'application/json'])->assertCreated();
+
+    expect(Assistant::sole()->toolNames())->toBe([]);
+});
 
 it('offers the model only the tools picked for the assistant and each MCP server', function () {
     [$user, $assistant, $conversation] = setUpAgentAssistant();

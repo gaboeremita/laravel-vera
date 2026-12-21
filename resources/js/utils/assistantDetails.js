@@ -2,7 +2,7 @@ import { toSentimentPayload, toSentimentRows } from './sentiments.js';
 
 const NO_TERM_RULES = { section: null, markTerms: false, swapInvariant: false, highlightMissing: false };
 
-/** The details a new assistant or NPC starts with in its form. `tools` is null until one is picked, which gives them all. */
+/** The details a new assistant or NPC starts with in its form. `tools` is null until one is picked, which gives them the ones their kind starts with. */
 export function newAssistantDetails(isNpc) {
 	return {
 		name: '',

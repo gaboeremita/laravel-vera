@@ -5,12 +5,11 @@ namespace App\Services\AgentLoop;
 use App\Contracts\AgentTool;
 use App\Contracts\EndsTurn;
 use App\Contracts\LlmProvider;
+use App\Contracts\RecordsAgentRun;
 use App\DTOs\LlmResponse;
 use App\DTOs\ModelRunResult;
 use App\DTOs\ToolCallRequest;
 use App\Models\Assistants\Assistant;
-use App\Models\Conversations\Conversation;
-use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Log;
 
 class AgentLoopRunner
@@ -26,8 +25,9 @@ class AgentLoopRunner
     /**
      * @param  array<int, array<string, mixed>>  $messages
      */
-    public function run(Assistant $assistant, array $messages, Conversation $conversation, ?string $conversationKey = null): ModelRunResult
+    public function run(Assistant $assistant, array $messages, RecordsAgentRun $recorder): ModelRunResult
     {
+        $conversationKey = $recorder->providerSessionKey();
         $messages = $this->withToolUsageInstructions($messages);
         $stepLimit = data_get($assistant->agent_config, 'step_limit', config('agent.step_limit'));
         $maxConsecutiveFailures = config('agent.tool_retry_attempts');
@@ -73,7 +73,7 @@ class AgentLoopRunner
 
                 foreach ($response->toolCalls as $toolCall) {
                     $step++;
-                    $this->writeProgress($conversation->id, "Calling tool: {$toolCall->name}");
+                    $recorder->beginToolCall($toolCall->name);
 
                     try {
                         $result = $this->executeWithRetries($toolCall);
@@ -85,7 +85,7 @@ class AgentLoopRunner
                             'content' => json_encode($result),
                         ];
 
-                        $toolCallsSummary[] = $this->recordToolCall($conversation, $toolCall, result: $result);
+                        $toolCallsSummary[] = $this->recordToolCall($recorder, $toolCall, result: $result);
                     } catch (\Throwable $e) {
                         $consecutiveFailures++;
 
@@ -100,7 +100,7 @@ class AgentLoopRunner
                             'content' => json_encode(['error' => $e->getMessage()]),
                         ];
 
-                        $toolCallsSummary[] = $this->recordToolCall($conversation, $toolCall, error: $e->getMessage());
+                        $toolCallsSummary[] = $this->recordToolCall($recorder, $toolCall, error: $e->getMessage());
 
                         if ($consecutiveFailures >= $maxConsecutiveFailures) {
                             return new ModelRunResult(
@@ -108,6 +108,7 @@ class AgentLoopRunner
                                 $toolCallsSummary,
                                 $this->joinThinking($thinkingSteps),
                                 $usage,
+                                hasGivenUp: true,
                             );
                         }
                     }
@@ -131,14 +132,14 @@ class AgentLoopRunner
 
             return new ModelRunResult($this->joinReply($earlierReplies, $summary->content), $toolCallsSummary, $this->joinThinking($thinkingSteps), $usage);
         } finally {
-            $this->clearProgress($conversation->id);
+            $recorder->endAgentRun();
         }
     }
 
     /**
      * @return array{name: string, arguments: array<string, mixed>, result: array<string, mixed>|null, error: string|null}
      */
-    private function recordToolCall(Conversation $conversation, ToolCallRequest $toolCall, mixed $result = null, ?string $error = null): array
+    private function recordToolCall(RecordsAgentRun $recorder, ToolCallRequest $toolCall, mixed $result = null, ?string $error = null): array
     {
         $entry = [
             'name' => $toolCall->name,
@@ -147,10 +148,7 @@ class AgentLoopRunner
             'error' => $error,
         ];
 
-        $conversation->messages()->create([
-            'role' => 'tool_call',
-            'tool_calls' => [['id' => $toolCall->id, ...$entry]],
-        ]);
+        $recorder->recordToolCall(['id' => $toolCall->id, ...$entry]);
 
         return $entry;
     }
@@ -178,6 +176,9 @@ class AgentLoopRunner
     }
 
     /**
+     * A queue worker limits its jobs with the same alarm, so the time its job
+     * has left is set again after the call.
+     *
      * @param  array<string, mixed>  $arguments
      */
     private function executeWithTimeout(AgentTool $tool, array $arguments): array
@@ -194,13 +195,17 @@ class AgentLoopRunner
         pcntl_signal(SIGALRM, function () use ($timeout): never {
             throw new \RuntimeException("Tool call timed out after {$timeout} seconds.");
         });
-        pcntl_alarm($timeout);
+        $secondsLeft = pcntl_alarm($timeout);
+        $startedAt = hrtime(true);
 
         try {
             return $tool->handle($arguments);
         } finally {
             pcntl_alarm(0);
             pcntl_signal(SIGALRM, $previousHandler);
+            if ($secondsLeft > 0) {
+                pcntl_alarm(max(1, $secondsLeft - intdiv(hrtime(true) - $startedAt, 1_000_000_000)));
+            }
         }
     }
 
@@ -296,15 +301,5 @@ class AgentLoopRunner
         }
 
         return $messages;
-    }
-
-    private function writeProgress(int $conversationId, string $status): void
-    {
-        Cache::put("agent-progress:{$conversationId}", $status, config('agent.progress_cache_ttl'));
-    }
-
-    private function clearProgress(int $conversationId): void
-    {
-        Cache::forget("agent-progress:{$conversationId}");
     }
 }

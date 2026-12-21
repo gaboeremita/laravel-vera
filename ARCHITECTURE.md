@@ -760,9 +760,11 @@ A tool implements `App\Contracts\AgentTool`: its name, description, parameters (
 | `generate_image` | Creates an image and adds it to the conversation |
 | `generate_video` | Starts a video (see [Video Generation](#video-generation)) |
 | `change_background` | Changes the background of a 3D avatar |
-| `show_chart` | Shows a chart under the reply, drawn from a table an MCP server returned. `McpTools` adds it next to the servers' tools. Not offered in worlds |
+| `show_chart` | Shows a chart under the reply, drawn from a table a tool returned or from figures the model gives. Not offered in worlds |
 
-A chart takes its figures from the stored result, so the model never copies them. `McpTool` gives every result that is a table (JSON with `columns` and `rows`) a `resultId`, and `show_chart` receives that id with the columns to draw. `BuildChart` turns the table into series and points, and refuses what would mislead, such as a result with rows missing. A funnel is drawn from its largest step to its smallest, and one whose steps are all equal is refused. Options that don't fit the chart are left out, and the tool's result names them. It also gives the sum of each series, except for percentages, funnels, radars and charts of dots, so the model has the totals without adding them up. `App\Enums\ChartType` lists the types and the options each one draws. `components/common/charts/Chart.jsx` draws them with Recharts, which loads with the first chart, and `ChartPlot.jsx` names the component that draws each type.
+In the web chat outside worlds, `SubagentTools` adds `start_subagents` and `request_review` (see [Subagents](#subagents)).
+
+A chart of data a tool returned takes its figures from the stored result, so the model never copies them. `McpTool` gives every result that is a table (JSON with `columns` and `rows`) a `resultId`, and `show_chart` receives that id with the columns to draw. For figures no tool returned, such as ones the user typed, the model passes the table in `figures`, and the chart says that the assistant entered them. When it passes both, the stored result is drawn. `BuildChart` turns the table into series and points, and refuses what would mislead, such as a result with rows missing. A funnel is drawn from its largest step to its smallest, and one whose steps are all equal is refused. Options that don't fit the chart are left out, and the tool's result names them. It also gives the sum of each series, except for percentages, funnels, radars and charts of dots, so the model has the totals without adding them up. `App\Enums\ChartType` lists the types and the options each one draws. `components/common/charts/Chart.jsx` draws them with Recharts, which loads with the first chart, and `ChartPlot.jsx` names the component that draws each type.
 
 The image and video tools are offered when the assistant has a model for them. To add a tool, implement `AgentTool` and return it from a tool provider that a channel profile lists, and add it to `ToolCatalog`, without which no assistant gets it. A tool that runs actions names them in its constructor, and its provider makes it with the container, passing only the data of the turn.
 
@@ -770,7 +772,7 @@ The image and video tools are offered when the assistant has a model for them. T
 
 The user picks the tools of each assistant and NPC in the Tools section of their create and edit pages (`components/tools/ToolsSection.jsx`). `App\Services\AgentLoop\ToolCatalog` lists VERA's own tools in groups, with their names and descriptions. The `tools` table has a row for each tool picked. A tool of an MCP server belongs to the assistant's connection to that server, so it goes away with the connection.
 
-- A new assistant or NPC starts with every tool in the catalog, and a new MCP connection with every tool the server lists for the assistant. A tool that VERA or a server adds later stays unpicked.
+- A new assistant starts without any tool of the catalog, and a new NPC with those of the groups marked `npcsStartWithIt`, World and Feelings. A new MCP connection starts with every tool the server lists for the assistant. A tool that VERA or a server adds later stays unpicked.
 - `ChatModelRunner` drops the tools that aren't picked, in chats, in conversations between residents and when a resident decides on their own. `McpTools` does it for the tools of MCP servers.
 - A tool that implements `App\Contracts\GivenByProvider`, such as those of creator mode, is not in the catalog. Its provider alone decides who gets it.
 - `plan` only takes the steps whose own tool is picked, and the prompts for facts, quests, sentiments and MCP servers leave out what needs a tool the assistant doesn't have. `ResidentToolsPrompt` tells a resident with only some of the world tools which ones are theirs.
@@ -790,10 +792,27 @@ On a server that doesn't manage its assistants, connecting needs no roles, and t
 ### Loop Mechanics
 
 - **Step limit.** Each tool call is a step. The limit is `AGENT_STEP_LIMIT` (25), or the assistant's own `agent_config.step_limit`. When it is reached, the model is asked to summarize what it did and what is left.
-- **Ending the turn.** A tool that implements `App\Contracts\EndsTurn` can end the turn with its own reply. `ask_user` does, and the answers are the user's next message.
-- **Timeout.** Each call is limited to the tool's `timeoutSeconds()` (`AGENT_TOOL_TIMEOUT`, 60 s). The image and video tools allow more, based on the timeout of the model they wait for. The limit is applied with `pcntl_alarm`, so the `pcntl` extension is required.
+- **Ending the turn.** A tool that implements `App\Contracts\EndsTurn` can end the turn with its own reply. `ask_user` does, and the answers are the user's next message. So do the tools that start subagents.
+- **Recording.** The loop reports each tool call to an `App\Contracts\RecordsAgentRun`. A `Conversation` keeps them as messages and a `Subagent` in its own row.
+- **Timeout.** Each call is limited to the tool's `timeoutSeconds()` (`AGENT_TOOL_TIMEOUT`, 60 s). The image and video tools allow more, based on the timeout of the model they wait for. The limit is applied with `pcntl_alarm`, so the `pcntl` extension is required. A queue worker limits its jobs with the same alarm, so the time the job has left is set again after each call.
 - **Retries.** A failing call is tried up to `AGENT_TOOL_RETRY_ATTEMPTS` times (3). After that, the error goes to the model, which can try something else. The loop ends after the same number of failed calls in a row.
 - **Model.** Agent mode needs a selected LLM with `supports_tools`. Without one, the message is rejected with a 422.
+
+### Subagents
+
+1. **Start.** `start_subagents` takes a task for each part of the question, and `request_review` takes the question and a draft of the answer. `StartSubagents` creates a `Subagent` per task on the user's message, all with the same `run`, and queues a batch with one `RunSubagent` job each. The assistant's turn ends there.
+2. **Work.** `SubagentRunner` gives each one its own prompt, the archive entries that match its task, what the MCP servers say about themselves, the date, the calculator and the MCP tools whose `readOnlyHint` is true. It never sees the conversation. Its steps, findings and token use go in its row, and `SubagentUpdated` tells the chat.
+3. **Continue.** When the whole batch has finished, `ContinueAfterSubagents` runs a chat turn whose message is `FindingsPrompt`. It is stored with the source `subagents`, which stays in the history the model reads and out of what the user sees. `ConversationContinued` tells the chat, and shows a notice on the other pages.
+
+- **End.** Each message of the user gets one round of subagents, `AGENT_MAX_SUBAGENTS` (25) at most, and one review. After the subagents only the review is offered, and after the review neither.
+- **Model.** A task the assistant marks as easy runs on `easy_tasks_model_id`, from the user's settings for the assistant. The others, and the review, run on the model of the turn.
+- **Overlaps.** `ConversationTurnLock` makes the continuation wait for the user's turn, and refuses a message of the user while the continuation is being written.
+- **Failures.** A subagent that fails keeps its error, and the others go on. The findings name what failed or was stopped. A stopped one ends before its next tool call, and when all were stopped the assistant doesn't continue.
+- **Charts.** `show_chart` also finds the tables that the subagents of the conversation received.
+
+The jobs use the `subagents` queue connection. Each can run for `AGENT_SUBAGENT_TIMEOUT` seconds (900), and `config/queue.php` sets the connection's `retry_after` a minute longer.
+
+`php artisan subagents:work` runs them. Every second, `SubagentProcesses` starts a `queue:work --max-jobs=1` process for each waiting job, so they all run at the same time and each process ends with its job. Only one `subagents:work` runs on a machine. Jobs whose process was killed go back to the queue once nothing is running. A subagent is then marked as failed, and a continuation runs again.
 
 ### Image Generation
 

@@ -32,6 +32,7 @@ use App\Http\Controllers\Api\Conversations\AgentProgressController;
 use App\Http\Controllers\Api\Conversations\ConversationBrowserController;
 use App\Http\Controllers\Api\Conversations\ConversationController;
 use App\Http\Controllers\Api\Conversations\ConversationMemoryController;
+use App\Http\Controllers\Api\Conversations\SubagentController;
 use App\Http\Controllers\Api\DiscordController;
 use App\Http\Controllers\Api\DocumentController;
 use App\Http\Controllers\Api\DraftController;
@@ -254,6 +255,8 @@ Route::middleware('auth:sanctum')->group(function () {
         Route::delete('/conversations/{conversation}', [ConversationController::class, 'destroy'])->name('conversations.destroy');
         Route::patch('/conversations/{conversation}', [ConversationController::class, 'update'])->name('conversations.update');
         Route::get('/conversations/{conversation}/agent-progress', [AgentProgressController::class, 'show'])->name('conversations.agent-progress');
+        Route::get('/conversations/{conversation}/subagent-runs/{run}', [SubagentController::class, 'index'])->whereUuid('run')->name('conversations.subagents.index');
+        Route::post('/conversations/{conversation}/subagents/{subagent}/stop', [SubagentController::class, 'stop'])->name('conversations.subagents.stop');
         Route::get('/conversations/{conversation}/avatar-background', [AvatarBackgroundController::class, 'show'])->name('conversations.avatar-background');
         Route::get('/conversations/{conversation}/memory', [ConversationMemoryController::class, 'show'])->name('memory.show');
         Route::put('/conversations/{conversation}/memory', [ConversationMemoryController::class, 'update'])->name('memory.update');

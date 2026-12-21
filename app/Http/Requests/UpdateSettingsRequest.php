@@ -24,6 +24,7 @@ class UpdateSettingsRequest extends FormRequest
         return [
             'theme' => ['sometimes', 'string', Rule::enum(Theme::class)],
             'ai_model_id' => ['sometimes', 'nullable', 'integer', new OwnProviderModel(AiModel::class, $this->user())],
+            'easy_tasks_model_id' => ['sometimes', 'nullable', 'integer', new OwnProviderModel(AiModel::class, $this->user())],
             'image_gen_model_id' => ['sometimes', 'nullable', 'integer', new OwnProviderModel(ImageGenModel::class, $this->user())],
             'video_gen_model_id' => ['sometimes', 'nullable', 'integer', new OwnProviderModel(VideoGenModel::class, $this->user())],
             'tts_model_id' => ['sometimes', 'nullable', 'integer', new OwnProviderModel(VoiceModel::class, $this->user())],
@@ -66,6 +67,11 @@ class UpdateSettingsRequest extends FormRequest
 
                 if (! AiModel::whereKey($this->integer('ai_model_id'))->value('supports_tools')) {
                     $validator->errors()->add('ai_model_id', 'This assistant is in agent mode and requires a model that supports tool-calling.');
+                }
+            },
+            function (Validator $validator): void {
+                if ($validator->errors()->isEmpty() && $this->input('easy_tasks_model_id') !== null && ! AiModel::whereKey($this->integer('easy_tasks_model_id'))->value('supports_tools')) {
+                    $validator->errors()->add('easy_tasks_model_id', 'Subagents require a model that supports tool-calling.');
                 }
             },
         ];

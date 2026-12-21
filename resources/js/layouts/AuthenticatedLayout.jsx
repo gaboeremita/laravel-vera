@@ -4,7 +4,7 @@ import { route } from 'ziggy-js';
 import { api } from '../utils/api.js';
 import { useEmotions } from '../hooks/useEmotions.js';
 import { useToast } from '../hooks/useToast.js';
-import useVideoGenerationNotices from '../hooks/useVideoGenerationNotices.js';
+import useBackgroundNotices from '../hooks/useBackgroundNotices.js';
 import Portrait from '../components/assistants/Portrait.jsx';
 import Scanlines from '../components/Scanlines.jsx';
 import BootSequence from '../components/BootSequence.jsx';
@@ -26,7 +26,7 @@ export default function AuthenticatedLayout() {
 
 	const { toasts, addToast, removeToast } = useToast();
 	const { emotionNames, poses, fetchEmotions, getImageUrl, getVideoUrl, getVrmBlendshapes, getPoseBlendshapes, getPoseAnimationUrl, portraitType, vrmUrl, hovers, shimmers } = useEmotions(addToast);
-	useVideoGenerationNotices(userId, addToast, navigate);
+	useBackgroundNotices(userId, addToast, navigate);
 
 	useEffect(() => {
 		api.get(route('user.show'))

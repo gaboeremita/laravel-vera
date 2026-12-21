@@ -4,11 +4,11 @@ namespace App\Services\Chat;
 
 use App\Contracts\AgentTool;
 use App\Contracts\GivenByProvider;
+use App\Contracts\RecordsAgentRun;
 use App\DTOs\ModelRunResult;
 use App\Exceptions\ProviderFailed;
 use App\Models\Ai\AiModel;
 use App\Models\Assistants\Assistant;
-use App\Models\Conversations\Conversation;
 use App\Services\AgentLoop\AgentLoopRunner;
 use App\Services\LlmProviders\LlmManager;
 
@@ -25,7 +25,7 @@ class ChatModelRunner
      *
      * @throws ProviderFailed
      */
-    public function run(Assistant $assistant, ?AiModel $aiModel, array $messages, Conversation $conversation, array $tools = []): ModelRunResult
+    public function run(Assistant $assistant, ?AiModel $aiModel, array $messages, RecordsAgentRun $recorder, array $tools = []): ModelRunResult
     {
         $llm = $this->llmManager->forModel($aiModel);
         $tools = $this->pickedFor($assistant, $tools);
@@ -34,12 +34,11 @@ class ChatModelRunner
             return (new AgentLoopRunner($llm, $tools))->run(
                 assistant: $assistant,
                 messages: $messages,
-                conversation: $conversation,
-                conversationKey: $conversation->providerSessionKey(),
+                recorder: $recorder,
             );
         }
 
-        $response = $llm->chat(messages: $messages, conversationKey: $conversation->providerSessionKey());
+        $response = $llm->chat(messages: $messages, conversationKey: $recorder->providerSessionKey());
 
         return new ModelRunResult($response->content, null, $response->thinking, $response->usage !== null ? [$response->usage] : []);
     }

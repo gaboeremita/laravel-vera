@@ -2,6 +2,7 @@
 
 namespace App\Models\Conversations;
 
+use App\Contracts\RecordsAgentRun;
 use App\Enums\ConversationStatus;
 use App\Models\Assistants\Assistant;
 use App\Models\Assistants\AssistantUser;
@@ -15,14 +16,16 @@ use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
+use Illuminate\Database\Eloquent\Relations\HasManyThrough;
 use Illuminate\Database\Eloquent\Relations\MorphTo;
+use Illuminate\Support\Facades\Cache;
 
 /**
  * Always between two parties: the owner, who started it, and the counterpart
  * they talk to. Either can be a user or an assistant.
  */
 #[Fillable(['owner_type', 'owner_id', 'counterpart_type', 'counterpart_id', 'status', 'resumed_at', 'world_session_id', 'discord_channel_id', 'title', 'long_term_memory', 'memory_checkpoint_message_id', 'memory_summarizing_at', 'auto_summarize_enabled', 'creator_mode_at'])]
-class Conversation extends Model
+class Conversation extends Model implements RecordsAgentRun
 {
     /** @use HasFactory<ConversationFactory> */
     use HasFactory;
@@ -71,6 +74,11 @@ class Conversation extends Model
     public function messages(): HasMany
     {
         return $this->hasMany(Message::class);
+    }
+
+    public function subagents(): HasManyThrough
+    {
+        return $this->hasManyThrough(Subagent::class, Message::class);
     }
 
     /**
@@ -202,6 +210,34 @@ class Conversation extends Model
             $query->where(fn (Builder $query) => $query->whereMorphedTo('owner', $first)->whereMorphedTo('counterpart', $second))
                 ->orWhere(fn (Builder $query) => $query->whereMorphedTo('owner', $second)->whereMorphedTo('counterpart', $first));
         });
+    }
+
+    /**
+     * The tool the assistant is calling right now, for the chat to show.
+     */
+    public function agentProgress(): ?string
+    {
+        return Cache::get($this->agentProgressKey());
+    }
+
+    public function beginToolCall(string $toolName): void
+    {
+        Cache::put($this->agentProgressKey(), "Calling tool: {$toolName}", config('agent.progress_cache_ttl'));
+    }
+
+    public function recordToolCall(array $toolCall): void
+    {
+        $this->messages()->create(['role' => 'tool_call', 'tool_calls' => [$toolCall]]);
+    }
+
+    public function endAgentRun(): void
+    {
+        Cache::forget($this->agentProgressKey());
+    }
+
+    private function agentProgressKey(): string
+    {
+        return "agent-progress:{$this->id}";
     }
 
     /**

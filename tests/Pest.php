@@ -393,10 +393,11 @@ function connectableAssistant(?array $capabilities = ['extensions' => ['vera/ass
  * capabilities given and lists tools with the names given.
  *
  * @param  list<string>  $toolNames
+ * @param  list<string>  $readOnlyToolNames  the ones it says change nothing
  */
-function fakeMcpServer(string $url, array $capabilities, array $toolNames = []): void
+function fakeMcpServer(string $url, array $capabilities, array $toolNames = [], array $readOnlyToolNames = []): void
 {
-    Http::fake([$url => function (Request $request) use ($capabilities, $toolNames) {
+    Http::fake([$url => function (Request $request) use ($capabilities, $toolNames, $readOnlyToolNames) {
         $message = json_decode($request->body(), true);
 
         return match ($message['method'] ?? null) {
@@ -407,7 +408,7 @@ function fakeMcpServer(string $url, array $capabilities, array $toolNames = []):
                 'serverInfo' => ['name' => 'fake', 'version' => '1.0.0'],
             ]]),
             'tools/list' => Http::response(['jsonrpc' => '2.0', 'id' => $message['id'], 'result' => [
-                'tools' => array_map(fn (string $name): array => ['name' => $name, 'inputSchema' => ['type' => 'object']], $toolNames),
+                'tools' => array_map(fn (string $name): array => ['name' => $name, 'inputSchema' => ['type' => 'object'], 'annotations' => ['readOnlyHint' => in_array($name, $readOnlyToolNames, true)]], $toolNames),
             ]]),
             default => Http::response('', 202),
         };

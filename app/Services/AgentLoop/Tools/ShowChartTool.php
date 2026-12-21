@@ -14,8 +14,9 @@ use Illuminate\Validation\Rule;
 use RuntimeException;
 
 /**
- * Shows a chart in the reply, with the figures of a table another tool
- * returned in this conversation, so the model never copies them.
+ * Shows a chart in the reply. Its figures come from a table another tool
+ * returned in this conversation, so the model never copies them, or from the
+ * model itself when no tool returned them, which the chart then says.
  */
 class ShowChartTool implements AgentTool
 {
@@ -44,6 +45,15 @@ class ShowChartTool implements AgentTool
             'type' => 'object',
             'properties' => [
                 'result_id' => $text('result_id'),
+                'figures' => [
+                    'type' => 'object',
+                    'description' => __('tools.show_chart.figures'),
+                    'properties' => [
+                        'columns' => $names('columns'),
+                        'rows' => ['type' => 'array', 'items' => ['type' => 'array', 'items' => ['type' => 'string']], 'description' => __('tools.show_chart.rows')],
+                    ],
+                    'required' => ['columns', 'rows'],
+                ],
                 'type' => [...$text('type'), 'enum' => array_column(ChartType::cases(), 'value')],
                 'title' => $text('title'),
                 'x' => $text('x'),
@@ -61,7 +71,7 @@ class ShowChartTool implements AgentTool
                 'stacked' => $choice('stacked'),
                 'horizontal' => $choice('horizontal'),
             ],
-            'required' => ['result_id', 'type', 'title', 'x', 'y'],
+            'required' => ['type', 'title', 'x', 'y'],
         ];
     }
 
@@ -75,9 +85,9 @@ class ShowChartTool implements AgentTool
 
         $type = ChartType::from($given['type']);
         $this->requireOptionsOf($type, $given);
-        $arguments = Arr::except($given, $type->optionsOfOtherTypes());
+        $arguments = Arr::except($given, [...$type->optionsOfOtherTypes(), ...(isset($given['result_id']) ? ['figures'] : [])]);
 
-        $chart = $this->buildChart->handle($this->table($arguments['result_id']), $type, new ChartColumns(
+        $chart = $this->buildChart->handle($this->table($arguments), $type, new ChartColumns(
             x: $arguments['x'],
             y: $arguments['y'],
             seriesBy: $arguments['series_by'] ?? null,
@@ -104,6 +114,7 @@ class ShowChartTool implements AgentTool
                 'showsValues' => $arguments['show_values'] ?? false,
                 'isStacked' => $arguments['stacked'] ?? false,
                 'isHorizontal' => $arguments['horizontal'] ?? false,
+                'hasEnteredFigures' => isset($arguments['figures']),
                 ...$chart,
             ],
             'shown' => __('tools.show_chart.shown'),
@@ -118,7 +129,12 @@ class ShowChartTool implements AgentTool
     private function validate(array $arguments): void
     {
         $validator = Validator::make($arguments, [
-            'result_id' => ['required', 'string'],
+            'result_id' => ['required_without:figures', 'string'],
+            'figures' => ['array:columns,rows'],
+            'figures.columns' => ['required_with:figures', 'list'],
+            'figures.columns.*' => ['required', 'string', 'distinct'],
+            'figures.rows' => ['required_with:figures', 'list'],
+            'figures.rows.*' => ['list', 'size:'.count(Arr::wrap(data_get($arguments, 'figures.columns')))],
             'type' => ['required', Rule::enum(ChartType::class)],
             'title' => ['required', 'string'],
             'x' => ['required', 'string'],
@@ -213,14 +229,23 @@ class ShowChartTool implements AgentTool
         }
     }
 
-    private function table(string $resultId): DataTable
+    /**
+     * @param  array<string, mixed>  $arguments
+     */
+    private function table(array $arguments): DataTable
     {
-        $message = $this->conversation->messages()
-            ->where('role', 'tool_call')
-            ->whereJsonContains('tool_calls', [['result' => ['resultId' => $resultId]]])
-            ->first();
+        return isset($arguments['figures'])
+            ? DataTable::fromLists($arguments['figures']['columns'], $arguments['figures']['rows'])
+            : $this->returnedTable($arguments['result_id']);
+    }
 
-        return DataTable::fromJson($message?->tool_calls[0]['result']['result'] ?? '')
+    private function returnedTable(string $resultId): DataTable
+    {
+        $wanted = [['result' => ['resultId' => $resultId]]];
+        $toolCalls = $this->conversation->messages()->where('role', 'tool_call')->whereJsonContains('tool_calls', $wanted)->first()?->tool_calls
+            ?? $this->conversation->subagents()->whereJsonContains('subagents.tool_calls', $wanted)->first()?->tool_calls;
+
+        return DataTable::fromJson(collect($toolCalls)->firstWhere('result.resultId', $resultId)['result']['result'] ?? '')
             ?? throw new RuntimeException(__('tools.show_chart.unknown_result', ['id' => $resultId]));
     }
 

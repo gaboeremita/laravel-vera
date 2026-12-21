@@ -36,6 +36,14 @@ class McpTool implements GivenByProvider
         return "{$this->server->name}: ".($this->tool->description ?? $this->tool->title ?? $this->tool->name);
     }
 
+    /**
+     * Whether the server says the tool changes nothing.
+     */
+    public function isReadOnly(): bool
+    {
+        return ($this->tool->annotations['readOnlyHint'] ?? false) === true;
+    }
+
     public function parameters(): array
     {
         return $this->tool->inputSchema;

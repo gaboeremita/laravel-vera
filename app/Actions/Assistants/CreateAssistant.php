@@ -26,7 +26,7 @@ class CreateAssistant
 
     /**
      * Creates an assistant or an NPC of the user with their 3D model,
-     * emotions and poses. They get all of VERA's tools unless some are picked.
+     * emotions and poses. Without picked tools, they get the ones their kind starts with.
      *
      * @param  array<string, mixed>  $validated  from StoreAssistantRequest
      */
@@ -48,7 +48,7 @@ class CreateAssistant
                 'sentiment_definitions' => SentimentDefinitions::toStore($validated['sentimentDefinitions'] ?? []),
             ]);
             $user->assistants()->attach($assistant->id);
-            $this->saveTools->handle($assistant->tools(), $validated['tools'] ?? ToolCatalog::names());
+            $this->saveTools->handle($assistant->tools(), $validated['tools'] ?? ToolCatalog::startingNames($kind));
 
             if (isset($validated['vrm'])) {
                 $this->storeUploadedFile->handle($assistant->vrm(), $validated['vrm'], "vrm/{$assistant->id}", ['mime_type' => 'application/octet-stream']);

@@ -3,7 +3,7 @@
 namespace App\DTOs;
 
 /**
- * A table of data a tool returned, such as the result of a query.
+ * A table of data, such as the result of a query.
  */
 class DataTable
 {
@@ -30,6 +30,19 @@ class DataTable
         }
 
         return new self($data['columns'], $data['rows'], $data['truncated'] ?? false);
+    }
+
+    /**
+     * Makes a table from rows that list their values in the order of the columns. An empty text is a blank.
+     *
+     * @param  list<string>  $columns
+     * @param  list<list<mixed>>  $rows
+     */
+    public static function fromLists(array $columns, array $rows): self
+    {
+        $values = fn (array $row): array => array_map(fn (mixed $value) => $value === '' ? null : $value, $row);
+
+        return new self($columns, array_map(fn (array $row) => array_combine($columns, $values($row)), $rows), false);
     }
 
     /**

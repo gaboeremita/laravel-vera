@@ -2,6 +2,8 @@
 
 namespace App\Services\AgentLoop;
 
+use App\Enums\AssistantKind;
+
 /**
  * Every tool of VERA's own that the user can pick for an assistant, as the
  * forms show them. The tools of MCP servers are listed by their servers.
@@ -10,20 +12,24 @@ class ToolCatalog
 {
     /**
      * Groups of tools, which can hold more groups. `agentOnly` groups only
-     * work for assistants in agent mode.
+     * work for assistants in agent mode, and a new NPC has the tools of the
+     * `npcsStartWithIt` groups ticked.
      *
-     * @var list<array{key: string, name: string, agentOnly: bool, tools: list<array{name: string, label: string, description: string, warning?: string}>, groups: list<array<string, mixed>>}>
+     * @var list<array{key: string, name: string, agentOnly: bool, npcsStartWithIt: bool, tools: list<array{name: string, label: string, description: string, warning?: string}>, groups: list<array<string, mixed>>}>
      */
     public const array GROUPS = [
         [
             'key' => 'general',
             'name' => 'General',
             'agentOnly' => true,
+            'npcsStartWithIt' => false,
             'tools' => [
                 ['name' => 'get_current_datetime', 'label' => 'Date and time', 'description' => 'Look up the current date and time.'],
                 ['name' => 'basic_calculator', 'label' => 'Calculator', 'description' => 'Work out arithmetic.'],
                 ['name' => 'ask_user', 'label' => 'Ask questions', 'description' => 'Ask you questions on a card with suggested answers.'],
-                ['name' => 'show_chart', 'label' => 'Charts', 'description' => 'Draw a chart from a table an MCP server returned.'],
+                ['name' => 'show_chart', 'label' => 'Charts', 'description' => 'Draw a chart from your figures or from data a tool returned.'],
+                ['name' => 'start_subagents', 'label' => 'Subagents', 'description' => 'Split a large question among separate workers that read your data in the background. Each one makes its own model calls. Web chat only.'],
+                ['name' => 'request_review', 'label' => 'Reviewer', 'description' => 'Have a separate worker check an analysis against the data before you get it. Web chat only.'],
             ],
             'groups' => [],
         ],
@@ -31,6 +37,7 @@ class ToolCatalog
             'key' => 'media',
             'name' => 'Images and video',
             'agentOnly' => true,
+            'npcsStartWithIt' => false,
             'tools' => [
                 ['name' => 'generate_image', 'label' => 'Generate image', 'description' => 'Create an image and show it to you.'],
                 ['name' => 'generate_video', 'label' => 'Generate video', 'description' => 'Create a short video and show it to you.'],
@@ -42,6 +49,7 @@ class ToolCatalog
             'key' => 'feelings',
             'name' => 'Feelings',
             'agentOnly' => false,
+            'npcsStartWithIt' => true,
             'tools' => [
                 ['name' => 'adjust_sentiments', 'label' => 'Adjust sentiments', 'description' => 'Change how they feel about you.'],
             ],
@@ -51,6 +59,7 @@ class ToolCatalog
             'key' => 'world',
             'name' => 'World',
             'agentOnly' => false,
+            'npcsStartWithIt' => true,
             'tools' => [],
             'groups' => [
                 [
@@ -124,6 +133,18 @@ class ToolCatalog
     public static function names(): array
     {
         return self::namesIn(self::GROUPS);
+    }
+
+    /**
+     * The names a new assistant or NPC gets unless some are picked. An assistant starts without any.
+     *
+     * @return list<string>
+     */
+    public static function startingNames(AssistantKind $kind): array
+    {
+        return $kind === AssistantKind::WorldNpc
+            ? self::namesIn(array_values(array_filter(self::GROUPS, fn (array $group): bool => $group['npcsStartWithIt'])))
+            : [];
     }
 
     /**

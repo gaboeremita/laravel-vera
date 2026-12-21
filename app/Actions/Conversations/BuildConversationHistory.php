@@ -2,6 +2,7 @@
 
 namespace App\Actions\Conversations;
 
+use App\Enums\MessageSource;
 use App\Models\Assistants\Assistant;
 use App\Models\Conversations\Conversation;
 use App\Models\Conversations\Message;
@@ -152,7 +153,7 @@ class BuildConversationHistory
     {
         return $conversation->messages()
             ->whereIn('role', ['user', 'assistant'])
-            ->whereNull('source')
+            ->where(fn ($query) => $query->whereNull('source')->orWhere('source', MessageSource::Subagents))
             ->where(fn ($query) => $query
                 ->where(fn ($withText) => $withText->whereNotNull('content')->where('content', '!=', ''))
                 ->orWhereHas('video'))

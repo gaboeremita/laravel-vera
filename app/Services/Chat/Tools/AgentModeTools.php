@@ -2,6 +2,7 @@
 
 namespace App\Services\Chat\Tools;
 
+use App\Actions\Charts\BuildChart;
 use App\Contracts\ToolProvider;
 use App\DTOs\ChatTurnContext;
 use App\Enums\AssistantMode;
@@ -12,6 +13,7 @@ use App\Services\AgentLoop\Tools\BasicCalculatorTool;
 use App\Services\AgentLoop\Tools\ChangeBackgroundTool;
 use App\Services\AgentLoop\Tools\GetCurrentDatetimeTool;
 use App\Services\AgentLoop\Tools\ImageGenerationTool;
+use App\Services\AgentLoop\Tools\ShowChartTool;
 use App\Services\AgentLoop\Tools\VideoGenerationTool;
 use App\Services\ImageGenProviders\ImageGenerationService;
 use App\Services\VideoGenProviders\VideoGenerationService;
@@ -21,6 +23,7 @@ class AgentModeTools implements ToolProvider
     public function __construct(
         private readonly ImageGenerationService $imageGenerationService,
         private readonly VideoGenerationService $videoGenerationService,
+        private readonly BuildChart $buildChart,
     ) {}
 
     public function tools(ChatTurnContext $turn): array
@@ -40,7 +43,7 @@ class AgentModeTools implements ToolProvider
         $assistantUser = $turn->message->assistantUser;
         $conversation = $turn->conversation();
 
-        $tools = $turn->world() === null ? [new GetCurrentDatetimeTool, new AskUserTool] : [];
+        $tools = $turn->world() === null ? [new GetCurrentDatetimeTool, new AskUserTool, new ShowChartTool($this->buildChart, $conversation)] : [];
         $tools[] = new BasicCalculatorTool;
 
         if ($this->videoGenerationService->isAvailableFor($assistantUser)) {

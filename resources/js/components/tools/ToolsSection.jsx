@@ -5,7 +5,7 @@ import useServerData from '../../hooks/useServerData.js';
 import { api, readJson } from '../../utils/api.js';
 import { FIELD_LABEL } from '../../utils/formFieldStyles.js';
 import { NOT_WANTED } from '../../utils/mcpConnections.js';
-import { loadToolGroups, pickedFromServer, toolsIn, withPickedTools } from '../../utils/tools.js';
+import { loadToolGroups, pickedFromServer, startingToolNames, toolsIn, withPickedTools } from '../../utils/tools.js';
 import McpServerRoleChecklist from '../mcp/McpServerRoleChecklist.jsx';
 import ToolGroup from './ToolGroup.jsx';
 import ToolGroupCheckbox from './ToolGroupCheckbox.jsx';
@@ -31,12 +31,13 @@ function serverToolsNote(listed, isConnected) {
  * function of the current details, so changes made while a server answers
  * aren't lost.
  */
-export default function ToolsSection({ details, onChange, assistantId = null, connectedMcpServerIds, addToast }) {
+export default function ToolsSection({ details, onChange, isNpc, assistantId = null, connectedMcpServerIds, addToast }) {
 	const { data: allGroups, isLoading } = useServerData(loadToolGroups, { initial: NO_TOOLS, failure: 'Failed to load the tools', addToast });
 	const { data: servers } = useServerData(loadMcpServers, { initial: NO_TOOLS, failure: 'Failed to load the MCP servers', addToast });
 	const serverTools = useMcpServerTools(servers, details.mcpConnections, connectedMcpServerIds, assistantId, addToast);
 	const remember = useLoadCache();
 	const isAgent = details.mode === 'agent';
+	const startingTools = startingToolNames(allGroups, isNpc);
 
 	const changeConnection = (serverId) => (changes) => onChange((current) => ({
 		mcpConnections: { ...current.mcpConnections, [serverId]: { ...(current.mcpConnections[serverId] ?? NOT_WANTED), ...changes } },
@@ -83,9 +84,9 @@ export default function ToolsSection({ details, onChange, assistantId = null, co
 	];
 
 	const isPicked = ({ name, serverId }) => (serverId === null
-		? details.tools?.includes(name) ?? true
+		? (details.tools ?? startingTools).includes(name)
 		: pickedFromServer(details.mcpConnections[serverId], serverTools[serverId]).includes(name));
-	const pick = (tools, checked) => onChange((current) => withPickedTools(current, tools, checked, { groups: allGroups, serverTools }));
+	const pick = (tools, checked) => onChange((current) => withPickedTools(current, tools, checked, { startingTools, serverTools }));
 
 	return (
 		<div className="space-y-2">

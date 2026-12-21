@@ -3,6 +3,7 @@ import useServerData from '../../hooks/useServerData.js';
 import { api, readJson } from '../../utils/api.js';
 import { FIELD_LABEL } from '../../utils/formFieldStyles.js';
 import ModelVoiceFields from '../ai/ModelVoiceFields.jsx';
+import ToolModelSelect from '../ai/ToolModelSelect.jsx';
 import SelectField from '../common/fields/SelectField.jsx';
 import TextAreaField from '../common/fields/TextAreaField.jsx';
 import TextField from '../common/fields/TextField.jsx';
@@ -56,7 +57,17 @@ export default function AssistantFields({ details, onChange, isNpc, isNew, model
 				</SelectField>
 			)}
 
-			<ToolsSection details={details} onChange={onChange} assistantId={assistantId} connectedMcpServerIds={connectedMcpServerIds} addToast={addToast} />
+			<ToolsSection details={details} onChange={onChange} isNpc={isNpc} assistantId={assistantId} connectedMcpServerIds={connectedMcpServerIds} addToast={addToast} />
+
+			{details.mode === 'agent' && details.tools?.includes('start_subagents') && (
+				<ToolModelSelect
+					label="Model for easy tasks"
+					hint="(for subagents that only find, list or extract data)"
+					emptyLabel="— The assistant's own model —"
+					value={modelVoice.easyTasksModelId}
+					onChange={(easyTasksModelId) => onModelVoiceChange({ easyTasksModelId })}
+				/>
+			)}
 
 			{!isNpc && (
 				<>
