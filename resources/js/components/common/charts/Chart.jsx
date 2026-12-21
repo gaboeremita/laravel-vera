@@ -49,6 +49,7 @@ export default function Chart({ chart }) {
 			</Suspense>
 			{measure && <p className="text-fg-2 text-xs text-center">{measure}</p>}
 			{chart.hasEnteredFigures && <p className="text-fg-3 text-xs">Figures entered by the assistant</p>}
+			{chart.hasCalculatedFigures && <p className="text-fg-3 text-xs">Figures calculated by the assistant</p>}
 			<CollapsibleSection title="Table">
 				<ChartTable chart={chart} />
 			</CollapsibleSection>

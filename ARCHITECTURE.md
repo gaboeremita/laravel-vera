@@ -762,9 +762,9 @@ A tool implements `App\Contracts\AgentTool`: its name, description, parameters (
 | `change_background` | Changes the background of a 3D avatar |
 | `show_chart` | Shows a chart under the reply, drawn from a table a tool returned or from figures the model gives. Not offered in worlds |
 
-In the web chat outside worlds, `SubagentTools` adds `start_subagents` and `request_review` (see [Subagents](#subagents)).
+In the web chat outside worlds, `ProgramTools` adds `run_program` (see [Programs](#programs)), and `SubagentTools` adds `start_subagents` and `request_review` (see [Subagents](#subagents)).
 
-A chart of data a tool returned takes its figures from the stored result, so the model never copies them. `McpTool` gives every result that is a table (JSON with `columns` and `rows`) a `resultId`, and `show_chart` receives that id with the columns to draw. For figures no tool returned, such as ones the user typed, the model passes the table in `figures`, and the chart says that the assistant entered them. When it passes both, the stored result is drawn. `BuildChart` turns the table into series and points, and refuses what would mislead, such as a result with rows missing. A funnel is drawn from its largest step to its smallest, and one whose steps are all equal is refused. Options that don't fit the chart are left out, and the tool's result names them. It also gives the sum of each series, except for percentages, funnels, radars and charts of dots, so the model has the totals without adding them up. `App\Enums\ChartType` lists the types and the options each one draws. `components/common/charts/Chart.jsx` draws them with Recharts, which loads with the first chart, and `ChartPlot.jsx` names the component that draws each type.
+A chart of data a tool returned takes its figures from the stored result, so the model never copies them. `McpTool` and `RunProgramTool` give every result that is a table (JSON with `columns` and `rows`) a `resultId`, and `show_chart` receives that id with the columns to draw. For figures no tool returned, such as ones the user typed, the model passes the table in `figures`, and the chart says that the assistant entered them. A chart of a program's result says that the assistant calculated them. When it passes both, the stored result is drawn. `BuildChart` turns the table into series and points, and refuses what would mislead, such as a result with rows missing. A funnel is drawn from its largest step to its smallest, and one whose steps are all equal is refused. Options that don't fit the chart are left out, and the tool's result names them. It also gives the sum of each series, except for percentages, funnels, radars and charts of dots, so the model has the totals without adding them up. `App\Enums\ChartType` lists the types and the options each one draws. `components/common/charts/Chart.jsx` draws them with Recharts, which loads with the first chart, and `ChartPlot.jsx` names the component that draws each type.
 
 The image and video tools are offered when the assistant has a model for them. To add a tool, implement `AgentTool` and return it from a tool provider that a channel profile lists, and add it to `ToolCatalog`, without which no assistant gets it. A tool that runs actions names them in its constructor, and its provider makes it with the container, passing only the data of the turn.
 
@@ -794,14 +794,30 @@ On a server that doesn't manage its assistants, connecting needs no roles, and t
 - **Step limit.** Each tool call is a step. The limit is `AGENT_STEP_LIMIT` (25), or the assistant's own `agent_config.step_limit`. When it is reached, the model is asked to summarize what it did and what is left.
 - **Ending the turn.** A tool that implements `App\Contracts\EndsTurn` can end the turn with its own reply. `ask_user` does, and the answers are the user's next message. So do the tools that start subagents.
 - **Recording.** The loop reports each tool call to an `App\Contracts\RecordsAgentRun`. A `Conversation` keeps them as messages and a `Subagent` in its own row.
-- **Timeout.** Each call is limited to the tool's `timeoutSeconds()` (`AGENT_TOOL_TIMEOUT`, 60 s). The image and video tools allow more, based on the timeout of the model they wait for. The limit is applied with `pcntl_alarm`, so the `pcntl` extension is required. A queue worker limits its jobs with the same alarm, so the time the job has left is set again after each call.
+- **Timeout.** Each call is limited to the tool's `timeoutSeconds()` (`AGENT_TOOL_TIMEOUT`, 60 s). The image and video tools allow more, based on the timeout of the model they wait for. The limit is applied with `pcntl_alarm`, so the `pcntl` extension is required. A queue worker limits its jobs with the same alarm, so the time the job has left is set again after each call. When the job has less time left than the tool allows, the job's limit stays in place. `ToolExecutor` applies the limit and the retries, for the loop and for the tools a program calls.
 - **Retries.** A failing call is tried up to `AGENT_TOOL_RETRY_ATTEMPTS` times (3). After that, the error goes to the model, which can try something else. The loop ends after the same number of failed calls in a row.
 - **Model.** Agent mode needs a selected LLM with `supports_tools`. Without one, the message is rejected with a 422.
+
+### Programs
+
+`run_program` takes a Python program and returns what it prints and the value it leaves in `result`.
+
+1. `RunProgramTool` names the functions a program can call: the MCP tools whose `readOnlyHint` is true, and `earlier_result`, which loads a table of the same conversation by its `resultId`. `RunProgramToolPrompt` tells the assistant when a program is worth writing and what the functions return.
+2. `PythonContainer` starts a container of the `vera-python` image for each program and removes it at the end. The program and its calls travel as JSON lines over the container's input and output, so it needs no network and never holds a token.
+3. `resources/python/runner.py` runs the program inside the container. It turns tables into pandas DataFrames, with numbers sent as text converted, and raises an error for a table with rows cut off.
+4. `ProgramRunner` answers each call with the tool it names, through `ToolExecutor`.
+
+- **Isolation.** No network, a read-only disk with 64 MB of temporary space, no capabilities, an unprivileged user and Docker's own filter of system calls, set explicitly because Docker Desktop can start without it.
+- **Limits.** `AGENT_PROGRAM_TIMEOUT` (300 s), `AGENT_PROGRAM_MEMORY` (512 MB), `AGENT_PROGRAM_CPUS` (1), `AGENT_PROGRAM_PROCESSES` (64) and `AGENT_PROGRAM_OUTPUT` (30,000 characters). The container also ends by itself 10 seconds after the time limit, in case VERA's process was killed.
+- **Failures.** A mistake in the program, a refused call or a limit reached goes back to the assistant with the line that failed, so they can correct it. When Docker can't start the container, the tool call fails.
+- **Stopping.** A subagent that is stopped ends once its current program does.
+
+The container shares the kernel of the machine that runs Docker. A public server needs a runtime that isolates it further, such as gVisor, and access to Docker there amounts to administrator access.
 
 ### Subagents
 
 1. **Start.** `start_subagents` takes a task for each part of the question, and `request_review` takes the question and a draft of the answer. `StartSubagents` creates a `Subagent` per task on the user's message, all with the same `run`, and queues a batch with one `RunSubagent` job each. The assistant's turn ends there.
-2. **Work.** `SubagentRunner` gives each one its own prompt, the archive entries that match its task, what the MCP servers say about themselves, the date, the calculator and the MCP tools whose `readOnlyHint` is true. It never sees the conversation. Its steps, findings and token use go in its row, and `SubagentUpdated` tells the chat.
+2. **Work.** `SubagentRunner` gives each one its own prompt, the archive entries that match its task, what the MCP servers say about themselves, the date, the calculator, programs when the assistant has them, and the MCP tools whose `readOnlyHint` is true. It never sees the conversation. Its steps, findings and token use go in its row, and `SubagentUpdated` tells the chat.
 3. **Continue.** When the whole batch has finished, `ContinueAfterSubagents` runs a chat turn whose message is `FindingsPrompt`. It is stored with the source `subagents`, which stays in the history the model reads and out of what the user sees. `ConversationContinued` tells the chat, and shows a notice on the other pages.
 
 - **End.** Each message of the user gets one round of subagents, `AGENT_MAX_SUBAGENTS` (25) at most, and one review. After the subagents only the review is offered, and after the review neither.

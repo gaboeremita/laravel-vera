@@ -28,6 +28,7 @@ class ToolCatalog
                 ['name' => 'basic_calculator', 'label' => 'Calculator', 'description' => 'Work out arithmetic.'],
                 ['name' => 'ask_user', 'label' => 'Ask questions', 'description' => 'Ask you questions on a card with suggested answers.'],
                 ['name' => 'show_chart', 'label' => 'Charts', 'description' => 'Draw a chart from your figures or from data a tool returned.'],
+                ['name' => 'run_program', 'label' => 'Run programs', 'description' => 'Write and run Python programs for calculations, with read access to your data. Needs Docker. Web chat only.'],
                 ['name' => 'start_subagents', 'label' => 'Subagents', 'description' => 'Split a large question among separate workers that read your data in the background. Each one makes its own model calls. Web chat only.'],
                 ['name' => 'request_review', 'label' => 'Reviewer', 'description' => 'Have a separate worker check an analysis against the data before you get it. Web chat only.'],
             ],

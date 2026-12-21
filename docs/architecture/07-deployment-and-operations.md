@@ -1,6 +1,6 @@
 # Deployment and operations
 
-This page shows the processes VERA needs. The repository has no Docker files or other deployment configuration, so where they run is up to each installation.
+This page shows the processes VERA needs. The repository has no deployment configuration, so where they run is up to each installation. Its only Docker file, in `resources/python`, is the image that the assistants' programs run in.
 
 ## Runtime topology
 
@@ -78,6 +78,7 @@ flowchart TB
 - **`php artisan subagents:work`** runs the subagents, each in a process of its own.
 - **Reverb** sends live updates to the browser.
 - **`php artisan services:telegram`**, when Telegram is used.
+- **Docker**, with the `vera-python` image built, when assistants run programs. The web application and `subagents:work` both start containers.
 - **`node-discord-api`**, when Discord is used, with the same shared secret as this application.
 - **The AI services**, local or remote.
 

@@ -20,6 +20,7 @@ class AgentLoopRunner
     public function __construct(
         private readonly LlmProvider $provider,
         private readonly array $tools,
+        private readonly ToolExecutor $executor = new ToolExecutor,
     ) {}
 
     /**
@@ -76,7 +77,7 @@ class AgentLoopRunner
                     $recorder->beginToolCall($toolCall->name);
 
                     try {
-                        $result = $this->executeWithRetries($toolCall);
+                        $result = $this->executor->execute($this->findTool($toolCall->name), $toolCall->arguments);
                         $consecutiveFailures = 0;
 
                         $messages[] = [
@@ -151,62 +152,6 @@ class AgentLoopRunner
         $recorder->recordToolCall(['id' => $toolCall->id, ...$entry]);
 
         return $entry;
-    }
-
-    /**
-     * Retries the exact same call up to `agent.tool_retry_attempts` times (FR-012),
-     * each attempt bounded by `agent.tool_timeout` (FR-015).
-     */
-    private function executeWithRetries(ToolCallRequest $toolCall): array
-    {
-        $tool = $this->findTool($toolCall->name);
-        $attempts = $tool->retryAttempts();
-
-        for ($attempt = 1; $attempt <= $attempts; $attempt++) {
-            try {
-                return $this->executeWithTimeout($tool, $toolCall->arguments);
-            } catch (\Throwable $e) {
-                if ($attempt === $attempts) {
-                    throw $e;
-                }
-            }
-        }
-
-        throw new \RuntimeException('Unreachable.');
-    }
-
-    /**
-     * A queue worker limits its jobs with the same alarm, so the time its job
-     * has left is set again after the call.
-     *
-     * @param  array<string, mixed>  $arguments
-     */
-    private function executeWithTimeout(AgentTool $tool, array $arguments): array
-    {
-        $timeout = $tool->timeoutSeconds();
-
-        if (! function_exists('pcntl_alarm') || ! function_exists('pcntl_signal') || ! function_exists('pcntl_async_signals') || ! function_exists('pcntl_signal_get_handler')) {
-            throw new \RuntimeException('Tool call timeout enforcement requires the pcntl extension.');
-        }
-
-        $previousHandler = pcntl_signal_get_handler(SIGALRM);
-
-        pcntl_async_signals(true);
-        pcntl_signal(SIGALRM, function () use ($timeout): never {
-            throw new \RuntimeException("Tool call timed out after {$timeout} seconds.");
-        });
-        $secondsLeft = pcntl_alarm($timeout);
-        $startedAt = hrtime(true);
-
-        try {
-            return $tool->handle($arguments);
-        } finally {
-            pcntl_alarm(0);
-            pcntl_signal(SIGALRM, $previousHandler);
-            if ($secondsLeft > 0) {
-                pcntl_alarm(max(1, $secondsLeft - intdiv(hrtime(true) - $startedAt, 1_000_000_000)));
-            }
-        }
     }
 
     /**

@@ -44,6 +44,7 @@ More documentation:
 - An LLM API (OpenRouter, Anthropic, a local server)
 - [Ollama](https://ollama.com), for the archive
 - `bsdtar`, to add zip and rar files to an archive. macOS includes it; on Debian and Ubuntu it's in the `libarchive-tools` package
+- Optional, for [programs](#programs): [Docker](https://www.docker.com)
 - Optional, for voice mode: whisper.cpp and a speech service (see [Voice Mode](#voice-mode))
 
 ## Installation
@@ -176,6 +177,7 @@ An assistant's mode is chosen on their edit page. In **assistant** mode they ans
 - `generate_image` and `generate_video`: images and videos
 - `change_background`: the background of a 3D avatar
 - `show_chart`: charts of your figures or of data a tool returned (line, area, bar, bars with lines, scatter, bubble, pie, donut, funnel, treemap, sunburst, radar, radial bar and sankey), with the figures also in a table
+- `run_program`: [programs](#programs) for calculations
 - `start_subagents` and `request_review`: [subagents](#subagents)
 
 Agent mode needs a selected LLM with **Supports Tool Calling**; without one, a message returns an error. The `AGENT_*` settings control the number of steps, the timeout and the retries. See [ARCHITECTURE.md → Agent Mode](./ARCHITECTURE.md#agent-mode--image-generation).
@@ -186,7 +188,7 @@ The Tools section of the create and edit pages has a checkbox for each tool an a
 
 | Group | Tools for | Mode |
 |---|---|---|
-| General | The date, arithmetic, questions, charts, subagents and reviews | Agent |
+| General | The date, arithmetic, questions, charts, programs, subagents and reviews | Agent |
 | Images and video | Creating images and videos, and changing a 3D avatar's background | Agent |
 | Feelings | Changing how they feel about you | Any |
 | World | Moving around, talking to others, items, secrets and quests in a [world](#worlds) | Any |
@@ -205,13 +207,39 @@ A server can manage its own assistants. Connecting to one also asks for the role
 
 When a server can't be reached, the assistant is told, so they can say that its data is missing. See [ARCHITECTURE.md → MCP Servers](./ARCHITECTURE.md#mcp-servers).
 
+### Programs
+
+An assistant in agent mode can write and run Python programs, for answers that take several calculations or combine several results. A program can call the MCP tools that their server marks as read-only and load results the assistant already has, so the figures reach the calculation without being copied. The chat shows each program under the reply's tools. Programs work in the web chat, outside worlds.
+
+1. Install Docker and build the image, again after each change in `resources/python`:
+
+   ```bash
+   docker build -t vera-python resources/python
+   ```
+
+2. Tick "Run programs" in the [Tools](#tools) section of the assistant's page.
+
+If several versions of Docker are installed, set `AGENT_DOCKER_BINARY` to the full path of the one to use, such as `/usr/local/bin/docker`.
+
+Each program runs in a new container without network, access to your files or administrator rights. Its limits are in `.env`:
+
+| Setting | Limits | Default |
+|---|---|---|
+| `AGENT_PROGRAM_TIMEOUT` | Seconds | 300 |
+| `AGENT_PROGRAM_MEMORY` | Megabytes of memory | 512 |
+| `AGENT_PROGRAM_CPUS` | CPUs | 1 |
+| `AGENT_PROGRAM_PROCESSES` | Processes | 64 |
+| `AGENT_PROGRAM_OUTPUT` | Characters it can return | 30000 |
+
+On a public server, containers need stronger isolation, because they share the server's kernel and whoever can use Docker can control the server. See [ARCHITECTURE.md → Programs](./ARCHITECTURE.md#programs).
+
 ### Subagents
 
 An assistant in agent mode can split a large question among subagents: separate workers that each investigate one part in the background while you keep chatting. When the last one finishes, the assistant continues on their own with what they found. They can also have an answer checked by a reviewer, which looks the figures up again. Both work in the web chat, outside worlds.
 
 - **Turning them on**: tick "Subagents" and "Reviewer" in the Tools section of the assistant's page.
 - **Model for easy tasks**: optional, on the same page. The assistant uses it for tasks that only find, list or extract data. The rest run on the assistant's own model.
-- **What they can use**: the date, the calculator, the archives, and the tools of the assistant's MCP servers that the server marks as read-only.
+- **What they can use**: the date, the calculator, [programs](#programs) if the assistant has them, the archives, and the tools of the assistant's MCP servers that the server marks as read-only.
 - **In the chat**: a card per subagent shows its task, model, steps, findings and token use, and a button stops it.
 
 An assistant can start up to `AGENT_MAX_SUBAGENTS` (25) for a message, and each one can run for `AGENT_SUBAGENT_TIMEOUT` seconds (900).

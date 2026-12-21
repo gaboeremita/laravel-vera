@@ -87,7 +87,13 @@ class ShowChartTool implements AgentTool
         $this->requireOptionsOf($type, $given);
         $arguments = Arr::except($given, [...$type->optionsOfOtherTypes(), ...(isset($given['result_id']) ? ['figures'] : [])]);
 
-        $chart = $this->buildChart->handle($this->table($arguments), $type, new ChartColumns(
+        $source = isset($arguments['figures']) ? null : $this->conversation->toolCallReturning($arguments['result_id'])
+            ?? throw new RuntimeException(__('tools.show_chart.unknown_result', ['id' => $arguments['result_id']]));
+        $table = $source === null
+            ? DataTable::fromLists($arguments['figures']['columns'], $arguments['figures']['rows'])
+            : DataTable::fromJson($source['result']['result']);
+
+        $chart = $this->buildChart->handle($table, $type, new ChartColumns(
             x: $arguments['x'],
             y: $arguments['y'],
             seriesBy: $arguments['series_by'] ?? null,
@@ -114,7 +120,8 @@ class ShowChartTool implements AgentTool
                 'showsValues' => $arguments['show_values'] ?? false,
                 'isStacked' => $arguments['stacked'] ?? false,
                 'isHorizontal' => $arguments['horizontal'] ?? false,
-                'hasEnteredFigures' => isset($arguments['figures']),
+                'hasEnteredFigures' => $source === null,
+                'hasCalculatedFigures' => ($source['name'] ?? null) === RunProgramTool::NAME,
                 ...$chart,
             ],
             'shown' => __('tools.show_chart.shown'),
@@ -227,26 +234,6 @@ class ShowChartTool implements AgentTool
         if (array_diff($series, $arguments['right_axis'] ?? []) === []) {
             throw new RuntimeException(__('tools.show_chart.empty_left_axis'));
         }
-    }
-
-    /**
-     * @param  array<string, mixed>  $arguments
-     */
-    private function table(array $arguments): DataTable
-    {
-        return isset($arguments['figures'])
-            ? DataTable::fromLists($arguments['figures']['columns'], $arguments['figures']['rows'])
-            : $this->returnedTable($arguments['result_id']);
-    }
-
-    private function returnedTable(string $resultId): DataTable
-    {
-        $wanted = [['result' => ['resultId' => $resultId]]];
-        $toolCalls = $this->conversation->messages()->where('role', 'tool_call')->whereJsonContains('tool_calls', $wanted)->first()?->tool_calls
-            ?? $this->conversation->subagents()->whereJsonContains('subagents.tool_calls', $wanted)->first()?->tool_calls;
-
-        return DataTable::fromJson(collect($toolCalls)->firstWhere('result.resultId', $resultId)['result']['result'] ?? '')
-            ?? throw new RuntimeException(__('tools.show_chart.unknown_result', ['id' => $resultId]));
     }
 
     public function timeoutSeconds(): int

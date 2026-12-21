@@ -67,7 +67,7 @@ class McpTool implements GivenByProvider
         $actionId = $this->server->declared()->offersAdministration() ? $result->meta[self::ACTION_ID] ?? null : null;
 
         return [
-            ...(DataTable::fromJson($result->text()) === null ? [] : ['resultId' => Str::lower(Str::random(6))]),
+            ...DataTable::idOf($result->text()),
             'result' => $result->text(),
             ...($actionId === null ? [] : ['mcpAction' => ['id' => (string) $actionId, 'mcpServerId' => $this->server->id]]),
         ];

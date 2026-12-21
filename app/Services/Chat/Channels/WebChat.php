@@ -24,6 +24,7 @@ use App\Services\Chat\Prompt\World\WorldQuestsPrompt;
 use App\Services\Chat\Prompt\World\WorldScenePrompt;
 use App\Services\Chat\Tools\AgentModeTools;
 use App\Services\Chat\Tools\McpTools;
+use App\Services\Chat\Tools\ProgramTools;
 use App\Services\Chat\Tools\SentimentTools;
 use App\Services\Chat\Tools\SubagentTools;
 use App\Services\Chat\Tools\World\WorldFactTools;
@@ -67,6 +68,7 @@ class WebChat implements ChatChannel
             AgentModeTools::class,
             McpTools::class,
             SubagentTools::class,
+            ProgramTools::class,
             WorldNavigationTools::class,
             WorldInventoryTools::class,
             WorldFactTools::class,

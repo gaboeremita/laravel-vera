@@ -55,6 +55,9 @@ jobs:
       - name: Pint
         run: vendor/bin/pint --test
 
+      - name: Build the image that programs run in
+        run: docker build -t vera-python resources/python
+
       - name: Pest
         run: php artisan test --compact
 

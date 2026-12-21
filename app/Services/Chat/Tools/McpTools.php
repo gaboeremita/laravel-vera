@@ -38,11 +38,21 @@ class McpTools implements ToolProvider
             }
 
             $picked = $server->tools()->pluck('name')->all();
-            foreach ($client->tools()->whereIn('name', $picked) as $tool) {
+            foreach ($this->connections->toolsOf($client)->whereIn('name', $picked) as $tool) {
                 $tools[] = new McpTool($client, $server->mcpServer, $tool);
             }
         }
 
         return $tools;
+    }
+
+    /**
+     * Those that change nothing, for work the user doesn't follow call by call.
+     *
+     * @return list<McpTool>
+     */
+    public function readOnlyFor(Assistant $assistant): array
+    {
+        return array_values(array_filter($this->forAssistant($assistant), fn (McpTool $tool): bool => $tool->isReadOnly()));
     }
 }

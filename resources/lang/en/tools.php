@@ -47,11 +47,11 @@ return [
 
             Give one row for each point, sorted into the order to draw them: dates from first to last, steps as they happen, and a ranking from the largest. Write names and dates as they should read in the chart, such as "Online sales" and "Jan 2025".
 
-            When a tool returns the data, shape it in the query, sort it with ORDER BY and pass that result's resultId, so the chart takes its figures from the source. When the figures are in the conversation, or you worked them out from it, pass them in figures. Every figure comes from the user or from a tool; ask the user for any that is missing.
+            When a tool or a program returns the data, shape and sort it there and pass that result's resultId, so the chart takes its figures from the source. When the figures are in the conversation, or you worked them out from it, pass them in figures. Every figure comes from the user or from a tool; ask the user for any that is missing.
 
             The user sees the chart with a table of its figures. In your reply, call it "the chart" and say what it shows.
             TEXT,
-        'result_id' => 'The resultId of the query result to draw. Use it whenever a tool returned the data.',
+        'result_id' => 'The resultId of the query or program result to draw. Use it whenever a tool returned the data.',
         'figures' => 'The table to draw, for figures that no tool result holds, such as ones the user wrote.',
         'columns' => 'The names of the columns, as x, y and the other options refer to them.',
         'rows' => 'The rows, each with one value for every column, in the same order. Write numbers with digits and a decimal point alone, such as 1200.5, and leave a value that is unknown empty.',

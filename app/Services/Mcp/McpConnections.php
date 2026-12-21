@@ -4,8 +4,10 @@ namespace App\Services\Mcp;
 
 use App\Models\Assistants\Assistant;
 use App\Models\Mcp\AssistantMcpServer;
+use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\Log;
 use Laravel\Mcp\Client;
+use Laravel\Mcp\Client\Primitives\Tool;
 
 /**
  * The open connections to the MCP servers of an assistant, each made with the
@@ -21,6 +23,11 @@ class McpConnections
      * @var array<int, array{connected: list<array{server: AssistantMcpServer, client: Client}>, unreachable: list<AssistantMcpServer>}>
      */
     private array $connections = [];
+
+    /**
+     * @var array<int, Collection<string, Tool>>
+     */
+    private array $tools = [];
 
     /**
      * The assistant's servers that answered.
@@ -41,6 +48,16 @@ class McpConnections
     public function unreachableFor(Assistant $assistant): array
     {
         return $this->connect($assistant)['unreachable'];
+    }
+
+    /**
+     * The tools a connected server lists, asked for once.
+     *
+     * @return Collection<string, Tool>
+     */
+    public function toolsOf(Client $client): Collection
+    {
+        return $this->tools[spl_object_id($client)] ??= $client->tools();
     }
 
     /**

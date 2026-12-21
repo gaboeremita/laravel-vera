@@ -90,7 +90,7 @@ it('gives a subagent only the tools that read', function () {
     app()->call([new RunSubagent($subagent), 'handle']);
 
     $tools = collect(Http::recorded())->first(fn ($record) => str_contains($record[0]->url(), 'fake-llm.test'))[0]['tools'];
-    expect(array_column(array_column($tools, 'function'), 'name'))->toBe(['get_current_datetime', 'basic_calculator', 'office__read_page'])
+    expect(array_column(array_column($tools, 'function'), 'name'))->toBe(['get_current_datetime', 'basic_calculator', 'run_program', 'office__read_page'])
         ->and($subagent->fresh())->status->toBe(SubagentStatus::Done)->findings->toBe('It is 4.')->tool_calls->toHaveCount(1)
         ->and($conversation->messages()->count())->toBe(1);
 });

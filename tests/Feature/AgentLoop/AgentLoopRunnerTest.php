@@ -4,6 +4,7 @@ use App\Contracts\AgentTool;
 use App\Models\Ai\AiModel;
 use App\Models\Settings;
 use App\Services\AgentLoop\AgentLoopRunner;
+use App\Services\AgentLoop\ToolExecutor;
 use App\Services\LlmProviders\LlmManager;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Http;
@@ -346,6 +347,25 @@ test('a tool call that exceeds agent.tool_timeout is interrupted, not left to ru
 
     $failedCall = $conversation->messages()->where('role', 'tool_call')->latest('id')->first();
     expect($failedCall->tool_calls[0]['error'])->toContain('timed out after 1 seconds');
+});
+
+it('keeps the time limit of the job when a tool may take longer', function () {
+    pcntl_async_signals(true);
+    pcntl_signal(SIGALRM, fn () => throw new RuntimeException('The job ran out of time.'));
+    $tool = Mockery::mock(AgentTool::class, ['timeoutSeconds' => 60, 'retryAttempts' => 1]);
+    $tool->expects('handle')->andReturnUsing(function (): array {
+        sleep(5);
+
+        return [];
+    });
+
+    pcntl_alarm(1);
+    try {
+        expect(fn () => (new ToolExecutor)->execute($tool, []))->toThrow(RuntimeException::class, 'The job ran out of time.');
+    } finally {
+        pcntl_alarm(0);
+        pcntl_signal(SIGALRM, SIG_DFL);
+    }
 });
 
 test('every request in the loop tells the model how to treat an already-returned tool result', function () {

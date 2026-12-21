@@ -14,6 +14,18 @@ return [
 
     'subagent_timeout' => (int) env('AGENT_SUBAGENT_TIMEOUT', 900),
 
+    'program_timeout' => (int) env('AGENT_PROGRAM_TIMEOUT', 300),
+
+    'program_memory' => (int) env('AGENT_PROGRAM_MEMORY', 512),
+
+    'program_cpus' => (float) env('AGENT_PROGRAM_CPUS', 1),
+
+    'program_processes' => (int) env('AGENT_PROGRAM_PROCESSES', 64),
+
+    'program_output' => (int) env('AGENT_PROGRAM_OUTPUT', 30000),
+
+    'docker_binary' => env('AGENT_DOCKER_BINARY', 'docker'),
+
     'progress_cache_ttl' => (int) env('AGENT_PROGRESS_CACHE_TTL', 10),
 
 ];

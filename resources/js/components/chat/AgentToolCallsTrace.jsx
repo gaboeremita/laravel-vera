@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import CodeBlock from '../common/CodeBlock.jsx';
 
 export default function AgentToolCallsTrace({ toolCalls }) {
 	const [isOpen, setIsOpen] = useState(false);
@@ -19,6 +20,7 @@ export default function AgentToolCallsTrace({ toolCalls }) {
 					{toolCalls.map((call, i) => (
 						<div key={i}>
 							<div className="text-accent">{call.name}</div>
+							{call.name === 'run_program' && call.arguments.code && <CodeBlock wraps>{call.arguments.code}</CodeBlock>}
 							<div className="whitespace-pre-wrap">
 								{call.error ? `Error: ${call.error}` : JSON.stringify(call.result)}
 							</div>

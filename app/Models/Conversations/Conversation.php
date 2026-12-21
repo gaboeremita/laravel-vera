@@ -248,4 +248,18 @@ class Conversation extends Model implements RecordsAgentRun
     {
         return hash_hmac('sha256', "conversation:{$this->id}", (string) config('app.key'));
     }
+
+    /**
+     * The tool call that returned a table, made by the assistant or one of its subagents here.
+     *
+     * @return array{name: string, result: array{resultId: string, result: string}}|null
+     */
+    public function toolCallReturning(string $resultId): ?array
+    {
+        $wanted = [['result' => ['resultId' => $resultId]]];
+        $toolCalls = $this->messages()->where('role', 'tool_call')->whereJsonContains('tool_calls', $wanted)->first()?->tool_calls
+            ?? $this->subagents()->whereJsonContains('subagents.tool_calls', $wanted)->first()?->tool_calls;
+
+        return collect($toolCalls)->firstWhere('result.resultId', $resultId);
+    }
 }
