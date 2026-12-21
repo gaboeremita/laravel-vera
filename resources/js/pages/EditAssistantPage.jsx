@@ -50,15 +50,14 @@ function EditForm({ assistant, savedModelVoice, savedMcpConnections, prompt, isN
 			addToast('Name and slug are required', 'error');
 			return;
 		}
-		if (!isNpc && hasConnectionWithoutRoles(details.mcpConnections, connectedMcpServerIds)) {
+		if (hasConnectionWithoutRoles(details.mcpConnections, connectedMcpServerIds)) {
 			addToast('Pick at least one role for each MCP server you connect', 'error');
 			return;
 		}
 
 		await reportChange(addToast, { success: `${isNpc ? 'NPC' : 'Assistant'} saved`, failure: `Failed to save the ${isNpc ? 'NPC' : 'assistant'}`, setIsBusy: setIsSaving }, async () => {
 			await readJson(await api.patch(route('assistants.update', { assistant: assistant.id }), payload));
-			if (isNpc) return;
-			changeDetails({ sentiments: toSentimentRows(payload.sentimentDefinitions) });
+			if (!isNpc) changeDetails({ sentiments: toSentimentRows(payload.sentimentDefinitions) });
 			const { ids, failure } = await syncMcpConnections(assistant.id, connectedMcpServerIds, details.mcpConnections);
 			setConnectedMcpServerIds(ids);
 			changeDetails((current) => ({
@@ -146,7 +145,7 @@ export default function EditAssistantPage({ kind = 'assistant' }) {
 				const [assistant, modelVoice, mcpConnections] = await Promise.all([
 					api.get(route('assistants.show', { assistant: assistantId })).then(readJson),
 					isNpc ? loadModelVoice(assistantId) : null,
-					isNpc ? {} : loadMcpConnections(assistantId),
+					loadMcpConnections(assistantId),
 				]);
 				if (isCurrent) setSaved({ assistant, modelVoice, mcpConnections });
 			} catch (error) {

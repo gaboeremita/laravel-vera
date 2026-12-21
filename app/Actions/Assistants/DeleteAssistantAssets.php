@@ -3,17 +3,23 @@
 namespace App\Actions\Assistants;
 
 use App\Actions\Mcp\DisconnectAssistantFromMcpServer;
+use App\Actions\StoreUploadedFile;
 use App\Models\Assistants\Assistant;
 use App\Models\Assistants\PoseAnimationFile;
 use App\Models\Conversations\Conversation;
 use App\Models\Mcp\AssistantMcpServer;
+use App\Models\Media\Image;
+use App\Models\Settings;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Storage;
 
 class DeleteAssistantAssets
 {
-    public function __construct(private readonly DisconnectAssistantFromMcpServer $disconnectFromMcpServer) {}
+    public function __construct(
+        private readonly DisconnectAssistantFromMcpServer $disconnectFromMcpServer,
+        private readonly StoreUploadedFile $storeUploadedFile,
+    ) {}
 
     public function handle(Assistant $assistant): void
     {
@@ -34,6 +40,7 @@ class DeleteAssistantAssets
         $poseFiles = $assistant->poses->map(fn ($pose) => $pose->animationFile)
             ->filter()
             ->map(fn ($file) => ['disk' => $file->disk, 'path' => $file->path]);
+        $brandLogos = Settings::where('assistant_id', $assistant->id)->with('brandLogos')->get()->flatMap(fn (Settings $settings) => $settings->brandLogos);
 
         DB::transaction(function () use ($assistant): void {
             Conversation::involving($assistant)->delete();
@@ -42,5 +49,6 @@ class DeleteAssistantAssets
 
         $files->each(fn (array $file) => Storage::disk($file['disk'])->delete($file['path']));
         $poseFiles->each(fn (array $file) => PoseAnimationFile::releaseStorage($file['disk'], $file['path']));
+        $brandLogos->each(fn (Image $logo) => $this->storeUploadedFile->delete($logo));
     }
 }

@@ -24,7 +24,7 @@ class McpServersPrompt implements PromptContributor
         }
 
         foreach ($this->connections->forAssistant($turn->assistant) as ['server' => $server, 'client' => $client]) {
-            if (filled($instructions = $client->instructions())) {
+            if ($server->tools()->exists() && filled($instructions = $client->instructions())) {
                 $director->addOccasional('mcp servers', [$server->mcpServer->name => $instructions]);
             }
         }

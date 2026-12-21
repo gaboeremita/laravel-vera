@@ -13,6 +13,8 @@ export default function AssistantLayout() {
 	const { chats, create, rename, remove } = useSavedChats(CONVERSATIONS, assistantId, addToast);
 	const [assistantName, setAssistantName] = useState('');
 	const [archiveId, setArchiveId] = useState(null);
+	const [loadedBranding, setLoadedBranding] = useState(null);
+	const branding = loadedBranding?.assistantId === assistantId ? loadedBranding.branding : null;
 	const loadEmotions = useEffectEvent((id) => parentContext.fetchEmotions(id));
 
 	useEffect(() => {
@@ -32,9 +34,10 @@ export default function AssistantLayout() {
 			setAssistantName(assistant.name);
 			setArchiveId(assistant.archive_id ?? null);
 		});
-		void load(route('settings.show', { assistant: assistantId }), 'Failed to load the theme', (settings) => {
+		void load(route('settings.show', { assistant: assistantId }), 'Failed to load the settings', (settings) => {
 			setAvailableThemes(settings.available_themes ?? []);
 			setTheme(settings.selected_theme);
+			setLoadedBranding({ assistantId, branding: settings.branding });
 		});
 
 		return () => {
@@ -51,6 +54,8 @@ export default function AssistantLayout() {
 				assistantId,
 				assistantName,
 				archiveId,
+				branding,
+				setBranding: (saved) => setLoadedBranding({ assistantId, branding: saved }),
 				conversations: chats,
 				createConversation: create,
 				renameConversation: rename,

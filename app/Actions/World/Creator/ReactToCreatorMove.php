@@ -67,8 +67,8 @@ class ReactToCreatorMove
         $director->withLongTermMemory($conversation);
 
         $sentiment = Sentiment::of($conversation);
-        $canUseTools = (bool) $aiModel?->supports_tools;
-        $sentimentsPrompt = $this->buildSentimentsPrompt->handle($sentiment, TurnMode::InCharacter, $canUseTools);
+        $canAdjustSentiments = $aiModel?->supports_tools && $assistant->hasTool('adjust_sentiments');
+        $sentimentsPrompt = $this->buildSentimentsPrompt->handle($sentiment, TurnMode::InCharacter, $canAdjustSentiments);
         if ($sentimentsPrompt !== null) {
             $director->addToTurn(TurnSection::CurrentState, 'sentiments', $sentimentsPrompt);
         }
@@ -79,7 +79,7 @@ class ReactToCreatorMove
             $aiModel,
             $this->composeChatRequest->handle($director->build(), $this->buildConversationHistory->handle($conversation, $assistant), null),
             $conversation,
-            $canUseTools && $sentiment->names() !== [] ? [new AdjustSentimentsTool($sentiment, TurnMode::InCharacter)] : [],
+            $canAdjustSentiments && $sentiment->names() !== [] ? [new AdjustSentimentsTool($sentiment, TurnMode::InCharacter)] : [],
         );
 
         $parsed = $this->tagParser->parse($result->content, $assistant);

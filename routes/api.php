@@ -15,6 +15,7 @@ use App\Http\Controllers\Api\Assistants\AssistantEmotionController;
 use App\Http\Controllers\Api\Assistants\AssistantImageController;
 use App\Http\Controllers\Api\Assistants\AssistantMcpServerActionController;
 use App\Http\Controllers\Api\Assistants\AssistantMcpServerController;
+use App\Http\Controllers\Api\Assistants\AssistantMcpServerToolController;
 use App\Http\Controllers\Api\Assistants\AssistantMemoryPromptController;
 use App\Http\Controllers\Api\Assistants\AssistantPoseAnimationController;
 use App\Http\Controllers\Api\Assistants\AssistantPoseController;
@@ -23,6 +24,7 @@ use App\Http\Controllers\Api\Assistants\AssistantVrmController;
 use App\Http\Controllers\Api\Assistants\AssistantVrmLodController;
 use App\Http\Controllers\Api\Assistants\AvatarBackgroundController;
 use App\Http\Controllers\Api\Assistants\EmotionController;
+use App\Http\Controllers\Api\Assistants\ToolController;
 use App\Http\Controllers\Api\Chat\ChatMessageController;
 use App\Http\Controllers\Api\Chat\DiscordMessageController;
 use App\Http\Controllers\Api\Chat\VoiceController;
@@ -33,9 +35,11 @@ use App\Http\Controllers\Api\Conversations\ConversationMemoryController;
 use App\Http\Controllers\Api\DiscordController;
 use App\Http\Controllers\Api\DocumentController;
 use App\Http\Controllers\Api\DraftController;
+use App\Http\Controllers\Api\Mcp\McpServerCapabilityController;
 use App\Http\Controllers\Api\Mcp\McpServerController;
 use App\Http\Controllers\Api\Mcp\McpServerRoleController;
 use App\Http\Controllers\Api\Mcp\McpServerRolePermissionController;
+use App\Http\Controllers\Api\Mcp\McpServerToolController;
 use App\Http\Controllers\Api\SettingsController;
 use App\Http\Controllers\Api\World\Activities\ActivityTermsController;
 use App\Http\Controllers\Api\World\Activities\ActivityUseController;
@@ -84,6 +88,8 @@ use Illuminate\Support\Facades\Route;
 Route::middleware('auth:sanctum')->group(function () {
     Route::get('/user', fn (Request $request) => $request->user())->name('user.show');
 
+    Route::get('/tools', [ToolController::class, 'index'])->name('tools.index');
+
     Route::get('/assistants', [AssistantController::class, 'index'])->name('assistants.index');
     Route::post('/assistants', [AssistantController::class, 'store'])->name('assistants.store');
     Route::get('/assistants/{assistant}', [AssistantController::class, 'show'])->name('assistants.show');
@@ -99,6 +105,8 @@ Route::middleware('auth:sanctum')->group(function () {
     Route::get('/assistants/{assistant}/mcp-servers/{mcpServer}', [AssistantMcpServerController::class, 'show'])->name('assistants.mcp-servers.show');
     Route::put('/assistants/{assistant}/mcp-servers/{mcpServer}', [AssistantMcpServerController::class, 'update'])->name('assistants.mcp-servers.update');
     Route::delete('/assistants/{assistant}/mcp-servers/{mcpServer}', [AssistantMcpServerController::class, 'destroy'])->name('assistants.mcp-servers.destroy');
+    Route::get('/assistants/{assistant}/mcp-servers/{mcpServer}/tools', [AssistantMcpServerToolController::class, 'index'])->name('assistants.mcp-servers.tools.index');
+    Route::put('/assistants/{assistant}/mcp-servers/{mcpServer}/tools', [AssistantMcpServerToolController::class, 'update'])->name('assistants.mcp-servers.tools.update');
     Route::get('/assistants/{assistant}/mcp-servers/{mcpServer}/actions', [AssistantMcpServerActionController::class, 'index'])->name('assistants.mcp-servers.actions.index');
     Route::get('/assistants/{assistant}/mcp-servers/{mcpServer}/actions/{action}/rows', [AssistantMcpServerActionController::class, 'rows'])->name('assistants.mcp-servers.actions.rows');
     Route::post('/assistants/{assistant}/mcp-servers/{mcpServer}/actions/{action}/answer', [AssistantMcpServerActionController::class, 'answer'])->name('assistants.mcp-servers.actions.answer');
@@ -294,6 +302,8 @@ Route::middleware('auth:sanctum')->group(function () {
     }
 
     Route::apiResource('mcp-servers', McpServerController::class)->except('show')->parameters(['mcp-servers' => 'mcpServer']);
+    Route::post('/mcp-servers/capabilities', [McpServerCapabilityController::class, 'index'])->name('mcp-servers.capabilities.load');
+    Route::post('/mcp-servers/tools', [McpServerToolController::class, 'index'])->name('mcp-servers.tools.load');
     Route::post('/mcp-servers/roles', [McpServerRoleController::class, 'index'])->name('mcp-servers.roles.load');
     Route::post('/mcp-servers/roles/{role}/permissions', [McpServerRolePermissionController::class, 'index'])->name('mcp-servers.roles.permissions.load');
 

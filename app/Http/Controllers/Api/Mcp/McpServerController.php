@@ -3,7 +3,9 @@
 namespace App\Http\Controllers\Api\Mcp;
 
 use App\Actions\Mcp\DisconnectAssistantFromMcpServer;
+use App\Actions\Mcp\SaveMcpServer;
 use App\Http\Controllers\Controller;
+use App\Models\Mcp\McpServer;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Validation\Rule;
@@ -18,7 +20,7 @@ class McpServerController extends Controller
         return response()->json($request->user()->mcpServers()->orderBy('id')->get());
     }
 
-    public function store(Request $request): JsonResponse
+    public function store(Request $request, SaveMcpServer $save): JsonResponse
     {
         $validated = $request->validate([
             'name' => ['required', 'string', 'max:255', Rule::unique('mcp_servers')->where('user_id', $request->user()->id)],
@@ -26,13 +28,13 @@ class McpServerController extends Controller
             'token' => ['nullable', 'string'],
         ]);
 
-        return response()->json($request->user()->mcpServers()->create($validated), 201);
+        return response()->json($save->handle(new McpServer(['user_id' => $request->user()->id]), $validated), 201);
     }
 
-    public function update(Request $request, int $mcpServer): JsonResponse
+    public function update(Request $request, int $mcpServer, SaveMcpServer $save): JsonResponse
     {
         $mcpServer = $request->user()->mcpServers()->findOrFail($mcpServer);
-        $mcpServer->update($request->validate([
+        $save->handle($mcpServer, $request->validate([
             'name' => ['sometimes', 'string', 'max:255', Rule::unique('mcp_servers')->where('user_id', $request->user()->id)->ignore($mcpServer->id)],
             'url' => ['sometimes', 'string', 'url', 'max:255'],
             'token' => ['sometimes', 'string'],

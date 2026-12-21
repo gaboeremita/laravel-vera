@@ -10,8 +10,10 @@
     "license": "MIT",
     "require": {
         "php": "~8.4.27 || ^8.5.12",
+        "enshrined/svg-sanitize": "^1.1",
         "itsgoingd/clockwork": "^5.3",
         "laravel/framework": "^13.8",
+        "laravel/mcp": "^1.4",
         "laravel/reverb": "^1.11",
         "laravel/sanctum": "^4.0",
         "laravel/tinker": "^3.0",

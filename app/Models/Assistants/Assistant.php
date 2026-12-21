@@ -118,6 +118,30 @@ class Assistant extends Model
     }
 
     /**
+     * VERA's own tools the user lets them use.
+     */
+    public function tools(): HasMany
+    {
+        return $this->hasMany(Tool::class)->withAttributes(['assistant_mcp_server_id' => null]);
+    }
+
+    /**
+     * Read from the database on every call, because a long-running process
+     * keeps one instance while the user changes the tools in the app.
+     *
+     * @return list<string>
+     */
+    public function toolNames(): array
+    {
+        return $this->tools()->orderBy('id')->pluck('name')->all();
+    }
+
+    public function hasTool(string $name): bool
+    {
+        return $this->tools()->where('name', $name)->exists();
+    }
+
+    /**
      * Refuses a change to which poses there are, or to their animations, when
      * the body's model carries them.
      *

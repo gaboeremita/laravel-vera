@@ -116,7 +116,7 @@ A controller receives checked input, calls an action or a model, and returns the
 These controllers do something their name doesn't tell:
 
 - **`Ai\ProviderController`** and **`Ai\ProviderModelController`** are the abstract base of the eight controllers for LLM, image, video and voice providers and their models. Each of the eight gives the user's providers of its type, its format enum and the rules of the fields only that type has.
-- **`SettingsController`** has two methods. `show` returns the settings of one assistant, and `update` saves any of them: the theme, the selected models, the voice and the Discord voice reply mode. `UpdateSettingsRequest` accepts only models of the user's own providers and, for an assistant in agent mode, only an LLM that supports tools.
+- **`SettingsController`** has two methods. `show` returns the settings of one assistant, and `update` saves any of them: the theme, the selected models, the voice, the Discord voice reply mode and the branding. `SaveBranding` keeps the company name and colors in the settings and the logos in the `images` table, one per `BrandLogo` case, with SVG files cleaned by `CleanSvg`. `UpdateSettingsRequest` accepts only models of the user's own providers and, for an assistant in agent mode, only an LLM that supports tools.
 - **`AssistantPromptController`** saves the prompt, checked by the `ValidPromptStructure` rule: every value is a string, a list of strings, or an object with the same structure.
 - **`ArchiveController`** saves an archive through `SaveArchive`, which deletes the entries listed in `removedEntryIds` and saves the ones it receives with `SaveEntry`. That action queues `EmbedArchiveEntry` for a new entry or a changed text. `export` streams the archive as a Markdown file. `search` returns ranked `{id, score}` pairs, because the page already has the entries.
 - **`DocumentController`** adds Markdown files to an archive. `ReadMarkdownFiles` takes them from the uploads, opening zip and rar files with `bsdtar`, and `SaveDocuments` saves them in one transaction, next to the archive's documents or in place of them all. If any file can't be read, nothing changes. PHP drops the files past `max_file_uploads` without an error, so the client sends how many there are and `AddDocumentsRequest` checks that they all arrived.
@@ -150,7 +150,7 @@ Each channel hands its message to the pipeline as an `IncomingChatMessage`: `Cha
 2. It resolves a `ChatTurnContext`: the model, the turn mode, the sentiment, and for spoken replies the voice model and TTS provider.
 3. `Prompt\ChatPromptBuilder` removes the profile's sections and runs each prompt contributor (`App\Contracts\PromptContributor`) in the profile's order.
 4. `Tools\ChatToolset` gathers the tools of each tool provider (`App\Contracts\ToolProvider`), made fresh for the turn.
-5. `ChatModelRunner` calls the model: a single `chat()` without tools, `AgentLoopRunner` with them.
+5. `ChatModelRunner` keeps the tools the user picked for the assistant (see [Picked Tools](#picked-tools)) and calls the model: a single `chat()` without tools, `AgentLoopRunner` with them.
 6. The reply is parsed for tags, and the TTS provider reads its speaking instructions from it. `StoreAssistantReply` saves the reply and queues a summary when enough messages have built up (see [Conversation Memory](#conversation-memory)).
 7. Tool providers that implement `ReportsTurnOutcome` or `ChoosesReplyAction` add what the turn changed (inventory, learned facts, quest offers, the resident's chosen action).
 8. For a voice message, `SynthesizeSpeech` turns the reply into audio.
@@ -764,7 +764,28 @@ A tool implements `App\Contracts\AgentTool`: its name, description, parameters (
 
 A chart takes its figures from the stored result, so the model never copies them. `McpTool` gives every result that is a table (JSON with `columns` and `rows`) a `resultId`, and `show_chart` receives that id with the columns to draw. `BuildChart` turns the table into series and points, and refuses what would mislead, such as a result with rows missing. A funnel is drawn from its largest step to its smallest, and one whose steps are all equal is refused. Options that don't fit the chart are left out, and the tool's result names them. It also gives the sum of each series, except for percentages, funnels, radars and charts of dots, so the model has the totals without adding them up. `App\Enums\ChartType` lists the types and the options each one draws. `components/common/charts/Chart.jsx` draws them with Recharts, which loads with the first chart, and `ChartPlot.jsx` names the component that draws each type.
 
-The image and video tools are offered when the assistant has a model for them. To add a tool, implement `AgentTool` and return it from a tool provider that a channel profile lists. A tool that runs actions names them in its constructor, and its provider makes it with the container, passing only the data of the turn.
+The image and video tools are offered when the assistant has a model for them. To add a tool, implement `AgentTool` and return it from a tool provider that a channel profile lists, and add it to `ToolCatalog`, without which no assistant gets it. A tool that runs actions names them in its constructor, and its provider makes it with the container, passing only the data of the turn.
+
+### Picked Tools
+
+The user picks the tools of each assistant and NPC in the Tools section of their create and edit pages (`components/tools/ToolsSection.jsx`). `App\Services\AgentLoop\ToolCatalog` lists VERA's own tools in groups, with their names and descriptions. The `tools` table has a row for each tool picked. A tool of an MCP server belongs to the assistant's connection to that server, so it goes away with the connection.
+
+- A new assistant or NPC starts with every tool in the catalog, and a new MCP connection with every tool the server lists for the assistant. A tool that VERA or a server adds later stays unpicked.
+- `ChatModelRunner` drops the tools that aren't picked, in chats, in conversations between residents and when a resident decides on their own. `McpTools` does it for the tools of MCP servers.
+- A tool that implements `App\Contracts\GivenByProvider`, such as those of creator mode, is not in the catalog. Its provider alone decides who gets it.
+- `plan` only takes the steps whose own tool is picked, and the prompts for facts, quests, sentiments and MCP servers leave out what needs a tool the assistant doesn't have. `ResidentToolsPrompt` tells a resident with only some of the world tools which ones are theirs.
+
+### MCP Servers
+
+A user adds MCP servers on the MCP Servers page, each with the address of its MCP endpoint and, if it needs one, a token. Saving a server connects to it with that token and stores the capabilities it declares, which the page shows as what it offers. `App\DTOs\McpCapabilities` reads them:
+
+| Declared | What VERA does |
+|---|---|
+| `tools` | `McpTools` gives a connected agent the server's tools the user picked |
+| `io.modelcontextprotocol/skills` | Shown as offered. Nothing reads skills yet |
+| `vera/assistant-administration`, with a `path` | The server manages its assistants through the admin API at that path, on the server's own host. Connecting creates the assistant there with at least one of its roles and keeps the assistant's token, and changes the assistant asks for wait for the user's approval. `McpServerAdmin` calls it |
+
+On a server that doesn't manage its assistants, connecting needs no roles, and the assistant uses the server's token. An agent's connections are opened once per turn by `McpConnections`, and a server that can't be reached is named in the prompt.
 
 ### Loop Mechanics
 

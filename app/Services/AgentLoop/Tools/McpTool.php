@@ -2,7 +2,7 @@
 
 namespace App\Services\AgentLoop\Tools;
 
-use App\Contracts\AgentTool;
+use App\Contracts\GivenByProvider;
 use App\DTOs\DataTable;
 use App\Models\Mcp\McpServer;
 use Illuminate\Support\Str;
@@ -13,7 +13,7 @@ use Laravel\Mcp\Client\Primitives\Tool;
  * One tool of an MCP server, called with the assistant's token. Its name is
  * prefixed with the server's, so tools of different servers can't clash.
  */
-class McpTool implements AgentTool
+class McpTool implements GivenByProvider
 {
     /**
      * Where a server's result names an action that waits for the user's approval.
@@ -44,8 +44,9 @@ class McpTool implements AgentTool
     /**
      * A tool error the server reports, such as a refused query, goes back to the
      * model as the result, so it can explain or correct it rather than retry. An
-     * action that waits for approval is named in the result, so the chat can ask
-     * the user about it. A table gets an id, so a chart can be drawn from it.
+     * action that waits for approval on a server that manages its assistants is
+     * named in the result, so the chat can ask the user about it. A table gets an
+     * id, so a chart can be drawn from it.
      */
     public function handle(array $arguments): array
     {
@@ -55,7 +56,7 @@ class McpTool implements AgentTool
             return ['error' => $result->text()];
         }
 
-        $actionId = $result->meta[self::ACTION_ID] ?? null;
+        $actionId = $this->server->declared()->offersAdministration() ? $result->meta[self::ACTION_ID] ?? null : null;
 
         return [
             ...(DataTable::fromJson($result->text()) === null ? [] : ['resultId' => Str::lower(Str::random(6))]),

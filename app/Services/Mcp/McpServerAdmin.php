@@ -10,10 +10,13 @@ use Illuminate\Http\Client\Response;
 use Illuminate\Support\Facades\Http;
 
 /**
- * The admin API of an MCP server, called with VERA's client token for it.
+ * The admin API of an MCP server that manages its assistants, at the path it
+ * declares, called with VERA's client token for it.
  */
 class McpServerAdmin
 {
+    public function __construct(private readonly McpServerCapabilities $capabilities) {}
+
     /**
      * @return array{id: string, token: string}
      *
@@ -21,7 +24,7 @@ class McpServerAdmin
      */
     public function createAssistant(McpServer $server, string $name): array
     {
-        $response = $this->send($server, fn (PendingRequest $request) => $request->post($this->url($server, 'admin/assistants'), ['name' => $name]));
+        $response = $this->send($server, fn (PendingRequest $request) => $request->post($this->url($server, 'assistants'), ['name' => $name]));
         $created = $response->json();
 
         if (! isset($created['id'], $created['token'])) {
@@ -38,7 +41,7 @@ class McpServerAdmin
      */
     public function revokeAssistant(McpServer $server, string $remoteId): void
     {
-        $this->send($server, fn (PendingRequest $request) => $request->delete($this->url($server, "admin/assistants/{$remoteId}")), allowNotFound: true);
+        $this->send($server, fn (PendingRequest $request) => $request->delete($this->url($server, "assistants/{$remoteId}")), allowNotFound: true);
     }
 
     /**
@@ -50,7 +53,7 @@ class McpServerAdmin
      */
     public function roles(McpServer $server): array
     {
-        return $this->send($server, fn (PendingRequest $request) => $request->get($this->url($server, 'admin/roles')))->json();
+        return $this->send($server, fn (PendingRequest $request) => $request->get($this->url($server, 'roles')))->json();
     }
 
     /**
@@ -65,7 +68,7 @@ class McpServerAdmin
     public function rolePermissions(McpServer $server, string $roleId, ?string $group = null): array
     {
         return $this->send($server, fn (PendingRequest $request) => $request->get(
-            $this->url($server, 'admin/roles/'.rawurlencode($roleId).'/permissions'),
+            $this->url($server, 'roles/'.rawurlencode($roleId).'/permissions'),
             $group === null ? [] : ['group' => $group],
         ))->json();
     }
@@ -77,7 +80,7 @@ class McpServerAdmin
      */
     public function assistantRoleIds(McpServer $server, string $remoteId): array
     {
-        $roles = $this->send($server, fn (PendingRequest $request) => $request->get($this->url($server, "admin/assistants/{$remoteId}/roles")))->json();
+        $roles = $this->send($server, fn (PendingRequest $request) => $request->get($this->url($server, "assistants/{$remoteId}/roles")))->json();
 
         return array_map(fn (array $role) => (string) $role['id'], $roles);
     }
@@ -89,7 +92,7 @@ class McpServerAdmin
      */
     public function replaceAssistantRoles(McpServer $server, string $remoteId, array $roleIds): void
     {
-        $this->send($server, fn (PendingRequest $request) => $request->put($this->url($server, "admin/assistants/{$remoteId}/roles"), ['roleIds' => $roleIds]));
+        $this->send($server, fn (PendingRequest $request) => $request->put($this->url($server, "assistants/{$remoteId}/roles"), ['roleIds' => $roleIds]));
     }
 
     /**
@@ -103,7 +106,7 @@ class McpServerAdmin
     public function actions(McpServer $server, string $remoteId, array $actionIds): array
     {
         return $this->send($server, fn (PendingRequest $request) => $request->get(
-            $this->url($server, "admin/assistants/{$remoteId}/actions"),
+            $this->url($server, "assistants/{$remoteId}/actions"),
             ['ids' => implode(',', $actionIds)],
         ))->json();
     }
@@ -118,7 +121,7 @@ class McpServerAdmin
     public function actionRows(McpServer $server, string $remoteId, string $actionId, int $offset): array
     {
         return $this->send($server, fn (PendingRequest $request) => $request->get(
-            $this->url($server, "admin/assistants/{$remoteId}/actions/".rawurlencode($actionId).'/rows'),
+            $this->url($server, "assistants/{$remoteId}/actions/".rawurlencode($actionId).'/rows'),
             ['offset' => $offset],
         ))->json();
     }
@@ -136,7 +139,7 @@ class McpServerAdmin
         $decision = $approve ? 'approve' : 'deny';
 
         return $this->send($server, fn (PendingRequest $request) => $request->timeout(config('agent.mcp_tool_timeout'))->post(
-            $this->url($server, "admin/assistants/{$remoteId}/actions/".rawurlencode($actionId)."/{$decision}"),
+            $this->url($server, "assistants/{$remoteId}/actions/".rawurlencode($actionId)."/{$decision}"),
             ['version' => $version],
         ))->json();
     }
@@ -162,6 +165,6 @@ class McpServerAdmin
 
     private function url(McpServer $server, string $path): string
     {
-        return rtrim($server->url, '/').'/'.$path;
+        return $this->capabilities->of($server)->administrationUrl($server->name, $server->url).'/'.$path;
     }
 }

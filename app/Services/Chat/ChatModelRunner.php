@@ -3,6 +3,7 @@
 namespace App\Services\Chat;
 
 use App\Contracts\AgentTool;
+use App\Contracts\GivenByProvider;
 use App\DTOs\ModelRunResult;
 use App\Exceptions\ProviderFailed;
 use App\Models\Ai\AiModel;
@@ -17,7 +18,7 @@ class ChatModelRunner
 
     /**
      * Gets the assistant's reply: a single request when there are no tools,
-     * the agent loop when there are.
+     * the agent loop when there are. They only get the tools the user picked for them.
      *
      * @param  array<int, array<string, mixed>>  $messages
      * @param  AgentTool[]  $tools
@@ -27,6 +28,7 @@ class ChatModelRunner
     public function run(Assistant $assistant, ?AiModel $aiModel, array $messages, Conversation $conversation, array $tools = []): ModelRunResult
     {
         $llm = $this->llmManager->forModel($aiModel);
+        $tools = $this->pickedFor($assistant, $tools);
 
         if ($tools !== []) {
             return (new AgentLoopRunner($llm, $tools))->run(
@@ -40,5 +42,20 @@ class ChatModelRunner
         $response = $llm->chat(messages: $messages, conversationKey: $conversation->providerSessionKey());
 
         return new ModelRunResult($response->content, null, $response->thinking, $response->usage !== null ? [$response->usage] : []);
+    }
+
+    /**
+     * @param  AgentTool[]  $tools
+     * @return list<AgentTool>
+     */
+    private function pickedFor(Assistant $assistant, array $tools): array
+    {
+        if ($tools === []) {
+            return [];
+        }
+
+        $picked = $assistant->toolNames();
+
+        return array_values(array_filter($tools, fn (AgentTool $tool): bool => $tool instanceof GivenByProvider || in_array($tool->name(), $picked, true)));
     }
 }

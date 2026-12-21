@@ -9,11 +9,14 @@ use Laravel\Mcp\Client;
 
 /**
  * The open connections to the MCP servers of an assistant, each made with the
- * assistant's own token. Bound per request or job, so the prompt and the
- * tools of one chat turn share them.
+ * assistant's own token, or the server's token when the server doesn't manage
+ * its assistants. Bound per request or job, so the prompt and the tools of one
+ * chat turn share them.
  */
 class McpConnections
 {
+    public function __construct(private readonly McpClientFactory $clients) {}
+
     /**
      * @var array<int, array{connected: list<array{server: AssistantMcpServer, client: Client}>, unreachable: list<AssistantMcpServer>}>
      */
@@ -54,10 +57,7 @@ class McpConnections
         $servers = AssistantMcpServer::with('mcpServer')->where('assistant_id', $assistant->id)->get();
         foreach ($servers as $server) {
             try {
-                $client = Client::web(rtrim($server->mcpServer->url, '/').'/mcp')
-                    ->withToken($server->token)
-                    ->withoutCache()
-                    ->connect();
+                $client = $this->clients->connect($server->mcpServer->url, $server->accessToken());
 
                 $connections['connected'][] = ['server' => $server, 'client' => $client];
             } catch (\Throwable $e) {

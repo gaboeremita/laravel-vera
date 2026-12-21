@@ -2,7 +2,7 @@ import { useCallback } from 'react';
 import { route } from 'ziggy-js';
 import { api, readJson } from '../utils/api.js';
 import { changed, formState } from '../utils/editableRecords.js';
-import { hasConnectionWithoutRoles, loadMcpConnections, NOT_WANTED, setMcpConnection } from '../utils/mcpConnections.js';
+import { hasConnectionWithoutRoles, loadMcpConnections, NOT_WANTED, rolesToConnect, setMcpConnection } from '../utils/mcpConnections.js';
 import { savePayload } from '../utils/providerPayloads.js';
 import useServerData from './useServerData.js';
 
@@ -30,18 +30,18 @@ export default function useMcpServers(addToast, assistantId = null) {
 		? { ...entry, connection: { ...entry.connection, ...changes } }
 		: entry)));
 
-	const addServer = () => setServers((current) => [...current, formState({ name: '', url: '', token: '', has_token: false, connected: false, connection: NOT_WANTED }, false)]);
+	const addServer = () => setServers((current) => [...current, formState({ name: '', url: '', token: '', has_token: false, offers: [], connected: false, connection: NOT_WANTED }, false)]);
 
 	/** Whether the server can't be saved yet: the assistant is to be connected to it without a role. */
 	const lacksRoles = (server) => !!assistantId && hasConnectionWithoutRoles({ [server.id ?? 0]: server.connection }, server.connected ? [server.id] : []);
 
 	/** Connects, gives roles to or disconnects the assistant as the server's connection says. */
 	const applyConnection = async (server, serverId) => {
-		const { wanted, roleIds } = server.connection;
-		if (wanted && roleIds?.length > 0) {
+		const roleIds = rolesToConnect(server.connection, server.connected);
+		if (roleIds) {
 			await setMcpConnection(assistantId, serverId, roleIds);
 			updateServer(server, { connected: true });
-		} else if (!wanted && server.connected) {
+		} else if (!server.connection.wanted && server.connected) {
 			await setMcpConnection(assistantId, serverId, null);
 			updateServer(server, { connected: false });
 		}
@@ -54,7 +54,7 @@ export default function useMcpServers(addToast, assistantId = null) {
 			const saved = await readJson(server.id
 				? await api.patch(route('mcp-servers.update', { mcpServer: server.id }), payload)
 				: await api.post(route('mcp-servers.store'), payload));
-			updateServer(server, { id: saved.id, has_token: saved.has_token, token: '' });
+			updateServer(server, { id: saved.id, has_token: saved.has_token, offers: saved.offers, token: '' });
 			if (assistantId) await applyConnection(server, saved.id);
 			updateServer(server, { saving: false });
 			addToast('MCP server saved', 'success');

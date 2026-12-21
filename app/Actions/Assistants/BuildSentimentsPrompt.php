@@ -14,9 +14,9 @@ use App\Models\Assistants\Sentiment;
 class BuildSentimentsPrompt
 {
     /**
-     * @param  bool  $canUseTools  whether their model can call tools; changing sentiments needs them
+     * @param  bool  $canAdjust  whether they have the tool that changes sentiments, and a model that can call it
      */
-    public function handle(Sentiment $sentiment, TurnMode $mode, bool $canUseTools = true): ?string
+    public function handle(Sentiment $sentiment, TurnMode $mode, bool $canAdjust = true): ?string
     {
         $sentiments = $sentiment->definitions();
         if (! $mode->withUser() || $sentiments === []) {
@@ -32,12 +32,12 @@ class BuildSentimentsPrompt
 
         if ($mode === TurnMode::InCharacter) {
             $lines[] = 'Keep the numbers to yourself and show them through how you act.';
-            if ($canUseTools) {
+            if ($canAdjust) {
                 $lines[] = 'When something in the conversation truly moves you, call adjust_sentiments in that same reply with the change, usually 1 to 3 points, and your reason.';
             }
         } else {
             $lines[] = 'The user is speaking outside the story: when they ask about these feelings, tell them the numbers plainly.';
-            if ($canUseTools) {
+            if ($canAdjust) {
                 $lines[] = 'When they ask you to change them, call adjust_sentiments with the change that brings each one to the value they want.';
             }
         }

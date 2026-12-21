@@ -60,6 +60,31 @@ it('revokes the assistant on the server and keeps nothing when its roles are ref
     expect(AssistantMcpServer::count())->toBe(0);
 });
 
+it('connects to a server that gives no roles without asking it for any, with every tool it lists', function (?array $savedCapabilities) {
+    [$user, $assistant, $server] = connectableAssistant($savedCapabilities);
+    Http::preventStrayRequests();
+    fakeMcpServer($server->url, ['tools' => []], ['read_page', 'send_page']);
+
+    $this->actingAs($user)->putJson(route('assistants.mcp-servers.update', ['assistant' => $assistant->id, 'mcpServer' => $server->id]), ['roleIds' => []])->assertSuccessful();
+
+    expect(AssistantMcpServer::sole())->remote_id->toBeNull()->token->toBeNull()
+        ->and(AssistantMcpServer::sole()->tools()->pluck('name')->all())->toBe(['read_page', 'send_page'])
+        ->and($server->fresh()->offers)->toBe(['tools']);
+})->with([
+    'a server whose capabilities are saved' => [['tools' => []]],
+    'a server not asked for them yet' => [null],
+]);
+
+it('refuses an admin API the server declares on another site', function () {
+    [$user, $assistant, $server] = connectableAssistant(['extensions' => ['vera/assistant-administration' => ['path' => '//evil.test/admin']]]);
+    Http::preventStrayRequests();
+
+    $this->actingAs($user)->putJson(route('assistants.mcp-servers.update', ['assistant' => $assistant->id, 'mcpServer' => $server->id]), ['roleIds' => ['2']])
+        ->assertStatus(502)->assertJsonPath('message', fn (string $message) => str_contains($message, "isn't on the same server"));
+
+    expect(AssistantMcpServer::count())->toBe(0);
+});
+
 it("keeps another user's assistant's roles on the server private", function () {
     [, $assistant, $server] = connectableAssistant();
     $server->assistantMcpServers()->create(['assistant_id' => $assistant->id, 'remote_id' => '7', 'token' => 'assistant-token']);

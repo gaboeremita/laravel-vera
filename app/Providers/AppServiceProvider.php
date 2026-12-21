@@ -18,6 +18,7 @@ use App\Models\Assistants\Assistant;
 use App\Models\Assistants\AssistantUser;
 use App\Models\Assistants\Emotion;
 use App\Models\Conversations\Message;
+use App\Models\Settings;
 use App\Models\User;
 use App\Models\World\Inventory\Item;
 use App\Models\World\Regions\Region;
@@ -79,6 +80,7 @@ class AppServiceProvider extends ServiceProvider
             'item' => Item::class,
             'message' => Message::class,
             'region' => Region::class,
+            'settings' => Settings::class,
             'user' => User::class,
             'world' => World::class,
         ]);

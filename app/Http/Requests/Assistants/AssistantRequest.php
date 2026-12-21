@@ -6,6 +6,7 @@ use App\Enums\AssistantMode;
 use App\Enums\AssistantPortraitType;
 use App\Helpers\SentimentDefinitions;
 use App\Rules\ValidTermRuleSection;
+use App\Services\AgentLoop\ToolCatalog;
 use Illuminate\Foundation\Http\FormRequest;
 use Illuminate\Validation\Rule;
 
@@ -37,6 +38,8 @@ abstract class AssistantRequest extends FormRequest
             'agent_config.termRules.markTerms' => ['sometimes', 'boolean'],
             'agent_config.termRules.swapInvariant' => ['sometimes', 'boolean'],
             'agent_config.termRules.highlightMissing' => ['sometimes', 'boolean'],
+            'tools' => ['sometimes', 'array'],
+            'tools.*' => ['string', 'distinct', Rule::in(ToolCatalog::names())],
             ...SentimentDefinitions::rules(),
         ];
     }

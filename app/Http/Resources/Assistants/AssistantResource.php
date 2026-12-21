@@ -35,6 +35,7 @@ class AssistantResource extends JsonResource
             'emotions' => EmotionResource::collection($emotions->values()),
             'restricted_emotions' => EmotionResource::collection($restrictedEmotions->values()),
             'poses' => PoseResource::collection($this->poses),
+            'tools' => $this->toolNames(),
             'sentimentDefinitions' => $this->sentiment_definitions ?? [],
         ];
     }

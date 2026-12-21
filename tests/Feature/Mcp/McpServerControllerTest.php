@@ -9,12 +9,13 @@ uses(RefreshDatabase::class);
 
 it('stores the token encrypted and never sends it back', function () {
     $user = User::factory()->create();
+    fakeMcpServer('http://localhost:3000/mcp', ['tools' => []]);
 
     $this->actingAs($user)->postJson(route('mcp-servers.store'), [
         'name' => 'Adventure Works',
-        'url' => 'http://localhost:3000',
+        'url' => 'http://localhost:3000/mcp',
         'token' => 'client-token',
-    ])->assertCreated()->assertJsonMissingPath('token')->assertJsonPath('has_token', true);
+    ])->assertCreated()->assertJsonMissingPath('token')->assertJsonPath('has_token', true)->assertJsonPath('offers', ['tools']);
 
     $this->getJson(route('mcp-servers.index'))->assertJsonMissingPath('0.token')->assertJsonPath('0.has_token', true);
 

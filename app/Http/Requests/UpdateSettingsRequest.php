@@ -3,6 +3,7 @@
 namespace App\Http\Requests;
 
 use App\Enums\AssistantMode;
+use App\Enums\BrandLogo;
 use App\Enums\Theme;
 use App\Models\Ai\AiModel;
 use App\Models\Ai\ImageGenModel;
@@ -28,6 +29,27 @@ class UpdateSettingsRequest extends FormRequest
             'tts_model_id' => ['sometimes', 'nullable', 'integer', new OwnProviderModel(VoiceModel::class, $this->user())],
             'tts_voice' => ['sometimes', 'nullable', 'string', 'max:100'],
             'discordVoiceResponseMode' => ['sometimes', 'string', 'in:both,voiceOnly,textOnly'],
+            'branding' => ['sometimes', 'array:name,mainColor,secondColor,thirdColor,logos'],
+            'branding.name' => ['sometimes', 'nullable', 'string', 'max:255'],
+            'branding.mainColor' => ['sometimes', 'nullable', 'regex:/^#[0-9a-f]{6}$/i'],
+            'branding.secondColor' => ['sometimes', 'nullable', 'regex:/^#[0-9a-f]{6}$/i'],
+            'branding.thirdColor' => ['sometimes', 'nullable', 'regex:/^#[0-9a-f]{6}$/i'],
+            'branding.logos' => ['sometimes', Rule::array(BrandLogo::cases())],
+            'branding.logos.*' => ['nullable', 'file', 'mimes:svg,png,jpg,jpeg,webp', 'max:10480'],
+        ];
+    }
+
+    /**
+     * @return array<string, string>
+     */
+    public function attributes(): array
+    {
+        return [
+            'branding.name' => 'company name',
+            'branding.mainColor' => 'main color',
+            'branding.secondColor' => 'second color',
+            'branding.thirdColor' => 'third color',
+            'branding.logos.*' => 'logo file',
         ];
     }
 

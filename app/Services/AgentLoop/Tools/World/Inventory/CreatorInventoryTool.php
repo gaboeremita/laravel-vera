@@ -5,7 +5,7 @@ namespace App\Services\AgentLoop\Tools\World\Inventory;
 use App\Actions\World\Inventory\DescribeHandover;
 use App\Actions\World\Inventory\ResolveInventory;
 use App\Actions\World\Inventory\TransferInventory;
-use App\Contracts\AgentTool;
+use App\Contracts\GivenByProvider;
 use App\Helpers\Names;
 use App\Models\World\Inventory\Inventory;
 use App\Models\World\Inventory\Item;
@@ -17,7 +17,7 @@ use RuntimeException;
  * Creator mode's control over what anyone holds: grant creates credits and
  * items from nothing, remove destroys them.
  */
-abstract class CreatorInventoryTool implements AgentTool
+abstract class CreatorInventoryTool implements GivenByProvider
 {
     public const USER = 'the user';
 

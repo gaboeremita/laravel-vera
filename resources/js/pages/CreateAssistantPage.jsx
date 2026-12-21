@@ -2,6 +2,7 @@ import { useState } from 'react';
 import { useNavigate, useOutletContext } from 'react-router-dom';
 import { route } from 'ziggy-js';
 import AssistantFields from '../components/assistants/AssistantFields.jsx';
+import BrandingFields from '../components/assistants/BrandingFields.jsx';
 import EmotionSections from '../components/assistants/EmotionSections.jsx';
 import PosturePoseSections from '../components/assistants/PosturePoseSections.jsx';
 import { SaveButton } from '../components/common/FormButtons.jsx';
@@ -13,6 +14,7 @@ import usePromptTree from '../hooks/usePromptTree.js';
 import { api, ensureOk, readJson, toFormData } from '../utils/api.js';
 import { carriesClips, modelExtension } from '../utils/assistantBody.js';
 import { assistantPayload, newAssistantDetails, withChanges } from '../utils/assistantDetails.js';
+import { hasBrandingChanges, saveBranding, toBrandingForm } from '../utils/branding.js';
 import { FIELD_LABEL } from '../utils/formFieldStyles.js';
 import { hasConnectionWithoutRoles, syncMcpConnections } from '../utils/mcpConnections.js';
 import { modelVoiceSettings } from '../utils/modelVoiceSettings.js';
@@ -29,6 +31,7 @@ export default function CreateAssistantPage({ kind = 'assistant' }) {
 
 	const [details, setDetails] = useState(() => newAssistantDetails(isNpc));
 	const [modelVoice, setModelVoice] = useState(DEFAULT_MODEL_VOICE);
+	const [branding, setBranding] = useState(toBrandingForm);
 	const [modelFile, setModelFile] = useState(null);
 	const [isSaving, setIsSaving] = useState(false);
 	const emotions = useStagedEmotions();
@@ -44,7 +47,7 @@ export default function CreateAssistantPage({ kind = 'assistant' }) {
 		if (changes.body) setModelFile(null);
 	};
 
-	const isConnectingMcpServers = !isNpc && details.mode === 'agent' && Object.values(details.mcpConnections).some((connection) => connection.wanted);
+	const isConnectingMcpServers = details.mode === 'agent' && Object.values(details.mcpConnections).some((connection) => connection.wanted);
 
 	const missing = () => {
 		if (isNpc && !details.name.trim()) return 'Name is required';
@@ -56,10 +59,11 @@ export default function CreateAssistantPage({ kind = 'assistant' }) {
 	};
 
 	const newAssistantForm = () => {
-		const { name, slug, description, opening_message, archive_id, mode, portrait_type, agent_config, sentimentDefinitions } = assistantPayload(details, isNpc);
+		const { name, slug, description, opening_message, archive_id, mode, portrait_type, agent_config, sentimentDefinitions, tools } = assistantPayload(details, isNpc);
 		const form = toFormData({
 			name, description, opening_message, archive_id, mode, portrait_type,
 			prompt: promptTree.sections && JSON.stringify(promptTree.sections),
+			tools: tools && JSON.stringify(tools),
 			...(isNpc
 				? { body: details.body, vrm: modelFile }
 				: { slug, agent_config: JSON.stringify(agent_config), sentimentDefinitions: JSON.stringify(sentimentDefinitions) }),
@@ -99,9 +103,16 @@ export default function CreateAssistantPage({ kind = 'assistant' }) {
 			const unsaved = isNpc ? 'its model and voice could not be saved' : 'its model file could not be uploaded';
 			addToast(`${kindName} created, but ${unsaved}${error.message ? ` (${error.message})` : ''}. Set them on the edit screen.`, 'error');
 		}
+		if (hasBrandingChanges(branding)) {
+			try {
+				await saveBranding(created.id, branding);
+			} catch (error) {
+				addToast(`${kindName} created, but its branding could not be saved${error.message ? ` (${error.message})` : ''}. Set it on its Settings page.`, 'error');
+			}
+		}
 		if (isConnectingMcpServers) {
 			const { failure } = await syncMcpConnections(created.id, [], details.mcpConnections);
-			if (failure) addToast(`Assistant created, but connecting it to an MCP server failed (${failure.message}). Connect it on the edit screen.`, 'error');
+			if (failure) addToast(`${kindName} created, but an MCP server connection failed (${failure.message}). Set it on the edit screen.`, 'error');
 		}
 		navigate(collectionPath);
 	};
@@ -143,6 +154,13 @@ export default function CreateAssistantPage({ kind = 'assistant' }) {
 						</label>
 					)}
 				</div>
+
+				{!isNpc && (
+					<>
+						<div className="border-t border-line-1" />
+						<BrandingFields branding={branding} onChange={setBranding} />
+					</>
+				)}
 
 				<div className="border-t border-line-1" />
 				{!hasAvatar && <EmotionSections library={emotions} />}

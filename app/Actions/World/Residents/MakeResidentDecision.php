@@ -128,6 +128,7 @@ class MakeResidentDecision
             userAvailable: $busyWith === null,
             userInSight: $residentLayout->sharesRoom($residentPoint, $positions['user'] ?? null),
             recall: fn () => $this->recallResidentMemory->handle($assistant, $session->worldUser->user),
+            picked: $assistant->toolNames(),
         );
         $tools = $toolbox->idleTools();
         if (in_array($residentActivity['activity']['id'] ?? null, $resident->makesItemsAt(), true) && $this->imageGenerationService->isAvailableFor($assistantUser)) {

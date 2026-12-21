@@ -5,14 +5,15 @@ namespace App\Services\Chat\Tools;
 use App\Actions\Charts\BuildChart;
 use App\Contracts\ToolProvider;
 use App\DTOs\ChatTurnContext;
+use App\DTOs\McpCapabilities;
 use App\Enums\AssistantMode;
 use App\Services\AgentLoop\Tools\McpTool;
 use App\Services\AgentLoop\Tools\ShowChartTool;
 use App\Services\Mcp\McpConnections;
 
 /**
- * Gives an agent the tools of the MCP servers it is connected to and, outside
- * worlds, the one that draws charts from the tables they return.
+ * Gives an agent the tools the user picked from the MCP servers it is connected
+ * to and, outside worlds, the one that draws charts from the tables they return.
  */
 class McpTools implements ToolProvider
 {
@@ -29,7 +30,12 @@ class McpTools implements ToolProvider
 
         $tools = [];
         foreach ($this->connections->forAssistant($turn->assistant) as ['server' => $server, 'client' => $client]) {
-            foreach ($client->tools() as $tool) {
+            if (! (new McpCapabilities($client->capabilities()))->offersTools()) {
+                continue;
+            }
+
+            $picked = $server->tools()->pluck('name')->all();
+            foreach ($client->tools()->whereIn('name', $picked) as $tool) {
                 $tools[] = new McpTool($client, $server->mcpServer, $tool);
             }
         }

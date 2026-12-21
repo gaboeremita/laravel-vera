@@ -11,6 +11,7 @@ use App\Helpers\SentimentDefinitions;
 use App\Models\Assistants\Assistant;
 use App\Models\Assistants\Pose;
 use App\Models\User;
+use App\Services\AgentLoop\ToolCatalog;
 use Illuminate\Support\Arr;
 use Illuminate\Support\Facades\DB;
 
@@ -20,11 +21,12 @@ class CreateAssistant
         private readonly StoreUploadedFile $storeUploadedFile,
         private readonly StorePoseAnimation $storePoseAnimation,
         private readonly SyncBodyClipPoses $syncBodyClipPoses,
+        private readonly SaveTools $saveTools,
     ) {}
 
     /**
      * Creates an assistant or an NPC of the user with their 3D model,
-     * emotions and poses.
+     * emotions and poses. They get all of VERA's tools unless some are picked.
      *
      * @param  array<string, mixed>  $validated  from StoreAssistantRequest
      */
@@ -46,6 +48,7 @@ class CreateAssistant
                 'sentiment_definitions' => SentimentDefinitions::toStore($validated['sentimentDefinitions'] ?? []),
             ]);
             $user->assistants()->attach($assistant->id);
+            $this->saveTools->handle($assistant->tools(), $validated['tools'] ?? ToolCatalog::names());
 
             if (isset($validated['vrm'])) {
                 $this->storeUploadedFile->handle($assistant->vrm(), $validated['vrm'], "vrm/{$assistant->id}", ['mime_type' => 'application/octet-stream']);

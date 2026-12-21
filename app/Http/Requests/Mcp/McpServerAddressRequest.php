@@ -7,7 +7,8 @@ use Illuminate\Foundation\Http\FormRequest;
 
 /**
  * An MCP server as the form has it, saved or not. On a saved server, a missing
- * name, URL or token is the one saved for it. The token comes in the body, so
+ * name, URL or token is the one saved for it, and while its URL and token are
+ * the saved ones, so is what it offers. The token comes in the body, so
  * requests that read from a server this way are POSTs.
  */
 class McpServerAddressRequest extends FormRequest
@@ -30,10 +31,14 @@ class McpServerAddressRequest extends FormRequest
         $validated = $this->validated();
         $saved = isset($validated['mcpServerId']) ? $this->user()->mcpServers()->findOrFail($validated['mcpServerId']) : null;
 
+        $url = $validated['url'] ?? $saved?->url;
+        $isSavedAddress = $saved !== null && $url === $saved->url && ! isset($validated['token']);
+
         return new McpServer([
             'name' => $validated['name'] ?? $saved?->name ?? $validated['url'],
-            'url' => $validated['url'] ?? $saved?->url,
+            'url' => $url,
             'token' => $validated['token'] ?? $saved?->token,
+            'capabilities' => $isSavedAddress ? $saved->capabilities : null,
         ]);
     }
 }

@@ -2,12 +2,15 @@
 
 namespace App\Http\Controllers\Api;
 
+use App\Actions\Assistants\SaveBranding;
 use App\Enums\Theme;
 use App\Http\Controllers\Controller;
 use App\Http\Requests\UpdateSettingsRequest;
 use App\Models\Assistants\AssistantUser;
 use App\Models\Discord\AssistantDiscordChannel;
+use App\Models\Settings;
 use Illuminate\Http\JsonResponse;
+use Illuminate\Support\Arr;
 
 class SettingsController extends Controller
 {
@@ -38,11 +41,19 @@ class SettingsController extends Controller
             'tts_voice' => $settings['tts_voice'] ?? null,
             'discordVoiceResponseMode' => $settings['discordVoiceResponseMode'] ?? 'both',
             'discord_channels' => $discordChannels,
+            'branding' => ($assistantUser->settings ?? new Settings)->branding(),
         ]);
     }
 
-    public function update(UpdateSettingsRequest $request, AssistantUser $assistantUser): JsonResponse
+    public function update(UpdateSettingsRequest $request, AssistantUser $assistantUser, SaveBranding $saveBranding): JsonResponse
     {
-        return response()->json($assistantUser->saveSettings($request->validated())->data);
+        $validated = $request->validated();
+
+        if (isset($validated['branding'])) {
+            $saveBranding->handle($assistantUser, $validated['branding']);
+        }
+        $settings = $assistantUser->saveSettings(Arr::except($validated, 'branding'));
+
+        return response()->json([...$settings->data, 'branding' => $settings->branding()]);
     }
 }

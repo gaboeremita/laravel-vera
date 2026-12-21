@@ -40,6 +40,7 @@ class WorldToolbox
      * @param  bool  $userInSight  whether the user is in the same room as them
      * @param  bool  $staysAtPost  whether they keep to their post, with no tools that move them
      * @param  ?Closure(): ?array{from: string, memory: string}  $recall  brings back one of their memories
+     * @param  ?list<string>  $picked  the names of the tools the user picked for them, which limit the steps of a plan; null for every tool
      * @param  AssistantBody  $body  their body, which decides whether they use objects, zone activities and water
      */
     public function __construct(
@@ -51,7 +52,13 @@ class WorldToolbox
         public readonly bool $userInSight = true,
         private readonly bool $staysAtPost = false,
         private readonly ?Closure $recall = null,
+        private readonly ?array $picked = null,
     ) {}
+
+    public function allows(string $toolName): bool
+    {
+        return $this->picked === null || in_array($toolName, $this->picked, true);
+    }
 
     /**
      * @return AgentTool[]

@@ -3,7 +3,7 @@
 namespace App\Services\AgentLoop\Tools\World\Facts;
 
 use App\Actions\World\Creator\SetFactKnown;
-use App\Contracts\AgentTool;
+use App\Contracts\GivenByProvider;
 use App\Helpers\Names;
 use App\Models\World\Facts\Fact;
 use App\Models\World\Facts\KnownFact;
@@ -14,7 +14,7 @@ use RuntimeException;
 /**
  * Creator mode's control over what the player knows.
  */
-class SetFactKnownTool implements AgentTool
+class SetFactKnownTool implements GivenByProvider
 {
     /** @var array<int, KnownFact> facts that became known this turn */
     public array $learned = [];

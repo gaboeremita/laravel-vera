@@ -40,8 +40,8 @@ it("keeps another user from deciding on the assistant's actions", function () {
     Http::assertNothingSent();
 });
 
-it('names the action a tool result says waits for approval', function (?array $meta, array $named) {
-    $server = new McpServer(['name' => 'Adventure Works']);
+it('names the action a tool result says waits for approval on a server that manages its assistants', function (?array $meta, array $capabilities, array $named) {
+    $server = new McpServer(['name' => 'Adventure Works', 'capabilities' => $capabilities]);
     $server->id = 3;
     $client = Mockery::mock(Client::class);
     $client->shouldReceive('callTool')->with('request_change', ['sql' => 'DELETE'])->andReturn(new ToolResult([['type' => 'text', 'text' => 'Waiting']], false, meta: $meta));
@@ -50,8 +50,9 @@ it('names the action a tool result says waits for approval', function (?array $m
 
     expect($tool->handle(['sql' => 'DELETE']))->toBe(['result' => 'Waiting', ...$named]);
 })->with([
-    'an action' => [['approval/actionId' => '12'], ['mcpAction' => ['id' => '12', 'mcpServerId' => 3]]],
-    'no action' => [null, []],
+    'an action' => [['approval/actionId' => '12'], ['extensions' => ['vera/assistant-administration' => ['path' => '/admin']]], ['mcpAction' => ['id' => '12', 'mcpServerId' => 3]]],
+    'no action' => [null, ['extensions' => ['vera/assistant-administration' => ['path' => '/admin']]], []],
+    'a server without approvals' => [['approval/actionId' => '12'], ['tools' => []], []],
 ]);
 
 it('gives a table a tool returns an id, for charts to name it', function () {

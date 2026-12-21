@@ -2,10 +2,12 @@ import useLoadCache from '../../hooks/useLoadCache.js';
 import Accordion from '../common/Accordion.jsx';
 import { SaveButton } from '../common/FormButtons.jsx';
 import TextField from '../common/fields/TextField.jsx';
+import { describeMcpOffers } from '../../utils/mcpConnections.js';
 import McpServerRoleChecklist from './McpServerRoleChecklist.jsx';
 
 /**
- * One MCP server: its name, address and token. Given an assistant's name, it
+ * One MCP server: its name, the address of its MCP endpoint, its token and,
+ * once saved, what it offers. Given an assistant's name, it
  * also sets whether that assistant is connected to the server and with which
  * roles, which saving the server applies; it can't be saved while the
  * assistant is to be connected without a role.
@@ -22,15 +24,16 @@ export default function McpServerAccordion({ server, onUpdate, onSave, onDelete,
 			onDelete={onDelete}
 		>
 			<TextField label="Name" value={server.name} onChange={(name) => onUpdate({ name })} placeholder="Adventure Works" />
-			<TextField label="URL" value={server.url} onChange={(url) => onUpdate({ url })} placeholder="http://localhost:3000" />
+			<TextField label="URL" value={server.url} onChange={(url) => onUpdate({ url })} placeholder="http://localhost:3000/mcp" />
 			<TextField
 				type="password"
 				label="Token"
 				hint={server.has_token && <span className="text-success">● set</span>}
 				value={server.token}
 				onChange={(token) => onUpdate({ token })}
-				placeholder={server.has_token ? '••••••••  (leave blank to keep current)' : 'The client token the server gave you'}
+				placeholder={server.has_token ? '••••••••  (leave blank to keep current)' : 'The token the server gave you, if it needs one'}
 			/>
+			{server.offers?.length > 0 && <p className="text-fg-3 text-xs">Offers {describeMcpOffers(server.offers)}</p>}
 			{assistantName !== null && (
 				<McpServerRoleChecklist
 					server={server}

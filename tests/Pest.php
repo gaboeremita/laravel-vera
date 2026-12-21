@@ -26,6 +26,7 @@ use App\Models\World\World;
 use App\Models\World\WorldUser;
 use Database\Factories\World\Quests\QuestFactory;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Http\Client\Request;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Testing\TestResponse;
 use Tests\TestCase;
@@ -372,15 +373,43 @@ function questStateOf(WorldSession $session): QuestSessionState
 }
 
 /**
- * A user with an assistant and an MCP server the assistant isn't connected to.
+ * A user's assistant and an MCP server of theirs with the capabilities given,
+ * by default those of a server that manages its assistants at /admin. Null is
+ * a server that wasn't asked for them yet.
  *
  * @return array{0: User, 1: Assistant, 2: McpServer}
  */
-function connectableAssistant(): array
+function connectableAssistant(?array $capabilities = ['extensions' => ['vera/assistant-administration' => ['path' => '/admin']]]): array
 {
     $user = User::factory()->create();
     $assistant = Assistant::factory()->create(['name' => 'Clara']);
     $user->assistants()->attach($assistant);
 
-    return [$user, $assistant, McpServer::factory()->for($user)->create(['url' => 'https://fake-mcp.test/', 'token' => 'client-token'])];
+    return [$user, $assistant, McpServer::factory()->for($user)->create(['url' => 'https://fake-mcp.test/mcp', 'token' => 'client-token', 'capabilities' => $capabilities])];
+}
+
+/**
+ * Answers VERA's MCP handshake at the URL as a server that declares the
+ * capabilities given and lists tools with the names given.
+ *
+ * @param  list<string>  $toolNames
+ */
+function fakeMcpServer(string $url, array $capabilities, array $toolNames = []): void
+{
+    Http::fake([$url => function (Request $request) use ($capabilities, $toolNames) {
+        $message = json_decode($request->body(), true);
+
+        return match ($message['method'] ?? null) {
+            'server/discover' => Http::response(['jsonrpc' => '2.0', 'id' => $message['id'], 'error' => ['code' => -32601, 'message' => 'Method not found']]),
+            'initialize' => Http::response(['jsonrpc' => '2.0', 'id' => $message['id'], 'result' => [
+                'protocolVersion' => '2025-11-25',
+                'capabilities' => (object) $capabilities,
+                'serverInfo' => ['name' => 'fake', 'version' => '1.0.0'],
+            ]]),
+            'tools/list' => Http::response(['jsonrpc' => '2.0', 'id' => $message['id'], 'result' => [
+                'tools' => array_map(fn (string $name): array => ['name' => $name, 'inputSchema' => ['type' => 'object']], $toolNames),
+            ]]),
+            default => Http::response('', 202),
+        };
+    }]);
 }
