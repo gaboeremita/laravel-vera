@@ -60,18 +60,19 @@ it('revokes the assistant on the server and keeps nothing when its roles are ref
     expect(AssistantMcpServer::count())->toBe(0);
 });
 
-it('connects to a server that gives no roles without asking it for any, with every tool it lists', function (?array $savedCapabilities) {
+it('connects to a server that gives no roles without asking it for any, with every tool and skill it lists', function (?array $savedCapabilities) {
     [$user, $assistant, $server] = connectableAssistant($savedCapabilities);
     Http::preventStrayRequests();
-    fakeMcpServer($server->url, ['tools' => []], ['read_page', 'send_page']);
+    fakeMcpServer($server->url, offeringSkills(['tools' => []]), ['read_page', 'send_page'], skills: ['close-the-month' => ['SKILL.md' => 'Steps']]);
 
     $this->actingAs($user)->putJson(route('assistants.mcp-servers.update', ['assistant' => $assistant->id, 'mcpServer' => $server->id]), ['roleIds' => []])->assertSuccessful();
 
     expect(AssistantMcpServer::sole())->remote_id->toBeNull()->token->toBeNull()
         ->and(AssistantMcpServer::sole()->tools()->pluck('name')->all())->toBe(['read_page', 'send_page'])
-        ->and($server->fresh()->offers)->toBe(['tools']);
+        ->and(AssistantMcpServer::sole()->skills()->pluck('name')->all())->toBe(['close-the-month'])
+        ->and($server->fresh()->offers)->toBe(['tools', 'skills']);
 })->with([
-    'a server whose capabilities are saved' => [['tools' => []]],
+    'a server whose capabilities are saved' => [offeringSkills(['tools' => []])],
     'a server not asked for them yet' => [null],
 ]);
 

@@ -232,7 +232,7 @@ test('more than two dependent tool calls are chained until a final answer', func
     expect($conversation->messages()->where('role', 'tool_call')->count())->toBe(3);
 });
 
-test('a task exceeding the step limit stops and returns a clear partial result', function () {
+test('a task exceeding the step limit stops and says it is incomplete', function () {
     [$user, $assistant, $conversation] = setUpAgentAssistant();
     $assistant->update(['agent_config' => ['step_limit' => 2]]);
 
@@ -249,11 +249,47 @@ test('a task exceeding the step limit stops and returns a clear partial result',
     );
 
     $response->assertSuccessful();
-    expect($response->json('content'))->toBe('I made some progress but could not finish in time.');
+    $notice = '*Stopped after using all 2 steps. This answer is incomplete. Send a message to continue.*';
+    expect($response->json('limit_reached'))->toBe('steps')
+        ->and($response->json('content'))->toBe("I made some progress but could not finish in time.\n\n{$notice}")
+        ->and($conversation->messages()->where('role', 'assistant')->latest('id')->value('content'))->toContain($notice)
+        ->and(json_decode(toolResultSentBack(), true))->toHaveKey('stepsLeft', 1);
 
     expect($conversation->messages()->where('role', 'tool_call')->count())->toBe(2);
     Http::assertSentCount(3);
 });
+
+test('every tool call has a result when the steps run out halfway through several', function () {
+    [$user, $assistant, $conversation] = setUpAgentAssistant();
+    config(['agent.step_limit' => 1]);
+    $twoCalls = toolCallResponse('call_1', 'get_current_datetime', []);
+    $twoCalls['choices'][0]['message']['tool_calls'][] = [...$twoCalls['choices'][0]['message']['tool_calls'][0], 'id' => 'call_2'];
+    fakeTurn($twoCalls, finalAnswerResponse('I ran out of steps.'));
+
+    $this->actingAs($user)->postJson(
+        route('conversations.sendMessage', ['assistant' => $assistant->id, 'conversation' => $conversation->id]),
+        ['message' => ['content' => 'Do something.']],
+    )->assertSuccessful();
+
+    $results = collect(Http::recorded()[1][0]['messages'])->where('role', 'tool');
+    expect($results->pluck('tool_call_id')->all())->toBe(['call_1', 'call_2'])
+        ->and($results->last()['content'])->toContain('did not run')
+        ->and($conversation->messages()->where('role', 'tool_call')->count())->toBe(1);
+});
+
+test('only a call that keeps failing with the same arguments ends the work, with an answer', function (array $secondCall, ?string $limit) {
+    [$user, $assistant, $conversation] = setUpAgentAssistant();
+    config(['agent.tool_retry_attempts' => 2]);
+    fakeTurn(toolCallResponse('call_1', 'missing_tool', ['column' => 'sales']), toolCallResponse('call_2', 'missing_tool', $secondCall), finalAnswerResponse('Here is the report.'));
+
+    $response = $this->actingAs($user)->postJson(
+        route('conversations.sendMessage', ['assistant' => $assistant->id, 'conversation' => $conversation->id]),
+        ['message' => ['content' => 'Write the report.']],
+    )->assertSuccessful();
+
+    expect($response->json('limit_reached'))->toBe($limit)
+        ->and($response->json('content'))->toStartWith('Here is the report.');
+})->with(['a corrected call' => [['column' => 'sales_gbp'], null], 'the same call' => [['column' => 'sales'], 'attempts']]);
 
 test('the step limit does not trigger an error response', function () {
     [$user, $assistant, $conversation] = setUpAgentAssistant();

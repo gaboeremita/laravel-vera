@@ -28,6 +28,7 @@ use Database\Factories\World\Quests\QuestFactory;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Http\Client\Request;
 use Illuminate\Support\Facades\Http;
+use Illuminate\Support\Str;
 use Illuminate\Testing\TestResponse;
 use Tests\TestCase;
 
@@ -389,15 +390,28 @@ function connectableAssistant(?array $capabilities = ['extensions' => ['vera/ass
 }
 
 /**
+ * What a server declares when it also offers skills.
+ *
+ * @param  array<string, mixed>  $capabilities  what else it offers
+ * @return array<string, mixed>
+ */
+function offeringSkills(array $capabilities = []): array
+{
+    return [...$capabilities, 'extensions' => ['io.modelcontextprotocol/skills' => ['directoryRead' => true]]];
+}
+
+/**
  * Answers VERA's MCP handshake at the URL as a server that declares the
  * capabilities given and lists tools with the names given.
  *
  * @param  list<string>  $toolNames
  * @param  list<string>  $readOnlyToolNames  the ones it says change nothing
+ * @param  array<string, array<string, string>>  $skills  the texts of each skill's files, by path
+ * @param  list<string>  $longTaskSkills  the ones marked as long tasks
  */
-function fakeMcpServer(string $url, array $capabilities, array $toolNames = [], array $readOnlyToolNames = []): void
+function fakeMcpServer(string $url, array $capabilities, array $toolNames = [], array $readOnlyToolNames = [], array $skills = [], array $longTaskSkills = []): void
 {
-    Http::fake([$url => function (Request $request) use ($capabilities, $toolNames, $readOnlyToolNames) {
+    Http::fake([$url => function (Request $request) use ($capabilities, $toolNames, $readOnlyToolNames, $skills, $longTaskSkills) {
         $message = json_decode($request->body(), true);
 
         return match ($message['method'] ?? null) {
@@ -409,6 +423,16 @@ function fakeMcpServer(string $url, array $capabilities, array $toolNames = [], 
             ]]),
             'tools/list' => Http::response(['jsonrpc' => '2.0', 'id' => $message['id'], 'result' => [
                 'tools' => array_map(fn (string $name): array => ['name' => $name, 'inputSchema' => ['type' => 'object'], 'annotations' => ['readOnlyHint' => in_array($name, $readOnlyToolNames, true)]], $toolNames),
+            ]]),
+            'skills/list' => Http::response(['jsonrpc' => '2.0', 'id' => $message['id'], 'result' => [
+                'skills' => collect($skills)->map(fn (array $files, string $name): array => [
+                    'uri' => "skill://{$name}/SKILL.md",
+                    'frontmatter' => ['name' => $name, 'description' => "How to {$name}.", 'metadata' => ['long-task' => in_array($name, $longTaskSkills, true) ? 'true' : 'false']],
+                    'resources' => collect($files)->map(fn (string $text, string $path): array => ['uri' => "skill://{$name}/{$path}", 'digest' => 'sha256:'.hash('sha256', $text), 'size' => strlen($text)])->values()->all(),
+                ])->values()->all(),
+            ]]),
+            'resources/read' => Http::response(['jsonrpc' => '2.0', 'id' => $message['id'], 'result' => [
+                'contents' => [['uri' => $message['params']['uri'], 'text' => $skills[Str::betweenFirst($message['params']['uri'], '://', '/')][Str::after(Str::after($message['params']['uri'], '://'), '/')]]],
             ]]),
             default => Http::response('', 202),
         };

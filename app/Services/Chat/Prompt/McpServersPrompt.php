@@ -30,14 +30,14 @@ class McpServersPrompt implements PromptContributor
     public function describe(Assistant $assistant, PromptDirector $director): void
     {
         foreach ($this->connections->forAssistant($assistant) as ['server' => $server, 'client' => $client]) {
-            if ($server->tools()->exists() && filled($instructions = $client->instructions())) {
+            if (($server->tools()->exists() || $server->skills()->exists()) && filled($instructions = $client->instructions())) {
                 $director->addOccasional('mcp servers', [$server->mcpServer->name => $instructions]);
             }
         }
 
         foreach ($this->connections->unreachableFor($assistant) as $server) {
             $director->addToTurn(TurnSection::CurrentState, 'unreachable mcp servers', [
-                "{$server->mcpServer->name} could not be reached, so its tools and data are unavailable right now. When a request needs them, tell the user so plainly, and answer the rest with the tools you have.",
+                "{$server->mcpServer->name} could not be reached, so its tools, skills and data are unavailable right now. When a request needs them, tell the user so plainly, and answer the rest with the tools you have.",
             ]);
         }
     }

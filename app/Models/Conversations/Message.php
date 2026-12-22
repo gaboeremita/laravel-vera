@@ -3,6 +3,7 @@
 namespace App\Models\Conversations;
 
 use App\Enums\MessageSource;
+use App\Enums\RunLimit;
 use App\Models\Media\Image;
 use App\Models\Media\Video;
 use Database\Factories\Conversations\MessageFactory;
@@ -32,6 +33,7 @@ class Message extends Model
         'speaker_type',
         'speaker_id',
         'source',
+        'limit_reached',
     ];
 
     /**
@@ -45,6 +47,7 @@ class Message extends Model
             'tool_calls' => 'array',
             'expression' => 'array',
             'source' => MessageSource::class,
+            'limit_reached' => RunLimit::class,
         ];
     }
 

@@ -21,7 +21,7 @@ class CreateAssistant
         private readonly StoreUploadedFile $storeUploadedFile,
         private readonly StorePoseAnimation $storePoseAnimation,
         private readonly SyncBodyClipPoses $syncBodyClipPoses,
-        private readonly SaveTools $saveTools,
+        private readonly SavePickedNames $savePickedNames,
     ) {}
 
     /**
@@ -48,7 +48,7 @@ class CreateAssistant
                 'sentiment_definitions' => SentimentDefinitions::toStore($validated['sentimentDefinitions'] ?? []),
             ]);
             $user->assistants()->attach($assistant->id);
-            $this->saveTools->handle($assistant->tools(), $validated['tools'] ?? ToolCatalog::startingNames($kind));
+            $this->savePickedNames->handle($assistant->tools(), $validated['tools'] ?? ToolCatalog::startingNames($kind));
 
             if (isset($validated['vrm'])) {
                 $this->storeUploadedFile->handle($assistant->vrm(), $validated['vrm'], "vrm/{$assistant->id}", ['mime_type' => 'application/octet-stream']);

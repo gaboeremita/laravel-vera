@@ -12,8 +12,9 @@ use App\Services\AgentLoop\Tools\StartSubagentsTool;
 use App\Services\LlmProviders\LlmManager;
 
 /**
- * Lets an agent hand work to subagents. Each message of the user gets one round
- * of them and one review, so the turns an assistant takes on their own end.
+ * Lets an agent hand work to subagents, in as many rounds as the question needs
+ * while the maximum for one message of the user allows it. A question gets one
+ * review, so the turns an assistant takes on their own end.
  */
 class SubagentTools implements ToolProvider
 {
@@ -30,12 +31,13 @@ class SubagentTools implements ToolProvider
 
         $continuation = $turn->message->continuation;
         $question = $continuation?->question ?? $turn->userMessage;
-        $review = new RequestReviewTool($this->startSubagents, $question, $turn->aiModel);
+        $remaining = config('agent.max_subagents') - $question->subagents()->where('kind', SubagentKind::Researcher)->count();
 
-        return match ($continuation?->kind) {
-            null => [new StartSubagentsTool($this->startSubagents, $question, $turn->aiModel, $this->llmManager->easyTasksModel($turn->message->assistantUser)), $review],
-            SubagentKind::Researcher => [$review],
-            SubagentKind::Reviewer => [],
-        };
+        $isReviewed = $question->subagents()->where('kind', SubagentKind::Reviewer)->exists();
+
+        return [
+            ...($remaining > 0 ? [new StartSubagentsTool($this->startSubagents, $question, $turn->aiModel, $this->llmManager->easyTasksModel($turn->message->assistantUser), $remaining)] : []),
+            ...($isReviewed ? [] : [new RequestReviewTool($this->startSubagents, $question, $turn->aiModel)]),
+        ];
     }
 }

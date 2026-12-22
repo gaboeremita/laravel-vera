@@ -108,12 +108,13 @@ export function parsePoseFromResponse(text, validPoseNames = []) {
 }
 
 /**
- * Strips asterisk-wrapped stage directions / action narration from text
- * before it's sent to TTS. Defense-in-depth alongside the voice-mode prompt
+ * Strips asterisk-wrapped stage directions / action narration, and the places
+ * of charts, from text before it's sent to TTS. Defense-in-depth alongside the voice-mode prompt
  * instructions — models don't always follow formatting instructions.
  */
 export function stripForSpeech(text) {
     return text
+        .replace(/\[chart:[a-z0-9]+\]/g, '')
         .replace(/\*[^*]+\*/g, ' ')
         .replace(/[ \t]+/g, ' ')
         .replace(/\n{2,}/g, '\n')

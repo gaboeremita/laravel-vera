@@ -6,6 +6,7 @@ use App\DTOs\ChartColumns;
 use App\DTOs\DataTable;
 use App\Enums\ChartType;
 use Illuminate\Support\Collection;
+use Illuminate\Support\Str;
 use RuntimeException;
 
 /**
@@ -15,7 +16,7 @@ use RuntimeException;
 class BuildChart
 {
     /**
-     * @return array{series: list<string>, points: list<array{x: mixed, y: list<?float>, name?: mixed, size?: ?float}>}
+     * @return array{series: list<string>, points: list<array{x: mixed, y: list<?float>, name?: mixed, size?: ?float, isTotal?: bool}>}
      *
      * @throws RuntimeException
      */
@@ -34,6 +35,9 @@ class BuildChart
         $points = $this->points($table, $type, $columns, $series);
         if ($type === ChartType::Funnel) {
             $points = $this->narrowing($points);
+        }
+        if ($type === ChartType::Waterfall) {
+            $points = $this->withTotals($points, $table, $columns);
         }
 
         return [
@@ -59,7 +63,7 @@ class BuildChart
             throw new RuntimeException(__('tools.show_chart.not_numeric', ['columns' => implode(', ', $notNumeric)]));
         }
 
-        if (count($columns->y) > 1 && ($columns->seriesBy !== null || $columns->size !== null || $type->drawsParts())) {
+        if (count($columns->y) > 1 && ($columns->seriesBy !== null || $columns->size !== null || $columns->totals !== null || $type->drawsParts())) {
             throw new RuntimeException(__('tools.show_chart.one_value_column'));
         }
 
@@ -111,6 +115,32 @@ class BuildChart
         }
 
         return $steps->sortByDesc('y.0');
+    }
+
+    /**
+     * Marks the totals of a waterfall. The steps have to lead from each total to the next, give or take their rounding.
+     *
+     * @param  Collection<array-key, array{x: mixed, y: list<?float>}>  $points
+     * @return Collection<array-key, array{x: mixed, y: list<?float>, isTotal: bool}>
+     */
+    private function withTotals(Collection $points, DataTable $table, ChartColumns $columns): Collection
+    {
+        $marked = $points->values()->map(fn (array $point, int $row) => [...$point, 'isTotal' => filter_var($table->rows[$row][$columns->totals], FILTER_VALIDATE_BOOL)]);
+        if ($marked->count() < 3 || ! $marked->first()['isTotal'] || ! $marked->last()['isTotal']) {
+            throw new RuntimeException(__('tools.show_chart.waterfall_ends', ['column' => $columns->totals]));
+        }
+
+        $decimals = max(array_map(fn (mixed $value) => strlen(Str::after((string) $value, '.')) * (int) str_contains((string) $value, '.'), $table->values($columns->y[0])));
+        $rounding = $marked->count() * 10 ** -$decimals;
+        $reached = $marked->first()['y'][0];
+        foreach ($marked->skip(1) as ['x' => $name, 'y' => [$amount], 'isTotal' => $isTotal]) {
+            if ($isTotal && abs($reached - $amount) > $rounding) {
+                throw new RuntimeException(__('tools.show_chart.waterfall_gap', ['total' => $name, 'amount' => $amount, 'reached' => round($reached, $decimals)]));
+            }
+            $reached = $isTotal ? $amount : $reached + $amount;
+        }
+
+        return $marked;
     }
 
     /**

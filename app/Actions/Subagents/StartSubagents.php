@@ -3,13 +3,10 @@
 namespace App\Actions\Subagents;
 
 use App\Enums\SubagentKind;
-use App\Jobs\ContinueAfterSubagents;
 use App\Jobs\RunSubagent;
 use App\Models\Conversations\Message;
 use App\Models\Conversations\Subagent;
-use Illuminate\Bus\Batch;
 use Illuminate\Support\Collection;
-use Illuminate\Support\Facades\Bus;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
 use Throwable;
@@ -36,11 +33,7 @@ class StartSubagents
         ])));
 
         try {
-            Bus::batch($subagents->mapInto(RunSubagent::class))
-                ->onConnection('subagents')
-                ->allowFailures()
-                ->finally(static fn (Batch $batch) => ContinueAfterSubagents::dispatch($run))
-                ->dispatch();
+            $subagents->each(fn (Subagent $subagent) => RunSubagent::dispatch($subagent));
         } catch (Throwable $e) {
             Subagent::inRun($run)->delete();
 

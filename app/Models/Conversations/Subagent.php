@@ -3,6 +3,8 @@
 namespace App\Models\Conversations;
 
 use App\Contracts\RecordsAgentRun;
+use App\DTOs\DataTable;
+use App\Enums\RunLimit;
 use App\Enums\SubagentKind;
 use App\Enums\SubagentStatus;
 use App\Events\SubagentUpdated;
@@ -17,9 +19,10 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
 
 /**
  * A separate worker an assistant gave one task to. Its message is the user's
- * question the task came from, and the ones started together share a run.
+ * question the task came from, and the ones started together share a run. While
+ * it is paused at a limit, it keeps the messages it can go on from.
  */
-#[Fillable(['message_id', 'run', 'kind', 'ai_model_id', 'title', 'task', 'status', 'tool_calls', 'findings', 'usage', 'error'])]
+#[Fillable(['message_id', 'run', 'kind', 'ai_model_id', 'title', 'task', 'status', 'tool_calls', 'findings', 'usage', 'error', 'messages', 'extra_steps', 'limit_reached'])]
 class Subagent extends Model implements RecordsAgentRun
 {
     /** @use HasFactory<SubagentFactory> */
@@ -28,6 +31,7 @@ class Subagent extends Model implements RecordsAgentRun
     protected $attributes = [
         'status' => SubagentStatus::Waiting->value,
         'tool_calls' => '[]',
+        'extra_steps' => 0,
     ];
 
     protected function casts(): array
@@ -37,6 +41,8 @@ class Subagent extends Model implements RecordsAgentRun
             'status' => SubagentStatus::class,
             'tool_calls' => 'array',
             'usage' => 'array',
+            'messages' => 'array',
+            'limit_reached' => RunLimit::class,
         ];
     }
 
@@ -62,17 +68,32 @@ class Subagent extends Model implements RecordsAgentRun
      * Moves it on to the status and tells the chat, unless it has finished already.
      *
      * @param  array<string, mixed>  $attributes
+     * @param  ?SubagentStatus  $from  the only status it can be in, when others don't allow the move
      */
-    public function moveTo(SubagentStatus $status, array $attributes = []): bool
+    public function moveTo(SubagentStatus $status, array $attributes = [], ?SubagentStatus $from = null): bool
     {
-        $this->fill(['status' => $status, ...$attributes]);
-        if (self::whereKey($this->id)->whereIn('status', SubagentStatus::unfinished())->update($this->getDirty()) !== 1) {
+        $this->fill(['status' => $status, ...$attributes, ...($status->isFinished() ? ['messages' => null] : [])]);
+        if (self::whereKey($this->id)->whereIn('status', $from === null ? SubagentStatus::unfinished() : [$from])->update($this->getDirty()) !== 1) {
             return false;
         }
 
         SubagentUpdated::dispatch($this->refresh());
 
         return true;
+    }
+
+    /**
+     * The tables its findings name by their resultId.
+     *
+     * @return array<string, DataTable>
+     */
+    public function tablesInFindings(): array
+    {
+        return collect($this->tool_calls)
+            ->pluck('result')
+            ->filter(fn (?array $result): bool => isset($result['resultId']) && str_contains((string) $this->findings, $result['resultId']))
+            ->mapWithKeys(fn (array $result): array => [$result['resultId'] => DataTable::fromJson($result['result'])])
+            ->all();
     }
 
     public function providerSessionKey(): string

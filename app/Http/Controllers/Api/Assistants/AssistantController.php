@@ -5,7 +5,7 @@ namespace App\Http\Controllers\Api\Assistants;
 use App\Actions\Assistants\CreateAssistant;
 use App\Actions\Assistants\DeleteAssistantAssets;
 use App\Actions\Assistants\RenameSentiment;
-use App\Actions\Assistants\SaveTools;
+use App\Actions\Assistants\SavePickedNames;
 use App\Enums\AssistantKind;
 use App\Helpers\SentimentDefinitions;
 use App\Http\Controllers\Controller;
@@ -44,7 +44,7 @@ class AssistantController extends Controller
         return response()->json($createAssistant->handle($request->user(), AssistantKind::Assistant, $request->validated()), 201);
     }
 
-    public function update(UpdateAssistantRequest $request, AssistantUser $assistantUser, RenameSentiment $renameSentiment, SaveTools $saveTools): JsonResponse
+    public function update(UpdateAssistantRequest $request, AssistantUser $assistantUser, RenameSentiment $renameSentiment, SavePickedNames $savePickedNames): JsonResponse
     {
         $assistant = $assistantUser->assistant;
         $validated = $request->validated();
@@ -60,11 +60,11 @@ class AssistantController extends Controller
             ];
         }
 
-        DB::transaction(function () use ($assistant, $validated, $attributes, $renameSentiment, $saveTools): void {
+        DB::transaction(function () use ($assistant, $validated, $attributes, $renameSentiment, $savePickedNames): void {
             $renameSentiment->handle($assistant, $validated['sentimentDefinitions'] ?? []);
             $assistant->update($attributes);
             if (isset($validated['tools'])) {
-                $saveTools->handle($assistant->tools(), $validated['tools']);
+                $savePickedNames->handle($assistant->tools(), $validated['tools']);
             }
         });
 

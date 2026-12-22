@@ -13,6 +13,19 @@ export function shownCharts(toolCalls) {
 	return (toolCalls ?? []).flatMap((call) => call.result?.chart ?? []);
 }
 
+const PLACE = /\s*\[chart:([a-z0-9]+)\]\s*/;
+
+/** A reply split where it places a chart: pieces of `text`, and between them the `chart` placed there, missing when there is none with its id. */
+export function replyPieces(content, charts) {
+	return (content ?? '').split(PLACE).map((piece, index) => (index % 2 === 0 ? { text: piece } : { chart: charts.find(({ id }) => id === piece) }));
+}
+
+/** The charts of a reply that it leaves for the app to place. */
+export function unplacedCharts(content, charts) {
+	const placed = new Set((content ?? '').split(PLACE).filter((_, index) => index % 2 === 1));
+	return charts.filter(({ id }) => !placed.has(id));
+}
+
 /** A figure with its unit, such as $1,200.5, 12.5% or 30 orders. A short one, for an axis, reads $1.2K, and leaves out a unit in words. */
 export function formatFigure(value, unit, { isShort = false } = {}) {
 	const figure = Math.abs(value).toLocaleString(undefined, { maximumFractionDigits: 2, ...(isShort && { notation: 'compact' }) });
@@ -62,6 +75,35 @@ export function pointFigures(chart, { y }) {
 	return chart.series.flatMap((name, index) => (y[index] === null ? [] : [{ name, value: formatFigure(y[index], unitOf(chart, name)), color: chartColor(index) }]));
 }
 
+const WATERFALL_COLORS = { total: 'var(--chart-1)', up: 'var(--success)', down: 'var(--danger)' };
+const CLOSE_TOTALS = 0.5;
+
+/** The bars of a waterfall, each from where the one before left off. Totals start at the axis. */
+export function waterfallBars({ points }) {
+	const bars = [];
+	let reached = 0;
+	for (const { x, y: [amount], isTotal } of points) {
+		const from = isTotal ? null : reached;
+		reached = isTotal ? amount : reached + amount;
+		bars.push({ name: formatPosition(x), amount, from, to: reached, fill: WATERFALL_COLORS[isTotal ? 'total' : amount < 0 ? 'down' : 'up'] });
+	}
+	return bars;
+}
+
+/** The ends of a waterfall's axis. When its totals dwarf its steps, the axis starts near them, so the steps can be read. */
+export function waterfallAxis(chart) {
+	const reached = waterfallBars(chart).map(({ to }) => to);
+	const [low, high] = [Math.min(...reached), Math.max(...reached)];
+	const farthest = Math.max(Math.abs(low), Math.abs(high));
+	const isCut = (low > 0 || high < 0) && high > low && high - low < farthest * CLOSE_TOTALS;
+	const [start, end] = isCut ? [low, high] : [Math.min(low, 0), Math.max(high, 0)];
+	const room = 10 ** Math.floor(Math.log10(end - start || 1));
+	const ends = [Math.floor(start / room) * room, Math.ceil(end / room) * room];
+	if (!isCut) return { domain: ends, base: 0, isCut };
+	const base = low > 0 ? ends[0] - room : ends[1] + room;
+	return { domain: low > 0 ? [base, ends[1]] : [ends[0], base], base, isCut };
+}
+
 /** The slices or steps of a chart that has one figure for each. */
 export function chartParts({ points }) {
 	return points.filter(({ y }) => y[0] !== null).map(({ x, y }, index) => ({ name: formatPosition(x), value: y[0], fill: chartColor(index) }));
@@ -87,6 +129,7 @@ export function chartFlows({ series, points }) {
 /** What the colors of a chart stand for, with their figures where the marks have no room to print them. One color needs no explaining. */
 export function chartLegend(chart) {
 	const { type, unit, series, points } = chart;
+	if (type === 'waterfall') return [['Total', 'total'], ['Adds', 'up'], ['Takes away', 'down']].map(([name, kind]) => ({ name, figure: null, color: WATERFALL_COLORS[kind] }));
 	if (COLORED_ALIKE.includes(type) || (series.length < 2 && !COLORED_BY_POINT.includes(type))) return [];
 
 	const entries = COLORED_BY_POINT.includes(type)

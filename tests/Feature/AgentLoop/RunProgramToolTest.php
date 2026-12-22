@@ -4,6 +4,8 @@ use App\Models\Assistants\Assistant;
 use App\Models\Conversations\Conversation;
 use App\Models\Mcp\McpServer;
 use App\Models\User;
+use App\Prompts\Programs\RunDataProgramToolPrompt;
+use App\Prompts\Programs\RunProgramToolPrompt;
 use App\Services\AgentLoop\Tools\RunProgramTool;
 use App\Services\Programs\ProgramRunner;
 use Illuminate\Foundation\Testing\RefreshDatabase;
@@ -63,10 +65,79 @@ it('gives a program the tables of its own conversation only', function () {
     foreach (['own123' => $own, 'other1' => $other] as $resultId => $conversation) {
         $conversation->messages()->create(['role' => 'tool_call', 'tool_calls' => [['id' => 'call_1', 'name' => 'office__read_page', 'arguments' => [], 'result' => ['resultId' => $resultId, 'result' => $table], 'error' => null]]]);
     }
-    $tool = new RunProgramTool(app(ProgramRunner::class), $own, []);
+    $tool = new RunProgramTool(app(ProgramRunner::class), $own, [], [], new RunProgramToolPrompt([]));
 
     expect($tool->handle(['code' => "result = int(earlier_result(result_id='own123').sales.sum())"])['result'])->toBe('42')
         ->and($tool->handle(['code' => "result = earlier_result(result_id='other1')"])['error'])->toContain('No result has the resultId "other1"');
+});
+
+it('keeps what a program defined for the next one, and for no other agent', function () {
+    [$first, $second] = Conversation::factory()->count(2)->create()->map(fn (Conversation $conversation) => new RunProgramTool(app(ProgramRunner::class), $conversation, [], [], new RunProgramToolPrompt([])));
+
+    $first->handle(['code' => "sales = 40\nresult = sales\nprint(missing)"]);
+
+    expect($first->handle(['code' => 'print(sales + 2)']))->toBe(['printed' => "42\n"])
+        ->and($second->handle(['code' => 'print(sales)'])['error'])->toContain("name 'sales' is not defined", RunProgramToolPrompt::NOTHING_DEFINED);
+});
+
+it('starts again after a program had to be stopped', function () {
+    config(['agent.program_timeout' => 1]);
+    $tool = new RunProgramTool(app(ProgramRunner::class), Conversation::factory()->create(), [], [], new RunProgramToolPrompt([]));
+
+    expect($tool->handle(['code' => 'while True: pass'])['error'])->toContain('stopped after 1 seconds', RunProgramToolPrompt::NOTHING_DEFINED)
+        ->and($tool->handle(['code' => 'result = 42'])['result'])->toBe('42');
+});
+
+it('shows the model the first rows of a long table and keeps all of them', function () {
+    config(['agent.shown_table' => 20]);
+    $scenario = assistantWithData('Nothing.');
+
+    $result = resultOfProgram($this, $scenario, "result = pd.DataFrame({'area': ['North', 'South', 'West'], 'sales': [30, 10, 20]})");
+
+    $toolMessage = collect(Http::recorded(fn (Request $request) => str_contains($request->url(), 'fake-llm.test'))->last()[0]['messages'])->last();
+    expect(json_decode($toolMessage['content'], true)['result'])->toBe("area,sales\nNorth,30\n\nThese are the first 1 of 3 rows. A program can load all of them by the resultId.")
+        ->and(json_decode($result['result'], true)['rows'])->toHaveCount(3);
+});
+
+it('tells an agent that works in programs when one made a single call', function (string $code, bool $isTold) {
+    $table = json_encode(['columns' => ['sales'], 'rows' => [['sales' => '30']]]);
+    $conversation = Conversation::factory()->create();
+    $conversation->messages()->create(['role' => 'tool_call', 'tool_calls' => [['id' => 'call_1', 'name' => 'office__read_page', 'arguments' => [], 'result' => ['resultId' => 'own123', 'result' => $table], 'error' => null]]]);
+    $tool = new RunProgramTool(app(ProgramRunner::class), $conversation, [], [], new RunDataProgramToolPrompt([]));
+
+    expect($tool->handle(['code' => $code])['note'] ?? null)->toBe($isTold ? RunDataProgramToolPrompt::ONE_CALL : null);
+})->with([
+    'one call' => ["print(earlier_result(result_id='own123'))", true],
+    'two calls' => ["print(earlier_result(result_id='own123'), earlier_result(result_id='own123'))", false],
+    'only a calculation' => ['print(40 + 2)', false],
+]);
+
+it('lists the tables a program made or changed, and the ones it used when it failed', function () {
+    $tool = new RunProgramTool(app(ProgramRunner::class), Conversation::factory()->create(), [], [], new RunProgramToolPrompt([]));
+
+    expect($tool->handle(['code' => "sales = pd.DataFrame({'area': ['North'], 'amount': [30]})\nnp = 5"])['tables'])->toContain('sales: 1 rows, columns area, amount', 'np is what it was at the start again')
+        ->and($tool->handle(['code' => 'print(np.sum([1, 2]))']))->toBe(['printed' => "3\n"])
+        ->and($tool->handle(['code' => "sales['share'] = 1"])['tables'])->toBe('sales: 1 rows, columns area, amount, share')
+        ->and($tool->handle(['code' => "print(sales['total'])"])['tables'])->toBe('sales: 1 rows, columns area, amount, share');
+});
+
+it('cuts a long print and keeps the rest of the program', function () {
+    config(['agent.program_output' => 20]);
+    $tool = new RunProgramTool(app(ProgramRunner::class), Conversation::factory()->create(), [], [], new RunProgramToolPrompt([]));
+
+    expect($tool->handle(['code' => "for number in range(20): print(number)\nresult = 42"]))->result->toBe('42')->printed->toStartWith("0\n1\n2\n")->toContain('31 more characters were cut');
+});
+
+it('shares only a program that runs from an empty memory, and runs it before the others', function () {
+    $conversation = Conversation::factory()->create();
+    $tool = fn (array $shared = []) => new RunProgramTool(app(ProgramRunner::class), $conversation, [], [], new RunProgramToolPrompt([]), $shared, canShare: true);
+    $lead = $tool();
+    $lead->handle(['code' => 'rate = 2']);
+
+    expect($lead->handle(['code' => 'sales = 20 * rate', 'share' => true])['error'])->toContain("name 'rate' is not defined")
+        ->and($lead->handle(['code' => 'sales = 40', 'share' => true])['error'])->toContain('without printing')
+        ->and($lead->handle($program = ['code' => "sales = 40\nprint(sales)", 'share' => true])['note'])->toBe(RunProgramToolPrompt::SHARED)
+        ->and($tool([['arguments' => $program]])->handle(['code' => 'print(sales + 2)']))->toBe(['printed' => "42\n"]);
 });
 
 it('gives a program only the tools that read', function () {
@@ -84,11 +155,12 @@ it('stops a program from calculating with rows cut off', function () {
 it('reports what went wrong in a program', function (string $code, array $config, string $problem) {
     config($config);
 
-    expect((new RunProgramTool(app(ProgramRunner::class), Conversation::factory()->create(), []))->handle(['code' => $code])['error'])->toContain($problem);
+    expect((new RunProgramTool(app(ProgramRunner::class), Conversation::factory()->create(), [], [], new RunProgramToolPrompt([])))->handle(['code' => $code])['error'])->toContain($problem);
 })->with([
     'a mistake' => ["total = 1\nprint(totl)", [], "line 2, in <module>\n    print(totl)"],
-    'nothing returned' => ['total = 1', [], 'without printing anything or setting result'],
-    'too much returned' => ["print('x' * 50)", ['agent.program_output' => 20], 'returned 51 characters, and 20 fit'],
+    'a column that pandas reads as its own' => ["sales = pd.DataFrame({'product': ['Cream']})\nprint(sales[sales.product == 'Cream'])", [], 'Write sales["product"]'],
+    'nothing returned' => ['total = 1', [], 'without printing anything, setting result or making a table'],
+    'too much returned' => ["result = 'x' * 50", ['agent.program_output' => 20], 'result has 52 characters, and 20 fit'],
     'too slow' => ['while True: pass', ['agent.program_timeout' => 1], 'stopped after 1 seconds'],
     'too much memory' => ["data = []\nwhile True: data.append(bytearray(50_000_000))", ['agent.program_memory' => 256], 'more than 256 MB of memory'],
     'the network' => ["import socket\nsocket.create_connection(('1.1.1.1', 80), 2)", [], 'Network is unreachable'],

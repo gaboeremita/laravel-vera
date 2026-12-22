@@ -1,7 +1,7 @@
 import { useEffect } from 'react';
 import echo from '../echo.js';
 
-/** Tells the user, on any page, when a video or an answer made in the background is ready. */
+/** Tells the user, on any page, when a video or an answer made in the background is ready, or a subagent waits for them. */
 export default function useBackgroundNotices(userId, addToast, navigate) {
 	useEffect(() => {
 		if (!userId) return;
@@ -29,14 +29,21 @@ export default function useBackgroundNotices(userId, addToast, navigate) {
 			}
 		};
 
+		const showPausedNotice = (data) => {
+			if (window.location.pathname === pathOf(data)) return;
+			addToast(`"${data.title}" needs more ${data.limitReached} to go on`, 'info', { action: openAction(data) });
+		};
+
 		const channelName = `user.${userId}`;
 		const channel = echo.private(channelName);
 		channel.listen('.video-generation.finished', showVideoNotice);
 		channel.listen('.conversation.continued', showAnswerNotice);
+		channel.listen('.subagent.paused', showPausedNotice);
 
 		return () => {
 			channel.stopListening('.video-generation.finished', showVideoNotice);
 			channel.stopListening('.conversation.continued', showAnswerNotice);
+			channel.stopListening('.subagent.paused', showPausedNotice);
 			echo.leave(channelName);
 		};
 	}, [userId, addToast, navigate]);

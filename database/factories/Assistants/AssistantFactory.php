@@ -2,7 +2,7 @@
 
 namespace Database\Factories\Assistants;
 
-use App\Actions\Assistants\SaveTools;
+use App\Actions\Assistants\SavePickedNames;
 use App\Enums\AssistantBody;
 use App\Enums\AssistantKind;
 use App\Models\Assistants\Assistant;
@@ -46,7 +46,7 @@ class AssistantFactory extends Factory
      */
     public function withTools(array $names): static
     {
-        return $this->afterCreating(fn (Assistant $assistant) => app(SaveTools::class)->handle($assistant->tools(), $names));
+        return $this->afterCreating(fn (Assistant $assistant) => app(SavePickedNames::class)->handle($assistant->tools(), $names));
     }
 
     /**

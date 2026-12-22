@@ -12,6 +12,7 @@ class ChartColumns
      * @param  ?string  $seriesBy  its values each become a series
      * @param  ?string  $pointName  what a dot is called
      * @param  ?string  $size  how big a dot is
+     * @param  ?string  $totals  says yes on the rows of a waterfall that are totals
      */
     public function __construct(
         public readonly string $x,
@@ -19,6 +20,7 @@ class ChartColumns
         public readonly ?string $seriesBy = null,
         public readonly ?string $pointName = null,
         public readonly ?string $size = null,
+        public readonly ?string $totals = null,
     ) {}
 
     /**
@@ -26,6 +28,6 @@ class ChartColumns
      */
     public function all(): array
     {
-        return array_values(array_filter([$this->x, ...$this->y, $this->seriesBy, $this->pointName, $this->size], filled(...)));
+        return array_values(array_filter([$this->x, ...$this->y, $this->seriesBy, $this->pointName, $this->size, $this->totals], filled(...)));
     }
 }

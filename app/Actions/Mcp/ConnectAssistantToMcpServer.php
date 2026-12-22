@@ -2,14 +2,14 @@
 
 namespace App\Actions\Mcp;
 
-use App\Actions\Assistants\SaveTools;
+use App\Actions\Assistants\SavePickedNames;
 use App\Exceptions\McpServerFailed;
 use App\Models\Assistants\Assistant;
 use App\Models\Mcp\AssistantMcpServer;
 use App\Models\Mcp\McpServer;
 use App\Services\Mcp\McpServerAdmin;
 use App\Services\Mcp\McpServerCapabilities;
-use App\Services\Mcp\McpServerTools;
+use App\Services\Mcp\McpServerListing;
 use Illuminate\Support\Facades\DB;
 
 class ConnectAssistantToMcpServer
@@ -17,8 +17,8 @@ class ConnectAssistantToMcpServer
     public function __construct(
         private readonly McpServerAdmin $admin,
         private readonly McpServerCapabilities $capabilities,
-        private readonly McpServerTools $serverTools,
-        private readonly SaveTools $saveTools,
+        private readonly McpServerListing $listing,
+        private readonly SavePickedNames $savePickedNames,
     ) {}
 
     /**
@@ -26,9 +26,10 @@ class ConnectAssistantToMcpServer
      * which it then uses with the server's own token. On a server that does,
      * gives an assistant already connected the roles in place of the ones it
      * had; otherwise creates the assistant there with the roles and keeps the
-     * id and token it returns. When the roles can't be given or the tools can't
-     * be read, the assistant is revoked on the server again and nothing is kept.
-     * A new connection starts with every tool the server lists for the assistant.
+     * id and token it returns. When the roles can't be given or what the
+     * server lists can't be read, the assistant is revoked on the server again
+     * and nothing is kept. A new connection starts with every tool and skill
+     * the server lists for the assistant.
      *
      * @param  list<string>  $roleIds
      */
@@ -66,16 +67,18 @@ class ConnectAssistantToMcpServer
     /**
      * @param  array{assistant_id: int, remote_id?: string, token?: string}  $attributes
      *
-     * @throws McpServerFailed when the server's tools can't be read
+     * @throws McpServerFailed when what the server lists can't be read
      */
     private function keep(McpServer $server, array $attributes): AssistantMcpServer
     {
         $connection = $server->assistantMcpServers()->make($attributes);
-        $toolNames = $server->declared()->offersTools() ? array_column($this->serverTools->ofConnection($connection), 'name') : [];
+        $offers = $server->declared();
+        $listed = $offers->offersTools() || $offers->offersSkills() ? $this->listing->ofConnection($connection) : ['tools' => [], 'skills' => []];
 
-        return DB::transaction(function () use ($connection, $toolNames): AssistantMcpServer {
+        return DB::transaction(function () use ($connection, $listed): AssistantMcpServer {
             $connection->save();
-            $this->saveTools->handle($connection->tools(), $toolNames);
+            $this->savePickedNames->handle($connection->tools(), array_column($listed['tools'], 'name'));
+            $this->savePickedNames->handle($connection->skills(), array_column($listed['skills'], 'name'));
 
             return $connection;
         });

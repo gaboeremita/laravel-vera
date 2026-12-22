@@ -9,6 +9,7 @@ use App\Models\Assistants\AssistantUser;
 use App\Models\User;
 use App\Models\World\Residents\WorldResident;
 use App\Models\World\Sessions\WorldSession;
+use App\Services\AgentLoop\Tools\RunProgramTool;
 use Database\Factories\Conversations\ConversationFactory;
 use Illuminate\Database\Eloquent\Attributes\Fillable;
 use Illuminate\Database\Eloquent\Builder;
@@ -261,5 +262,27 @@ class Conversation extends Model implements RecordsAgentRun
             ?? $this->subagents()->whereJsonContains('subagents.tool_calls', $wanted)->first()?->tool_calls;
 
         return collect($toolCalls)->firstWhere('result.resultId', $resultId);
+    }
+
+    /**
+     * The programs the assistant shared with its subagents while answering a question, oldest first.
+     *
+     * @return list<array{name: string, arguments: array{code: string, skill?: string}, result: array<string, mixed>}>
+     */
+    public function programsSharedSince(Message $question): array
+    {
+        return $this->messages()
+            ->where('role', 'tool_call')
+            ->where('messages.id', '>', $question->id)
+            ->whereJsonContains('tool_calls', [['name' => RunProgramTool::NAME, 'arguments' => ['share' => true]]])
+            ->oldest('messages.id')
+            ->pluck('tool_calls')
+            ->flatten(1)
+            ->filter(fn (array $toolCall): bool => $toolCall['name'] === RunProgramTool::NAME
+                && ($toolCall['arguments']['share'] ?? false) === true
+                && $toolCall['error'] === null
+                && ! isset($toolCall['result']['error']))
+            ->values()
+            ->all();
     }
 }

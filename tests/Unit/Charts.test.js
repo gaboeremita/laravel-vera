@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { chartColor, chartFlows, chartTable, chartTree, formatFigure, formatPosition, shownCharts } from '../../resources/js/utils/charts.js';
+import { chartColor, chartFlows, chartTable, chartTree, formatFigure, formatPosition, replyPieces, shownCharts, unplacedCharts, waterfallAxis, waterfallBars } from '../../resources/js/utils/charts.js';
 
 test('only the tool calls that drew a chart have one', () => {
 	const chart = { type: 'bar', title: 'Sales' };
@@ -48,4 +48,25 @@ test('parts without groups fade from the largest to the smallest', () => {
 	assert.deepEqual(parts.map(({ name }) => name), ['Road', 'Cap']);
 	assert.match(parts[0].fill, /--chart-1\) 100%/);
 	assert.match(parts[1].fill, /--chart-1\) 35%/);
+});
+
+test('a reply places a chart where it writes its id, and the app places the rest', () => {
+	const [sales, costs] = [{ id: 'abc123', title: 'Sales' }, { id: 'def456', title: 'Costs' }];
+	const reply = 'Sales fell.\n\n[chart:abc123]\n\nWhy it fell. [chart:zzz999]';
+
+	assert.deepEqual(replyPieces(reply, [sales, costs]), [{ text: 'Sales fell.' }, { chart: sales }, { text: 'Why it fell.' }, { chart: undefined }, { text: '' }]);
+	assert.deepEqual(unplacedCharts(reply, [sales, costs]), [costs]);
+});
+
+test('each step of a waterfall starts where the one before ended', () => {
+	const points = [{ x: 'Budget', y: [-100], isTotal: true }, { x: 'Sales', y: [-10], isTotal: false }, { x: 'Salaries', y: [15], isTotal: false }, { x: 'Actual', y: [-95], isTotal: true }];
+
+	assert.deepEqual(waterfallBars({ points }).map(({ from, to }) => [from, to]), [[null, -100], [-100, -110], [-110, -95], [null, -95]]);
+	assert.deepEqual(waterfallAxis({ points }), { domain: [-110, -80], base: -80, isCut: true });
+});
+
+test('the axis of a waterfall starts at zero when its steps are as large as its totals', () => {
+	const points = [{ x: 'Sales', y: [100], isTotal: true }, { x: 'Costs', y: [-70], isTotal: false }, { x: 'Profit', y: [30], isTotal: true }];
+
+	assert.deepEqual(waterfallAxis({ points }), { domain: [0, 100], base: 0, isCut: false });
 });

@@ -5,8 +5,8 @@ import useServerData from './useServerData.js';
 const NOTHING_LISTED = {};
 
 /**
- * The tools of the servers an assistant is, or is about to be, connected to,
- * by server id: `{ tools, picked }`, or `{ error }` for a server that couldn't
+ * The tools and skills of the servers an assistant is, or is about to be,
+ * connected to, by server id: `{ tools, skills, picked }`, or `{ error }` for a server that couldn't
  * be read. A server is missing while it's being asked.
  */
 export default function useMcpServerTools(servers, connections, connectedIds, assistantId, addToast) {

@@ -39,6 +39,14 @@ class AssistantMcpServer extends Model
     }
 
     /**
+     * The server's skills the user lets the assistant use.
+     */
+    public function skills(): HasMany
+    {
+        return $this->hasMany(Skill::class);
+    }
+
+    /**
      * What the assistant identifies itself with: its own token, or the
      * server's when the server doesn't manage its assistants.
      */

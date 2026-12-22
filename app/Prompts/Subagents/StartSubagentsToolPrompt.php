@@ -16,11 +16,11 @@ class StartSubagentsToolPrompt extends Prompt
 
     public const string TITLE = 'Names the task for the user in a few words.';
 
-    public const string GOAL = 'What to find out, with the names, dates and definitions from this conversation written out, because the subagent reads only its task.';
+    public const string GOAL = 'What to find out, with the names, dates and definitions from this conversation written out, because the subagent reads only its task. Name the skill and the file it must follow, when a skill gives you one for it.';
 
     public const string EXPECTED_RESULT = 'What to bring back, such as which figures, in what unit, split by what.';
 
-    public const string DATA = 'Where to look, and what you already know about it.';
+    public const string DATA = 'Where to look, and what you already know about it. It starts with the programs you shared already run, so name the tables and variables to use from them.';
 
     public const string LIMITS = 'Where the task ends: the period, the scope, and what the other subagents cover.';
 
@@ -31,6 +31,7 @@ class StartSubagentsToolPrompt extends Prompt
         return [
             <<<'TEXT'
                 Starts subagents: separate workers that each investigate one task at the same time, with read access to your data. Your reply ends here, the user can keep talking to you, and you continue with everything they found once the last one finishes.
+                You can start more after reading what they found, when that raises a question the answer depends on.
                 Use them when a question splits into parts that can be studied separately, each needing several lookups, such as why a result changed when sales, costs and prices each need their own study.
                 Work alone when you need one figure, a few lookups, or steps where each depends on the one before; that is faster and costs less.
                 TEXT,

@@ -257,6 +257,8 @@ Route::middleware('auth:sanctum')->group(function () {
         Route::get('/conversations/{conversation}/agent-progress', [AgentProgressController::class, 'show'])->name('conversations.agent-progress');
         Route::get('/conversations/{conversation}/subagent-runs/{run}', [SubagentController::class, 'index'])->whereUuid('run')->name('conversations.subagents.index');
         Route::post('/conversations/{conversation}/subagents/{subagent}/stop', [SubagentController::class, 'stop'])->name('conversations.subagents.stop');
+        Route::post('/conversations/{conversation}/subagents/{subagent}/resume', [SubagentController::class, 'resume'])->name('conversations.subagents.resume');
+        Route::post('/conversations/{conversation}/subagents/{subagent}/finish', [SubagentController::class, 'finish'])->name('conversations.subagents.finish');
         Route::get('/conversations/{conversation}/avatar-background', [AvatarBackgroundController::class, 'show'])->name('conversations.avatar-background');
         Route::get('/conversations/{conversation}/memory', [ConversationMemoryController::class, 'show'])->name('memory.show');
         Route::put('/conversations/{conversation}/memory', [ConversationMemoryController::class, 'update'])->name('memory.update');

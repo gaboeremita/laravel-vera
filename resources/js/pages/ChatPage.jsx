@@ -1,7 +1,8 @@
-import { Fragment, useEffect, useRef, useState } from 'react';
+import { Fragment, useEffect, useMemo, useRef, useState } from 'react';
 import { useNavigate, useOutletContext, useParams } from 'react-router-dom';
 import { Brain, Volume2, VolumeX } from 'lucide-react';
 import { getAssistantMenuItems } from '../utils/assistantMenu.jsx';
+import { shownCharts } from '../utils/charts.js';
 import { focusAtEnd } from '../utils/focusAtEnd.js';
 import { addWords, stripForSpeech } from '../utils/parsers.js';
 import { askedQuestions, withoutQuestions } from '../utils/questions.js';
@@ -121,6 +122,7 @@ function Conversation({ conversationId }) {
 		setVoiceMuted(!voiceMuted);
 	};
 
+	const charts = useMemo(() => messages.flatMap((message) => shownCharts(message.toolCalls)), [messages]);
 	const latest = messages.at(-1);
 	const asked = askedQuestions(latest);
 
@@ -142,12 +144,15 @@ function Conversation({ conversationId }) {
 				{isLoadingMore && <div className="text-center text-fg-3 text-xs tracking-[0.1em] py-2">LOADING...</div>}
 				{messages.map((message) => (
 					<Fragment key={message.id}>
-						<ChatMessage msg={asked && message === latest ? withoutQuestions(message) : message} assistantName={assistantName} />
-						<MessageCharts toolCalls={message.toolCalls} />
+						<ChatMessage msg={asked && message === latest ? withoutQuestions(message) : message} assistantName={assistantName} charts={charts} />
+						<MessageCharts content={message.content} toolCalls={message.toolCalls} />
 						<SubagentCards toolCalls={message.toolCalls} subagents={subagents} />
 						<McpActionRequests toolCalls={message.toolCalls} mcpActions={mcpActions} disabled={!isReady} />
 					</Fragment>
 				))}
+				{latest?.limitReached && isReady && (
+					<button type="button" onClick={() => send('Continue from where you stopped.')} className="button-primary text-[0.7rem]">CONTINUE</button>
+				)}
 				{asked && <QuestionCard key={latest.id} {...asked} dictation={dictation} disabled={!isReady} onAnswer={send} />}
 				<AgentProgressIndicator assistantId={assistantId} conversationId={conversationId} active={isLoading} />
 			</div>

@@ -6,14 +6,21 @@ use App\Contracts\AgentTool;
 use App\Contracts\EndsTurn;
 use App\Contracts\LlmProvider;
 use App\Contracts\RecordsAgentRun;
+use App\Contracts\StartsLongTask;
 use App\DTOs\LlmResponse;
 use App\DTOs\ModelRunResult;
+use App\DTOs\RunAllowance;
 use App\DTOs\ToolCallRequest;
+use App\Enums\RunLimit;
 use App\Models\Assistants\Assistant;
+use App\Prompts\AgentLoop\FewStepsLeftPrompt;
+use App\Prompts\AgentLoop\LimitReachedPrompt;
 use Illuminate\Support\Facades\Log;
 
 class AgentLoopRunner
 {
+    private const int FEW_STEPS = 5;
+
     /**
      * @param  AgentTool[]  $tools
      */
@@ -26,23 +33,21 @@ class AgentLoopRunner
     /**
      * @param  array<int, array<string, mixed>>  $messages
      */
-    public function run(Assistant $assistant, array $messages, RecordsAgentRun $recorder): ModelRunResult
+    public function run(Assistant $assistant, array $messages, RecordsAgentRun $recorder, RunAllowance $allowance = new RunAllowance): ModelRunResult
     {
         $conversationKey = $recorder->providerSessionKey();
-        $messages = $this->withToolUsageInstructions($messages);
-        $stepLimit = data_get($assistant->agent_config, 'step_limit', config('agent.step_limit'));
-        $maxConsecutiveFailures = config('agent.tool_retry_attempts');
+        $messages = $allowance->usedSteps === 0 ? $this->withToolUsageInstructions($messages) : $messages;
         $toolDefinitions = $this->toolDefinitions();
 
-        $consecutiveFailures = 0;
-        $step = 0;
+        $failures = [];
+        $step = $allowance->usedSteps;
         $toolCallsSummary = [];
         $thinkingSteps = [];
         $earlierReplies = [];
         $usage = [];
 
         try {
-            while ($step < $stepLimit) {
+            while (($limit = $this->limitReached($step, $failures, $assistant, $allowance)) === null) {
                 $response = $this->provider->chat($messages, tools: $toolDefinitions, conversationKey: $conversationKey);
 
                 if ($response->usage !== null) {
@@ -73,49 +78,34 @@ class AgentLoopRunner
                 ];
 
                 foreach ($response->toolCalls as $toolCall) {
+                    if ($this->limitReached($step, $failures, $assistant, $allowance) !== null) {
+                        // Providers refuse a request that leaves a tool call without its result.
+                        $messages[] = $this->toolMessage($toolCall, ['error' => 'It did not run, because no steps or no time are left.']);
+
+                        continue;
+                    }
+
                     $step++;
                     $recorder->beginToolCall($toolCall->name);
 
                     try {
                         $result = $this->executor->execute($this->findTool($toolCall->name), $toolCall->arguments);
-                        $consecutiveFailures = 0;
 
-                        $messages[] = [
-                            'role' => 'tool',
-                            'tool_call_id' => $toolCall->id,
-                            'content' => json_encode($result),
-                        ];
+                        $messages[] = $this->toolMessage($toolCall, [...$result, ...$this->stepsLeft($this->stepLimit($assistant, $allowance) - $step)]);
 
                         $toolCallsSummary[] = $this->recordToolCall($recorder, $toolCall, result: $result);
                     } catch (\Throwable $e) {
-                        $consecutiveFailures++;
-
                         Log::warning('[AgentLoopRunner] Tool call failed', [
                             'tool' => $toolCall->name,
                             'error' => $e->getMessage(),
                         ]);
 
-                        $messages[] = [
-                            'role' => 'tool',
-                            'tool_call_id' => $toolCall->id,
-                            'content' => json_encode(['error' => $e->getMessage()]),
-                        ];
+                        $messages[] = $this->toolMessage($toolCall, ['error' => $e->getMessage(), ...$this->stepsLeft($this->stepLimit($assistant, $allowance) - $step)]);
 
                         $toolCallsSummary[] = $this->recordToolCall($recorder, $toolCall, error: $e->getMessage());
 
-                        if ($consecutiveFailures >= $maxConsecutiveFailures) {
-                            return new ModelRunResult(
-                                "I wasn't able to complete this task after a few different attempts — {$e->getMessage()}",
-                                $toolCallsSummary,
-                                $this->joinThinking($thinkingSteps),
-                                $usage,
-                                hasGivenUp: true,
-                            );
-                        }
-                    }
-
-                    if ($step >= $stepLimit) {
-                        break;
+                        $call = json_encode([$toolCall->name, $toolCall->arguments]);
+                        $failures[$call] = ($failures[$call] ?? 0) + 1;
                     }
                 }
 
@@ -125,16 +115,55 @@ class AgentLoopRunner
                 }
             }
 
-            $summary = $this->requestFinalSummary($messages, $conversationKey);
+            $summary = $this->requestFinalSummary($messages, $conversationKey, $limit);
 
             if ($summary->usage !== null) {
                 $usage[] = $summary->usage;
             }
 
-            return new ModelRunResult($this->joinReply($earlierReplies, $summary->content), $toolCallsSummary, $this->joinThinking($thinkingSteps), $usage);
+            return new ModelRunResult($this->joinReply($earlierReplies, $summary->content), $toolCallsSummary, $this->joinThinking($thinkingSteps), $usage, limitReached: $limit, messages: $messages);
         } finally {
             $recorder->endAgentRun();
         }
+    }
+
+    /**
+     * @param  array<string, int>  $failures  how many times each call failed with the same arguments
+     */
+    private function limitReached(int $step, array $failures, Assistant $assistant, RunAllowance $allowance): ?RunLimit
+    {
+        return match (true) {
+            $step >= $this->stepLimit($assistant, $allowance) => RunLimit::Steps,
+            $allowance->deadline?->isPast() === true => RunLimit::Time,
+            max([0, ...array_values($failures)]) >= config('agent.tool_retry_attempts') => RunLimit::Attempts,
+            default => null,
+        };
+    }
+
+    private function stepLimit(Assistant $assistant, RunAllowance $allowance): int
+    {
+        $limit = (int) data_get($assistant->agent_config, 'step_limit', config('agent.step_limit'));
+
+        $isLongTask = $allowance->isLongTask || array_any($this->tools, fn (AgentTool $tool): bool => $tool instanceof StartsLongTask && $tool->hasStartedLongTask());
+
+        return ($isLongTask ? max($limit, config('agent.long_task_step_limit')) : $limit) + $allowance->extraSteps;
+    }
+
+    /**
+     * @return array{stepsLeft: int, advice?: string}
+     */
+    private function stepsLeft(int $steps): array
+    {
+        return ['stepsLeft' => $steps, ...($steps <= self::FEW_STEPS ? ['advice' => (new FewStepsLeftPrompt)->text()] : [])];
+    }
+
+    /**
+     * @param  array<string, mixed>  $content
+     * @return array{role: string, tool_call_id: string, content: string}
+     */
+    private function toolMessage(ToolCallRequest $toolCall, array $content): array
+    {
+        return ['role' => 'tool', 'tool_call_id' => $toolCall->id, 'content' => ToolResultText::of($content)];
     }
 
     /**
@@ -212,11 +241,11 @@ class AgentLoopRunner
     /**
      * @param  array<int, array<string, mixed>>  $messages
      */
-    private function requestFinalSummary(array $messages, ?string $conversationKey): LlmResponse
+    private function requestFinalSummary(array $messages, ?string $conversationKey, RunLimit $limit): LlmResponse
     {
         $messages[] = [
             'role' => 'user',
-            'content' => "You've reached the maximum number of steps allowed for this task. Summarize what you've found or accomplished so far, and explain what's left undone.",
+            'content' => (new LimitReachedPrompt($limit))->text(),
         ];
 
         return $this->provider->chat($messages, conversationKey: $conversationKey);

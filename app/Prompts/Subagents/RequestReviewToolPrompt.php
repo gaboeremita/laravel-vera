@@ -15,6 +15,8 @@ class RequestReviewToolPrompt extends Prompt
 
     public const string DRAFT = 'Your full answer as you would give it to the user, with every figure and its period.';
 
+    public const string METHOD = 'How to check it, when a skill you opened has a guide for the review: the names of the skill and of the file to open, and the period, tables and accounts you used.';
+
     protected function parts(): array
     {
         return [

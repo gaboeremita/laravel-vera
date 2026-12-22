@@ -5,7 +5,7 @@ namespace App\Services\Mcp;
 use App\Exceptions\McpServerFailed;
 use App\Models\Mcp\McpServer;
 use Closure;
-use Laravel\Mcp\Client;
+use Laravel\Mcp\Client\Transport\HttpTransport;
 use Throwable;
 
 /**
@@ -17,9 +17,9 @@ class McpClientFactory
      * A connected client of the server at the address, sending the token when
      * there is one.
      */
-    public function connect(string $url, ?string $token): Client
+    public function connect(string $url, ?string $token): McpClient
     {
-        $client = Client::web($url)->withoutCache();
+        $client = (new McpClient(new HttpTransport($url)))->withoutCache();
 
         if (filled($token)) {
             $client->withToken($token);
@@ -33,7 +33,7 @@ class McpClientFactory
      *
      * @template TAnswer
      *
-     * @param  Closure(Client): TAnswer  $question
+     * @param  Closure(McpClient): TAnswer  $question
      * @return TAnswer
      *
      * @throws McpServerFailed

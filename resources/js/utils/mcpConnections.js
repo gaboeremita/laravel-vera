@@ -15,8 +15,8 @@ export function describeMcpOffers(offers) {
  * The assistant's connections as the forms edit them, keyed by server id.
  * `roleIds` is null until the roles are changed, so saving leaves the roles of
  * the others as they are. `needsRoles` is whether the server gives roles,
- * unknown until it is asked or its roles are changed. `tools` has the names of
- * the tools picked, and is missing until they are changed.
+ * unknown until it is asked or its roles are changed. `tools` and `skills` have
+ * the names of the ones picked, and are missing until they are changed.
  */
 export async function loadMcpConnections(assistantId) {
 	const serverIds = await readJson(await api.get(route('assistants.mcp-servers.index', { assistant: assistantId })));
@@ -60,9 +60,9 @@ export async function setMcpConnection(assistantId, mcpServerId, roleIds) {
 		: await api.delete(route('assistants.mcp-servers.destroy', params)));
 }
 
-/** Makes the tools the assistant can use from a server it is connected to exactly the ones named. */
-async function saveMcpTools(assistantId, mcpServerId, tools) {
-	await readJson(await api.put(route('assistants.mcp-servers.tools.update', { assistant: assistantId, mcpServer: mcpServerId }), { tools }));
+/** Makes the tools and the skills the assistant can use from a server it is connected to exactly the ones named. Missing ones stay as they are. */
+async function saveMcpTools(assistantId, mcpServerId, picked) {
+	await readJson(await api.put(route('assistants.mcp-servers.tools.update', { assistant: assistantId, mcpServer: mcpServerId }), picked));
 }
 
 /** Whether a server that gives roles is wanted without one picked. */
@@ -84,7 +84,7 @@ export function rolesToConnect({ wanted, roleIds, needsRoles }, isConnected) {
 
 /**
  * Connects, gives roles to and disconnects the assistant until it has exactly
- * the wanted connections. A connection whose roles or tools weren't changed
+ * the wanted connections. A connection whose roles, tools or skills weren't changed
  * keeps them. Returns the ids it ends up connected to and the first error.
  */
 export async function syncMcpConnections(assistantId, connectedIds, connections) {
@@ -105,10 +105,10 @@ export async function syncMcpConnections(assistantId, connectedIds, connections)
 			failure ??= error;
 		}
 	}
-	for (const [serverId, { wanted, tools }] of Object.entries(connections)) {
-		if (!wanted || !tools || !connected.has(Number(serverId))) continue;
+	for (const [serverId, { wanted, tools, skills }] of Object.entries(connections)) {
+		if (!wanted || !(tools || skills) || !connected.has(Number(serverId))) continue;
 		try {
-			await saveMcpTools(assistantId, Number(serverId), tools);
+			await saveMcpTools(assistantId, Number(serverId), { tools, skills });
 		} catch (error) {
 			failure ??= error;
 		}

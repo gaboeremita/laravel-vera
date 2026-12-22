@@ -10,6 +10,7 @@ use App\Enums\ChartType;
 use App\Models\Conversations\Conversation;
 use Illuminate\Support\Arr;
 use Illuminate\Support\Facades\Validator;
+use Illuminate\Support\Str;
 use Illuminate\Validation\Rule;
 use RuntimeException;
 
@@ -62,6 +63,7 @@ class ShowChartTool implements AgentTool
                 'series_by' => $text('series_by'),
                 'point_name' => $text('point_name'),
                 'size' => $text('size'),
+                'totals' => $text('totals'),
                 'lines' => $names('lines'),
                 'right_axis' => $names('right_axis'),
                 'right_unit' => $text('right_unit'),
@@ -99,13 +101,16 @@ class ShowChartTool implements AgentTool
             seriesBy: $arguments['series_by'] ?? null,
             pointName: $arguments['point_name'] ?? null,
             size: $arguments['size'] ?? null,
+            totals: $arguments['totals'] ?? null,
         ));
         $arguments = $this->withFittingScales($chart['series'], $arguments);
         $leftOut = array_keys(array_diff_key($given, $arguments));
         $sums = $type->addsUp() ? $this->sums($chart, $arguments) : [];
+        $id = Str::lower(Str::random(6));
 
         return [
             'chart' => [
+                'id' => $id,
                 'type' => $arguments['type'],
                 'title' => $arguments['title'],
                 'x' => $arguments['x'],
@@ -124,7 +129,7 @@ class ShowChartTool implements AgentTool
                 'hasCalculatedFigures' => ($source['name'] ?? null) === RunProgramTool::NAME,
                 ...$chart,
             ],
-            'shown' => __('tools.show_chart.shown'),
+            'shown' => __('tools.show_chart.shown', ['id' => $id]),
             ...($leftOut === [] ? [] : ['leftOut' => __('tools.show_chart.left_out', ['options' => implode(', ', $leftOut)])]),
             ...($sums === [] ? [] : ['sumOfFiguresShown' => $sums]),
         ];
@@ -151,6 +156,7 @@ class ShowChartTool implements AgentTool
             'series_by' => ['string'],
             'point_name' => ['string'],
             'size' => ['string'],
+            'totals' => ['string'],
             'lines' => ['list'],
             'lines.*' => ['string'],
             'right_axis' => ['list'],
@@ -174,7 +180,7 @@ class ShowChartTool implements AgentTool
     {
         $missing = array_diff($type->requiredOptions(), array_keys($arguments));
         if ($missing !== []) {
-            throw new RuntimeException(__('tools.show_chart.missing_options', ['type' => $type->value, 'options' => implode(', ', $missing)]));
+            throw new RuntimeException(__('tools.show_chart.missing_options', ['type' => $type->value, 'options' => implode("\n", array_map(fn (string $option): string => "{$option}. ".__("tools.show_chart.{$option}"), $missing))]));
         }
     }
 

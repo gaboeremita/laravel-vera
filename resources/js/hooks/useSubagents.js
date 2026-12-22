@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { isUnfinished, loadSubagents, startedRuns, stopSubagent, withSubagentUpdate } from '../utils/subagents.js';
+import { answerSubagent, isUnfinished, loadSubagents, startedRuns, withSubagentUpdate } from '../utils/subagents.js';
 import useConversationEvent from './useConversationEvent.js';
 
 /** The subagents started in these messages, by run, as they work. */
@@ -26,18 +26,18 @@ export default function useSubagents({ assistantId, conversationId, messages, ad
 
 	const applyUpdate = (update) => {
 		setRuns((current) => withSubagentUpdate(current, update));
-		if (!isUnfinished(update)) void load(update.run);
+		if (!isUnfinished(update) || update.status === 'paused') void load(update.run);
 	};
 	useConversationEvent(conversationId, '.subagent.updated', applyUpdate);
 
-	const stop = async (run, subagentId) => {
+	const answer = async (run, subagentId, choice) => {
 		try {
-			const stopped = await stopSubagent(assistantId, conversationId, subagentId);
-			setRuns((current) => ({ ...current, [run]: current[run].map((subagent) => (subagent.id === subagentId ? stopped : subagent)) }));
+			const answered = await answerSubagent(assistantId, conversationId, subagentId, choice);
+			setRuns((current) => ({ ...current, [run]: current[run].map((subagent) => (subagent.id === subagentId ? answered : subagent)) }));
 		} catch (error) {
-			addToast(error.message || 'Failed to stop the subagent', 'error');
+			addToast(error.message || `Failed to ${choice} the subagent`, 'error');
 		}
 	};
 
-	return { runs, stop };
+	return { runs, answer };
 }

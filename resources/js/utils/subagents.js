@@ -1,7 +1,7 @@
 import { route } from 'ziggy-js';
 import { api, readJson } from './api.js';
 
-const UNFINISHED = ['waiting', 'working'];
+const UNFINISHED = ['waiting', 'working', 'paused'];
 
 export const isUnfinished = ({ status }) => UNFINISHED.includes(status);
 
@@ -23,6 +23,12 @@ export async function loadSubagents(assistantId, conversationId, run) {
 	return readJson(await api.get(route('conversations.subagents.index', { assistant: assistantId, conversation: conversationId, run })));
 }
 
-export async function stopSubagent(assistantId, conversationId, subagentId) {
-	return readJson(await api.post(route('conversations.subagents.stop', { assistant: assistantId, conversation: conversationId, subagent: subagentId })));
+/** What a paused subagent asks for to go on, after what it ran out of. */
+export function moreOf({ limitReached, extraSteps, extraMinutes }) {
+	return { time: `${extraMinutes} more minutes`, steps: `${extraSteps} more steps`, attempts: 'Try again' }[limitReached];
+}
+
+/** Tells the server what to do with a subagent: 'stop' it, or 'resume' or 'finish' a paused one. */
+export async function answerSubagent(assistantId, conversationId, subagentId, answer) {
+	return readJson(await api.post(route(`conversations.subagents.${answer}`, { assistant: assistantId, conversation: conversationId, subagent: subagentId })));
 }

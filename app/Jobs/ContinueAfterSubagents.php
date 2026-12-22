@@ -14,6 +14,7 @@ use App\Services\Chat\Channels\WebChat;
 use App\Services\Chat\ChatTurnRunner;
 use App\Services\Chat\ConversationTurnLock;
 use DateTimeInterface;
+use Illuminate\Contracts\Queue\ShouldBeUnique;
 use Illuminate\Contracts\Queue\ShouldQueue;
 use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Foundation\Queue\Queueable;
@@ -26,7 +27,7 @@ use Throwable;
  * Has an assistant go on with what their subagents found, once the user's own
  * turn in the conversation is over.
  */
-class ContinueAfterSubagents implements ShouldQueue
+class ContinueAfterSubagents implements ShouldBeUnique, ShouldQueue
 {
     use Queueable;
 
@@ -44,7 +45,15 @@ class ContinueAfterSubagents implements ShouldQueue
     public function __construct(public string $run)
     {
         $this->onConnection('subagents');
-        $this->timeout = config('agent.subagent_timeout');
+        $this->timeout = config('agent.subagent_timeout') + config('agent.subagent_grace');
+    }
+
+    /**
+     * The last two subagents of a run can finish at the same moment.
+     */
+    public function uniqueId(): string
+    {
+        return $this->run;
     }
 
     public function retryUntil(): DateTimeInterface
@@ -72,7 +81,7 @@ class ContinueAfterSubagents implements ShouldQueue
                 assistantUser: $conversation->assistantUser(),
                 conversation: $conversation,
                 content: (new FindingsPrompt($subagents))->text(),
-                continuation: new SubagentContinuation($question, $subagents->first()->kind),
+                continuation: new SubagentContinuation($question, $subagents->first()->kind, now()->addSeconds(config('agent.subagent_timeout'))),
             ));
         });
 

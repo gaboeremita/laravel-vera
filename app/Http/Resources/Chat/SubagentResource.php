@@ -27,6 +27,9 @@ class SubagentResource extends JsonResource
             'findings' => $this->findings,
             'usage' => $this->usage,
             'error' => $this->error,
+            'limitReached' => $this->limit_reached,
+            'extraSteps' => config('agent.extra_steps'),
+            'extraMinutes' => (int) round(config('agent.subagent_timeout') / 60),
         ];
     }
 }

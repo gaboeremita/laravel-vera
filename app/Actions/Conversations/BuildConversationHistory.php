@@ -7,6 +7,7 @@ use App\Models\Assistants\Assistant;
 use App\Models\Conversations\Conversation;
 use App\Models\Conversations\Message;
 use App\Models\User;
+use App\Services\AgentLoop\ToolResultText;
 use App\Services\LlmResponseTagParser;
 use Illuminate\Support\Arr;
 use Illuminate\Support\Collection;
@@ -188,7 +189,7 @@ class BuildConversationHistory
     {
         return collect($message->tool_calls)->flatMap(fn (array $call) => [
             ['role' => 'assistant', 'content' => null, 'tool_calls' => [Arr::only($call, ['id', 'name', 'arguments'])]],
-            ['role' => 'tool', 'tool_call_id' => $call['id'], 'content' => json_encode($call['error'] !== null ? ['error' => $call['error']] : $call['result'])],
+            ['role' => 'tool', 'tool_call_id' => $call['id'], 'content' => ToolResultText::of($call['error'] !== null ? ['error' => $call['error']] : $call['result'])],
         ])->all();
     }
 }

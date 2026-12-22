@@ -26,6 +26,7 @@ class ToolCatalog
             'tools' => [
                 ['name' => 'get_current_datetime', 'label' => 'Date and time', 'description' => 'Look up the current date and time.'],
                 ['name' => 'basic_calculator', 'label' => 'Calculator', 'description' => 'Work out arithmetic.'],
+                ['name' => 'search_documents', 'label' => 'Search documents', 'description' => 'Look up rules, goals and definitions in their archive. Web chat only.'],
                 ['name' => 'ask_user', 'label' => 'Ask questions', 'description' => 'Ask you questions on a card with suggested answers.'],
                 ['name' => 'show_chart', 'label' => 'Charts', 'description' => 'Draw a chart from your figures or from data a tool returned.'],
                 ['name' => 'run_program', 'label' => 'Run programs', 'description' => 'Write and run Python programs for calculations, with read access to your data. Needs Docker. Web chat only.'],

@@ -9,6 +9,7 @@ use App\Contracts\SteerableTtsProvider;
 use App\DTOs\ChatTurnContext;
 use App\DTOs\ChatTurnReply;
 use App\DTOs\IncomingChatMessage;
+use App\DTOs\RunAllowance;
 use App\DTOs\SynthesizedSpeech;
 use App\Enums\ReplyDelivery;
 use App\Enums\TurnMode;
@@ -59,6 +60,7 @@ class ChatTurnRunner
             ]),
             $message->conversation,
             $toolset->tools,
+            new RunAllowance(isLongTask: $message->continuation !== null, deadline: $message->continuation?->deadline),
         );
 
         $content = $marked?->restore($result->content) ?? $result->content;
@@ -68,10 +70,15 @@ class ChatTurnRunner
         $showsExpressions = $message->channel->showsExpressions();
         $action = $toolset->chosenAction();
 
+        $incomplete = $result->limitReached === null
+            ? ''
+            : "\n\n*Stopped after using {$result->limitReached->used(count($result->toolCalls))}. This answer is incomplete. Send a message to continue.*";
+
         $reply = $this->storeAssistantReply->handle($message->conversation, [
-            'content' => $showsExpressions ? $content : $parsed['content'],
+            'content' => ($showsExpressions ? $content : $parsed['content']).$incomplete,
             'thinking' => $result->thinking,
             'tool_calls' => $result->toolCalls,
+            'limit_reached' => $result->limitReached,
             'expression' => Message::expressionFrom($showsExpressions ? $parsed : ['emotion' => 'neutral', ...array_filter($parsed, fn (mixed $value) => $value !== null)], $action),
         ]);
 
@@ -93,6 +100,7 @@ class ChatTurnRunner
             speechError: $speechError,
             details: [
                 ...$outcome,
+                'limit_reached' => $result->limitReached,
                 ...($marked !== null && $marked->matches !== [] && $turn->assistant->termRuleSettings()['highlightMissing'] ? ['missingTerms' => $marked->missingTerms($content)] : []),
             ],
         );

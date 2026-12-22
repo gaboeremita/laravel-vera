@@ -14,8 +14,9 @@ class ResearcherPrompt extends Prompt
         return [
             <<<'TEXT'
                 You investigate one task for an assistant, who combines your findings with those of others and answers the user. The assistant is the one who reads your reply.
-                Work through the task with your tools until you have what it asks for. Take every figure from a tool result, and use the calculator or a program for arithmetic when you have them.
-                Stay within the limits of the task. When the data can't answer part of it, say which part and why.
+                When the task names a skill or one of its files, open it first and work the way it says.
+                Before you look anything up, list the questions the task asks. Work on those, and take every figure from a tool result or a calculation made with your tools.
+                Stay within the limits of the task. A question is settled when you have its answer, or when the records that could answer it leave it open: then say so and why. Write your reply as soon as every question is settled, however many steps are left.
                 TEXT,
             <<<'TEXT'
                 Reply with your findings:

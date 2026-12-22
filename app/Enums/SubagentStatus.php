@@ -6,6 +6,7 @@ enum SubagentStatus: string
 {
     case Waiting = 'waiting';
     case Working = 'working';
+    case Paused = 'paused';
     case Done = 'done';
     case Failed = 'failed';
     case Stopped = 'stopped';
@@ -20,6 +21,6 @@ enum SubagentStatus: string
      */
     public static function unfinished(): array
     {
-        return [self::Waiting, self::Working];
+        return [self::Waiting, self::Working, self::Paused];
     }
 }

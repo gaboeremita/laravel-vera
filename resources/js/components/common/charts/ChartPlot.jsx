@@ -9,6 +9,7 @@ import SankeyPlot from './SankeyPlot.jsx';
 import SeriesPlot from './SeriesPlot.jsx';
 import SunburstPlot from './SunburstPlot.jsx';
 import TreemapPlot from './TreemapPlot.jsx';
+import WaterfallPlot from './WaterfallPlot.jsx';
 import { dotShape } from './chartStyles.js';
 
 const PLOTS = {
@@ -16,6 +17,7 @@ const PLOTS = {
 	bar: SeriesPlot,
 	area: SeriesPlot,
 	combo: SeriesPlot,
+	waterfall: WaterfallPlot,
 	scatter: DotPlot,
 	bubble: DotPlot,
 	pie: PiePlot,

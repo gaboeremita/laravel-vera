@@ -108,7 +108,7 @@ it('refuses a chart that would mislead', function (array $rows, bool $truncated,
     'a negative slice' => [[['month' => 'Jan', 'sales' => '-1'], ['month' => 'Feb', 'sales' => null]], false, ['type' => 'pie'], 'zero or more: sales'],
     'a flow that comes back' => [[['from' => 'A', 'to' => 'B', 'sales' => 1], ['from' => 'B', 'to' => 'A', 'sales' => 1]], false, ['type' => 'sankey', 'x' => 'from', 'series_by' => 'to'], 'lead back to themselves: A, B'],
     'a funnel where nothing drops out' => [[['month' => 'Placed', 'sales' => 3], ['month' => 'Shipped', 'sales' => '3.0']], false, ['type' => 'funnel'], 'same figure'],
-    'a type without what it needs' => [[['month' => 'Jan', 'sales' => 1]], false, ['type' => 'combo'], 'A combo chart also needs: lines'],
+    'a type without what it needs' => [[['month' => 'Jan', 'sales' => 1]], false, ['type' => 'combo'], 'A combo chart also needs: lines. For a combo, the series drawn as lines.'],
     'a second scale that may hide another unit' => [[['month' => 'Jan', 'sales' => 1, 'orders' => 2]], false, ['y' => ['sales', 'orders'], 'right_axis' => ['Orders']], 'no series Orders'],
 ]);
 
@@ -139,4 +139,18 @@ it('only draws results of its own conversation', function () {
     storeTable(Conversation::factory()->create(), [['month' => 'Jan', 'sales' => 1]]);
 
     expect(fn () => ($this->showChart)([]))->toThrow(RuntimeException::class, 'No query result has the resultId "abc123"');
+});
+
+it('draws a waterfall whose steps lead from one total to the other', function () {
+    storeTable($this->conversation, $rows = [
+        ['step' => 'Budget', 'amount' => 100.4, 'is_total' => 'yes'],
+        ['step' => 'Sales', 'amount' => -30.2, 'is_total' => 'no'],
+        ['step' => 'Salaries', 'amount' => 10.1, 'is_total' => 'no'],
+        ['step' => 'Actual', 'amount' => 80.4, 'is_total' => 'yes'],
+    ]);
+    $waterfall = ['type' => 'waterfall', 'x' => 'step', 'y' => ['amount'], 'totals' => 'is_total'];
+
+    expect(array_column(($this->showChart)($waterfall)['chart']['points'], 'isTotal'))->toBe([true, false, false, true])
+        ->and(fn () => ($this->showChart)([...$waterfall, 'result_id' => null, 'figures' => ['columns' => array_keys($rows[0]), 'rows' => array_map(array_values(...), array_map(fn (array $row) => array_map(strval(...), $row), [$rows[0], $rows[1], $rows[3]]))]]))
+        ->toThrow(RuntimeException::class, 'The steps before Actual lead to 70.2');
 });

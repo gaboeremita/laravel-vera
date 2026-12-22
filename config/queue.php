@@ -50,7 +50,7 @@ return [
             'connection' => env('DB_QUEUE_CONNECTION'),
             'table' => env('DB_QUEUE_TABLE', 'jobs'),
             'queue' => 'subagents',
-            'retry_after' => config('agent.subagent_timeout') + 60,
+            'retry_after' => config('agent.subagent_timeout') + config('agent.subagent_grace') + 60,
             'after_commit' => false,
         ],
 

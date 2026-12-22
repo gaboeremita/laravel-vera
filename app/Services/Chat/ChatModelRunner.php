@@ -6,6 +6,7 @@ use App\Contracts\AgentTool;
 use App\Contracts\GivenByProvider;
 use App\Contracts\RecordsAgentRun;
 use App\DTOs\ModelRunResult;
+use App\DTOs\RunAllowance;
 use App\Exceptions\ProviderFailed;
 use App\Models\Ai\AiModel;
 use App\Models\Assistants\Assistant;
@@ -25,7 +26,7 @@ class ChatModelRunner
      *
      * @throws ProviderFailed
      */
-    public function run(Assistant $assistant, ?AiModel $aiModel, array $messages, RecordsAgentRun $recorder, array $tools = []): ModelRunResult
+    public function run(Assistant $assistant, ?AiModel $aiModel, array $messages, RecordsAgentRun $recorder, array $tools = [], RunAllowance $allowance = new RunAllowance): ModelRunResult
     {
         $llm = $this->llmManager->forModel($aiModel);
         $tools = $this->pickedFor($assistant, $tools);
@@ -35,6 +36,7 @@ class ChatModelRunner
                 assistant: $assistant,
                 messages: $messages,
                 recorder: $recorder,
+                allowance: $allowance,
             );
         }
 

@@ -73,6 +73,22 @@ erDiagram
 
 The four types have the same shape: a provider belongs to a user and has many models. API keys are encrypted. `videos` holds emotion videos and generated ones; the generation columns are empty on emotion videos.
 
+## MCP servers, tools and subagents
+
+```mermaid
+erDiagram
+    users ||--o{ mcp_servers : user_id
+    mcp_servers ||--o{ assistant_mcp_server : mcp_server_id
+    assistants ||--o{ assistant_mcp_server : assistant_id
+    assistants ||--o{ tools : assistant_id
+    assistant_mcp_server |o--o{ tools : assistant_mcp_server_id
+    assistant_mcp_server ||--o{ skills : assistant_mcp_server_id
+    messages ||--o{ subagents : message_id
+    ai_models |o--o{ subagents : ai_model_id
+```
+
+`tools` and `skills` hold the names of what the user picked for an assistant. A tool without a connection is one of VERA's own. `subagents` holds the work an assistant handed over to answer a message, and those started together share their `run`. A paused one keeps the messages it can go on from.
+
 ## Discord
 
 ```mermaid

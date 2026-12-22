@@ -11,21 +11,25 @@ use App\Prompts\Subagents\StartSubagentsToolPrompt;
 
 class StartSubagentsTool extends SubagentTool
 {
+    public const string NAME = 'start_subagents';
+
     /**
      * @param  Message  $question  the user's message being answered
      * @param  AiModel  $aiModel  the assistant's own model
      * @param  ?AiModel  $easyTasksModel  the one for easy tasks, when the user picked one
+     * @param  int  $remaining  how many more the question can have
      */
     public function __construct(
         private readonly StartSubagents $startSubagents,
         private readonly Message $question,
         private readonly AiModel $aiModel,
         private readonly ?AiModel $easyTasksModel,
+        private readonly int $remaining,
     ) {}
 
     public function name(): string
     {
-        return 'start_subagents';
+        return self::NAME;
     }
 
     public function description(): string
@@ -42,7 +46,7 @@ class StartSubagentsTool extends SubagentTool
                 'tasks' => [
                     'type' => 'array',
                     'description' => StartSubagentsToolPrompt::TASKS,
-                    'maxItems' => config('agent.max_subagents'),
+                    'maxItems' => $this->remaining,
                     'items' => [
                         'type' => 'object',
                         'properties' => [
@@ -64,7 +68,7 @@ class StartSubagentsTool extends SubagentTool
     protected function rules(): array
     {
         return [
-            'tasks' => ['required', 'list', 'max:'.config('agent.max_subagents')],
+            'tasks' => ['required', 'list', "max:{$this->remaining}"],
             'tasks.*.title' => ['required', 'string'],
             'tasks.*.goal' => ['required', 'string'],
             'tasks.*.expected_result' => ['required', 'string'],

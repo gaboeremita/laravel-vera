@@ -4,10 +4,12 @@ import VoiceInstructionsBlock from "./VoiceInstructionsBlock";
 import AgentToolCallsTrace from "./AgentToolCallsTrace";
 import VoiceMessagePlayer from "./VoiceMessagePlayer";
 import MessageVideo from "./MessageVideo";
-import Markdown from '../common/Markdown.jsx';
+import ReplyText from './ReplyText.jsx';
 import veraAvatar from '../../../images/vera-avatar.png';
 import { underlinedParts } from '../../utils/termHighlights.js';
 import { formatUsage } from '../../utils/usage.js';
+
+const NO_CHARTS = [];
 
 function InlineText({ text }) {
     if (!text) return null;
@@ -49,7 +51,7 @@ function InlineText({ text }) {
     return <>{parts}</>;
 }
 
-function ChatMessage({ msg, assistantName = 'ASSISTANT' }) {
+function ChatMessage({ msg, assistantName = 'ASSISTANT', charts = NO_CHARTS }) {
     const isAssistant = msg.role === 'assistant';
 
     return (
@@ -83,7 +85,7 @@ function ChatMessage({ msg, assistantName = 'ASSISTANT' }) {
 
             <div className={`mt-0.5 text-sm ${isAssistant ? 'text-fg-1' : 'text-fg-2'}`}>
                 {isAssistant ? (
-                    <Markdown>{msg.content}</Markdown>
+                    <ReplyText content={msg.content} charts={charts} />
                 ) : (
                     <p className="whitespace-pre-wrap">
                         {msg.underlines ? (

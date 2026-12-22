@@ -8,6 +8,7 @@ enum ChartType: string
     case Bar = 'bar';
     case Area = 'area';
     case Combo = 'combo';
+    case Waterfall = 'waterfall';
     case Scatter = 'scatter';
     case Bubble = 'bubble';
     case Pie = 'pie';
@@ -34,6 +35,7 @@ enum ChartType: string
             self::Bar => ['series_by', 'stacked', 'horizontal', ...$secondScale, ...$reference],
             self::Area => ['series_by', 'stacked', ...$secondScale, ...$reference],
             self::Combo => ['series_by', 'stacked', 'lines', ...$secondScale, ...$reference],
+            self::Waterfall => ['totals'],
             self::Scatter => ['series_by', 'point_name', ...$reference],
             self::Bubble => ['series_by', 'point_name', 'size', ...$reference],
             self::RadialBar => $reference,
@@ -59,6 +61,7 @@ enum ChartType: string
     {
         return match ($this) {
             self::Combo => ['lines'],
+            self::Waterfall => ['totals'],
             self::Bubble => ['size'],
             self::Sunburst, self::Sankey => ['series_by'],
             default => [],
@@ -75,11 +78,12 @@ enum ChartType: string
 
     /**
      * Whether the points of a series add up to a total. The steps of a funnel
-     * contain each other, and the scores of a radar measure different things.
+     * contain each other, the totals of a waterfall contain its steps, and the
+     * scores of a radar measure different things.
      */
     public function addsUp(): bool
     {
-        return ! $this->placesDots() && ! in_array($this, [self::Funnel, self::Radar]);
+        return ! $this->placesDots() && ! in_array($this, [self::Waterfall, self::Funnel, self::Radar]);
     }
 
     /**

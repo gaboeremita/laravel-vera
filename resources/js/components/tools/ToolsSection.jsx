@@ -17,7 +17,7 @@ const NO_TOOLS = [];
 function serverToolsNote(listed, isConnected) {
 	if (!listed) return <p className="text-fg-3 text-xs cursor-effect">Loading tools...</p>;
 	if (listed.error) return <p className="text-danger text-xs">Couldn&apos;t load the server&apos;s tools: {listed.error}</p>;
-	if (listed.tools.length > 0) return null;
+	if (listed.tools.length > 0 || listed.skills.length > 0) return null;
 	return (
 		<p className="text-fg-3 text-xs">
 			{isConnected ? 'This server has no tools for them.' : 'This server lists its tools once they are connected. They start with all of them, and you can untick some after saving.'}
@@ -53,7 +53,9 @@ export default function ToolsSection({ details, onChange, isNpc, assistantId = n
 			name: server.name,
 			serverId: server.id,
 			tools: connection.wanted ? listed?.tools ?? NO_TOOLS : NO_TOOLS,
-			groups: NO_TOOLS,
+			groups: connection.wanted && listed?.skills?.length > 0
+				? [{ key: `mcp-${server.id}-skills`, name: 'Skills', serverId: server.id, kind: 'skills', tools: listed.skills, groups: NO_TOOLS, intro: <p className="text-fg-3 text-xs">Tested methods they open when a question needs one. The code of a skill runs in an isolated container and can only read data.</p> }]
+				: NO_TOOLS,
 			intro: (
 				<>
 					<McpServerRoleChecklist
@@ -83,9 +85,9 @@ export default function ToolsSection({ details, onChange, isNpc, assistantId = n
 		}] : []),
 	];
 
-	const isPicked = ({ name, serverId }) => (serverId === null
+	const isPicked = ({ name, serverId, kind }) => (serverId === null
 		? (details.tools ?? startingTools).includes(name)
-		: pickedFromServer(details.mcpConnections[serverId], serverTools[serverId]).includes(name));
+		: pickedFromServer(details.mcpConnections[serverId], serverTools[serverId], kind).includes(name));
 	const pick = (tools, checked) => onChange((current) => withPickedTools(current, tools, checked, { startingTools, serverTools }));
 
 	return (

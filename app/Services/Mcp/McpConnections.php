@@ -20,7 +20,7 @@ class McpConnections
     public function __construct(private readonly McpClientFactory $clients) {}
 
     /**
-     * @var array<int, array{connected: list<array{server: AssistantMcpServer, client: Client}>, unreachable: list<AssistantMcpServer>}>
+     * @var array<int, array{connected: list<array{server: AssistantMcpServer, client: McpClient}>, unreachable: list<AssistantMcpServer>}>
      */
     private array $connections = [];
 
@@ -30,9 +30,14 @@ class McpConnections
     private array $tools = [];
 
     /**
+     * @var array<int, Collection<int, array<string, mixed>>>
+     */
+    private array $skills = [];
+
+    /**
      * The assistant's servers that answered.
      *
-     * @return list<array{server: AssistantMcpServer, client: Client}>
+     * @return list<array{server: AssistantMcpServer, client: McpClient}>
      */
     public function forAssistant(Assistant $assistant): array
     {
@@ -61,7 +66,17 @@ class McpConnections
     }
 
     /**
-     * @return array{connected: list<array{server: AssistantMcpServer, client: Client}>, unreachable: list<AssistantMcpServer>}
+     * The skills a connected server lists, asked for once.
+     *
+     * @return Collection<int, array<string, mixed>>
+     */
+    public function skillsOf(McpClient $client): Collection
+    {
+        return $this->skills[spl_object_id($client)] ??= $client->skills();
+    }
+
+    /**
+     * @return array{connected: list<array{server: AssistantMcpServer, client: McpClient}>, unreachable: list<AssistantMcpServer>}
      */
     private function connect(Assistant $assistant): array
     {

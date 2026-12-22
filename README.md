@@ -10,6 +10,7 @@ VERA lets you configure AI assistants and talk with them in the web app, Discord
 
 - **Agent mode** lets an assistant call tools over several steps. You pick the tools each one can use.
 - **MCP servers** give agents the tools and data of other systems, such as a company's database.
+- **Skills** teach agents tested methods, with their own guides and code, such as comparing a budget with the results.
 - **Subagents** study the parts of a large question at the same time, in the background, and a **reviewer** checks an answer before you get it.
 - **Programs** let an agent calculate in Python, in an isolated container.
 - **Charts** show data from a tool or a program, or figures you type.
@@ -189,11 +190,13 @@ An assistant's mode is chosen on their edit page. In **assistant** mode they ans
 
 - `get_current_datetime`: the date and time
 - `basic_calculator`: arithmetic
+- `search_documents`: entries of their [archive](#archive), beyond the ones each message brings
 - `ask_user`: questions for you, on a card with a field for your answer (text, a number, a date or a period) and, when there is something to suggest, options
 - `generate_image` and `generate_video`: images and videos
 - `change_background`: the background of a 3D avatar
-- `show_chart`: charts of your figures or of data a tool returned (line, area, bar, bars with lines, scatter, bubble, pie, donut, funnel, treemap, sunburst, radar, radial bar and sankey), with the figures also in a table
+- `show_chart`: charts of your figures or of data a tool returned (line, area, bar, bars with lines, waterfall, scatter, bubble, pie, donut, funnel, treemap, sunburst, radar, radial bar and sankey), with the figures also in a table
 - `run_program`: [programs](#programs) for calculations
+- `open_skill`: the [skills](#skills) of their MCP servers
 - `start_subagents` and `request_review`: [subagents](#subagents)
 
 Agent mode needs a selected LLM with **Supports Tool Calling**; without one, a message returns an error. The `AGENT_*` settings control the number of steps, the timeout and the retries. See [ARCHITECTURE.md → Agent Mode](./ARCHITECTURE.md#agent-mode--image-generation).
@@ -217,11 +220,21 @@ A new assistant starts with none of VERA's tools ticked, and a new NPC with Feel
 An [MCP](https://modelcontextprotocol.io) server gives agents the tools of another system, such as a company's database.
 
 1. **Add the server** on the MCP Servers page, with a name, the full address of its MCP endpoint (such as `http://localhost:3000/mcp`) and a token if it needs one. Saving connects to it and shows what it offers.
-2. **Connect an assistant or NPC** in agent mode: tick "Connect to this server" under "MCP servers" in their [Tools](#tools) section. All the server's tools start ticked.
+2. **Connect an assistant or NPC** in agent mode: tick "Connect to this server" under "MCP servers" in their [Tools](#tools) section. All the server's tools and [skills](#skills) start ticked.
 
 A server can manage its own assistants. Connecting to one also asks for the roles the assistant has there, and the changes they request on it wait for your approval on a card in the chat.
 
 When a server can't be reached, the assistant is told, so they can say that its data is missing. See [ARCHITECTURE.md → MCP Servers](./ARCHITECTURE.md#mcp-servers).
+
+### Skills
+
+A skill is a tested method for one kind of work: instructions, guides and Python code that an MCP server provides. An assistant opens it when your question needs it and works the way it says.
+
+1. [Add the server](#mcp-servers) and connect the assistant to it.
+2. Tick the skills under the server's name in the assistant's [Tools](#tools) section.
+3. Tick "Run programs" too, so the assistant can use the code of the skill, and "Subagents" and "Reviewer" for skills that share out the work.
+
+Ticking a skill lets its code run without asking you each time, including after the server changes it. The code runs like any other [program](#programs), in an isolated container that can only read data. See [ARCHITECTURE.md → Skills](./ARCHITECTURE.md#skills).
 
 ### Programs
 
@@ -237,7 +250,7 @@ An assistant in agent mode can write and run Python programs, for answers that t
 
 If several versions of Docker are installed, set `AGENT_DOCKER_BINARY` to the full path of the one to use, such as `/usr/local/bin/docker`.
 
-Each program runs in a new container without network, access to your files or administrator rights. Its limits are in `.env`:
+Programs run in a container without network, access to your files or administrator rights. What a program loads stays for the next ones, until the reply or the subagent ends. An assistant can also share a program that loads data, and then it runs for each of their subagents and for the reviewer before they start. The limits are in `.env`:
 
 | Setting | Limits | Default |
 |---|---|---|
@@ -245,20 +258,21 @@ Each program runs in a new container without network, access to your files or ad
 | `AGENT_PROGRAM_MEMORY` | Megabytes of memory | 512 |
 | `AGENT_PROGRAM_CPUS` | CPUs | 1 |
 | `AGENT_PROGRAM_PROCESSES` | Processes | 64 |
-| `AGENT_PROGRAM_OUTPUT` | Characters it can return | 30000 |
+| `AGENT_PROGRAM_OUTPUT` | Characters it can print, and characters of its result | 30000 |
+| `AGENT_SHOWN_TABLE` | Characters of a table the model reads. Charts and programs use the whole table | 6000 |
 
 On a public server, containers need stronger isolation, because they share the server's kernel and whoever can use Docker can control the server. See [ARCHITECTURE.md → Programs](./ARCHITECTURE.md#programs).
 
 ### Subagents
 
-An assistant in agent mode can split a large question among subagents: separate workers that each investigate one part in the background while you keep chatting. When the last one finishes, the assistant continues on their own with what they found. They can also have an answer checked by a reviewer, which looks the figures up again. Both work in the web chat, outside worlds.
+An assistant in agent mode can split a large question among subagents: separate workers that each investigate one part in the background while you keep chatting. When the last one finishes, the assistant continues on their own with what they found, and can start more when something is still open. They can also have an answer checked by a reviewer, which looks the figures up again. Both work in the web chat, outside worlds.
 
 - **Turning them on**: tick "Subagents" and "Reviewer" in the Tools section of the assistant's page.
 - **Model for easy tasks**: optional, on the same page. The assistant uses it for tasks that only find, list or extract data. The rest run on the assistant's own model.
-- **What they can use**: the date, the calculator, [programs](#programs) if the assistant has them, the archives, and the tools of the assistant's MCP servers that the server marks as read-only.
+- **What they can use**: the date, the archives, and the tools of the assistant's MCP servers that the server marks as read-only. If the assistant has [programs](#programs), subagents use those tools inside their programs, which takes fewer steps. Otherwise they call them directly and have the calculator.
 - **In the chat**: a card per subagent shows its task, model, steps, findings and token use, and a button stops it.
 
-An assistant can start up to `AGENT_MAX_SUBAGENTS` (25) for a message, and each one can run for `AGENT_SUBAGENT_TIMEOUT` seconds (900).
+An assistant can start up to `AGENT_MAX_SUBAGENTS` (25) for a message. A subagent that uses its `AGENT_LONG_TASK_STEP_LIMIT` steps (50) or its `AGENT_SUBAGENT_TIMEOUT` seconds (900) pauses, and its card shows what it has. You can let it go on, with `AGENT_EXTRA_STEPS` more steps (25) or the same time again, or finish with what it has. The assistant waits for your answer, and a notice asks for it on the other pages. When the assistant runs out, their reply says so and shows a button to continue.
 
 Each subagent makes its own model calls, so a question that uses them costs several times more. They need one command running, which `composer run dev` includes:
 

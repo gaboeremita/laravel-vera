@@ -7,11 +7,11 @@ export async function loadToolGroups() {
 	return readJson(await api.get(route('tools.index')));
 }
 
-/** The tools a server lists, and the ones picked for an assistant connected to it. */
+/** The tools and skills a server lists, and the ones `picked` for an assistant connected to it. */
 export async function loadMcpServerTools(server, assistantId, isConnected) {
 	return isConnected
 		? readJson(await api.get(route('assistants.mcp-servers.tools.index', { assistant: assistantId, mcpServer: server.id })))
-		: { tools: await readJson(await api.post(route('mcp-servers.tools.load'), mcpServerAddress(server, false))), picked: null };
+		: readJson(await api.post(route('mcp-servers.tools.load'), mcpServerAddress(server, false)));
 }
 
 /** The names of the tools of a group and of every group inside it. */
@@ -24,9 +24,9 @@ export function startingToolNames(groups, isNpc) {
 	return isNpc ? groups.filter((group) => group.npcsStartWithIt).flatMap(toolNamesIn) : [];
 }
 
-/** Every tool of a group and of the groups inside it, each with the `serverId` of its MCP server, null for VERA's own. */
-export function toolsIn({ tools, groups, serverId = null }) {
-	return [...tools.map((tool) => ({ ...tool, serverId })), ...groups.flatMap(toolsIn)];
+/** Every tool of a group and of the groups inside it, each with the `serverId` of its MCP server, null for VERA's own, and its `kind`: tools or skills. */
+export function toolsIn({ tools, groups, serverId = null, kind = 'tools' }) {
+	return [...tools.map((tool) => ({ ...tool, serverId, kind })), ...groups.flatMap(toolsIn)];
 }
 
 /** The names with others added, or taken away. */
@@ -35,11 +35,12 @@ export function withNames(names, changed, isPicked) {
 }
 
 /**
- * The names picked from an MCP server: the ones picked in the form, else the
- * saved ones, else all of them, which a new connection starts with.
+ * The names of the tools, or the skills, picked from an MCP server: the ones
+ * picked in the form, else the saved ones, else all of them, which a new
+ * connection starts with.
  */
-export function pickedFromServer(connection, listed) {
-	return connection?.tools ?? listed.picked ?? listed.tools.map((tool) => tool.name);
+export function pickedFromServer(connection, listed, kind) {
+	return connection?.[kind] ?? listed.picked?.[kind] ?? listed[kind].map((tool) => tool.name);
 }
 
 /**
@@ -49,19 +50,23 @@ export function pickedFromServer(connection, listed) {
  */
 export function withPickedTools(details, tools, isPicked, { startingTools, serverTools }) {
 	const own = tools.filter((tool) => tool.serverId === null).map((tool) => tool.name);
-	const serverIds = [...new Set(tools.map((tool) => tool.serverId).filter((serverId) => serverId !== null))];
+	const ofServers = tools.filter((tool) => tool.serverId !== null);
+	const picksOf = (serverId) => Object.entries(Object.groupBy(ofServers.filter((tool) => tool.serverId === serverId), ({ kind }) => kind))
+		.map(([kind, changed]) => [kind, withNames(pickedFromServer(details.mcpConnections[serverId], serverTools[serverId], kind), changed.map(({ name }) => name), isPicked)]);
 
 	return {
 		...(own.length > 0 && { tools: withNames(details.tools ?? startingTools, own, isPicked) }),
-		...(serverIds.length > 0 && {
+		...(ofServers.length > 0 && {
 			mcpConnections: {
 				...details.mcpConnections,
-				...Object.fromEntries(serverIds.map((serverId) => {
-					const connection = details.mcpConnections[serverId];
-					const names = tools.filter((tool) => tool.serverId === serverId).map((tool) => tool.name);
-					return [serverId, { ...connection, tools: withNames(pickedFromServer(connection, serverTools[serverId]), names, isPicked) }];
-				})),
+				...Object.fromEntries(ofServers.map(({ serverId }) => [serverId, { ...details.mcpConnections[serverId], ...Object.fromEntries(picksOf(serverId)) }])),
 			},
 		}),
 	};
+}
+
+/** The names of the tools an agent called, in the order it first used them, with how many times when it was more than once. */
+export function calledToolNames(toolCalls) {
+	return Object.entries(Object.groupBy(toolCalls, ({ name }) => name))
+		.map(([name, calls]) => (calls.length > 1 ? `${name} ×${calls.length}` : name));
 }

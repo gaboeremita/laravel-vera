@@ -58,6 +58,45 @@ class DataTable
     }
 
     /**
+     * The table as lines of values separated by commas, cut after the last row
+     * that fits, with a note that says what is missing.
+     */
+    public function toText(int $characters): string
+    {
+        $text = self::line($this->columns);
+        $shown = 0;
+
+        foreach ($this->rows as $row) {
+            $line = self::line(array_map(fn (string $column) => $row[$column] ?? null, $this->columns));
+
+            if (mb_strlen($text) + mb_strlen($line) > $characters) {
+                break;
+            }
+
+            $text .= $line;
+            $shown++;
+        }
+
+        $total = count($this->rows);
+
+        return trim($text
+            .($shown < $total ? "\nThese are the first {$shown} of {$total} rows. A program can load all of them by the resultId." : '')
+            .($this->isTruncated ? "\nThe tool cut its result after {$total} rows, and more match." : ''));
+    }
+
+    /**
+     * @param  list<mixed>  $values
+     */
+    private static function line(array $values): string
+    {
+        $file = fopen('php://memory', 'r+');
+        fputcsv($file, array_map(fn (mixed $value) => is_string($value) || $value === null ? $value : json_encode($value), $values), escape: '');
+        rewind($file);
+
+        return stream_get_contents($file);
+    }
+
+    /**
      * Whether a column has values and all of them are numbers. Databases may send theirs as text.
      */
     public function isNumeric(string $column): bool

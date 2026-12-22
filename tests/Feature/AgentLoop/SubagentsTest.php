@@ -1,9 +1,11 @@
 <?php
 
 use App\Enums\MessageSource;
+use App\Enums\RunLimit;
 use App\Enums\SubagentKind;
 use App\Enums\SubagentStatus;
 use App\Events\ConversationContinued;
+use App\Events\SubagentPaused;
 use App\Jobs\ContinueAfterSubagents;
 use App\Jobs\RunSubagent;
 use App\Models\Ai\AiModel;
@@ -13,6 +15,7 @@ use App\Models\Conversations\Subagent;
 use App\Models\Mcp\McpServer;
 use App\Models\Settings;
 use App\Models\User;
+use App\Services\AgentLoop\Tools\RunProgramTool;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Queue\MaxAttemptsExceededException;
 use Illuminate\Queue\TimeoutExceededException;
@@ -61,7 +64,8 @@ it('queues a subagent per task on the model that fits it and ends the turn', fun
     ask($this, $user, $assistant, $conversation)->assertSuccessful()->assertJsonPath('content', 'I am looking into it.');
 
     expect(Subagent::orderBy('id')->pluck('ai_model_id')->all())->toBe([$easyModel->id, $ownModel->id]);
-    Bus::assertBatched(fn ($batch) => $batch->jobs->count() === 2 && $batch->connection() === 'subagents' && $batch->allowsFailures());
+    Bus::assertDispatchedTimes(RunSubagent::class, 2);
+    Bus::assertDispatched(fn (RunSubagent $job) => $job->connection === 'subagents');
 });
 
 it('starts none when there are more tasks than allowed', function () {
@@ -79,20 +83,113 @@ it('starts none when there are more tasks than allowed', function () {
     Bus::assertNothingBatched();
 });
 
-it('gives a subagent only the tools that read', function () {
+it('gives a subagent only the tools that read, inside its programs when the assistant can run them', function (bool $canRunPrograms, array $names) {
+    Bus::fake([ContinueAfterSubagents::class]);
     [$user, $assistant, $conversation] = setUpAgentAssistant();
     $server = McpServer::factory()->for($user)->create(['name' => 'Office', 'url' => 'https://fake-mcp.test/mcp', 'capabilities' => ['tools' => []]]);
     $server->assistantMcpServers()->create(['assistant_id' => $assistant->id])->tools()->createMany([['name' => 'read_page'], ['name' => 'send_page']]);
     fakeMcpServer($server->url, ['tools' => []], ['read_page', 'send_page'], readOnlyToolNames: ['read_page']);
-    fakeTurn(toolCallResponse('call_1', 'basic_calculator', ['expression' => '2 + 2']), finalAnswerResponse('It is 4.'));
+    if (! $canRunPrograms) {
+        $assistant->tools()->where('name', RunProgramTool::NAME)->delete();
+    }
+    fakeTurn(toolCallResponse('call_1', 'get_current_datetime', []), finalAnswerResponse('It is Monday.'));
     $subagent = finishedSubagent($conversation, ['status' => SubagentStatus::Waiting, 'findings' => null, 'ai_model_id' => AiModel::sole()->id]);
 
     app()->call([new RunSubagent($subagent), 'handle']);
 
     $tools = collect(Http::recorded())->first(fn ($record) => str_contains($record[0]->url(), 'fake-llm.test'))[0]['tools'];
-    expect(array_column(array_column($tools, 'function'), 'name'))->toBe(['get_current_datetime', 'basic_calculator', 'run_program', 'office__read_page'])
-        ->and($subagent->fresh())->status->toBe(SubagentStatus::Done)->findings->toBe('It is 4.')->tool_calls->toHaveCount(1)
+    expect(array_column(array_column($tools, 'function'), 'name'))->toBe($names)
+        ->and(json_encode($tools))->toContain('office__read_page')->not->toContain('office__send_page')
+        ->and($subagent->fresh())->status->toBe(SubagentStatus::Done)->findings->toBe('It is Monday.')->tool_calls->toHaveCount(1)
         ->and($conversation->messages()->count())->toBe(1);
+})->with([
+    'with programs' => [true, ['get_current_datetime', 'run_program']],
+    'without programs' => [false, ['get_current_datetime', 'basic_calculator', 'office__read_page']],
+]);
+
+function pausedAtSteps(Conversation $conversation): Subagent
+{
+    config(['agent.step_limit' => 1, 'agent.long_task_step_limit' => 2, 'agent.extra_steps' => 2]);
+    $lookup = toolCallResponse('call_1', 'get_current_datetime', []);
+    fakeTurn($lookup, $lookup, finalAnswerResponse('So far it is 4.'), $lookup, finalAnswerResponse('It is 4.'));
+    $subagent = finishedSubagent($conversation, ['status' => SubagentStatus::Waiting, 'findings' => null, 'ai_model_id' => AiModel::sole()->id]);
+    app()->call([new RunSubagent($subagent), 'handle']);
+
+    return $subagent->refresh();
+}
+
+it('pauses a subagent that used the steps of a long task and lets the user answer once', function () {
+    Bus::fake([ContinueAfterSubagents::class]);
+    Event::fake([SubagentPaused::class]);
+    [$user, $assistant, $conversation] = setUpAgentAssistant();
+    $subagent = pausedAtSteps($conversation);
+    $parameters = ['assistant' => $assistant->id, 'conversation' => $conversation->id, 'subagent' => $subagent->id];
+
+    expect($subagent)->status->toBe(SubagentStatus::Paused)->tool_calls->toHaveCount(2)->findings->toBe('So far it is 4.');
+    Event::assertDispatched(SubagentPaused::class);
+    Bus::assertNotDispatched(ContinueAfterSubagents::class);
+
+    $this->actingAs($user)->postJson(route('conversations.subagents.resume', $parameters))->assertJsonPath('status', 'done')->assertJsonPath('findings', 'It is 4.');
+    $this->postJson(route('conversations.subagents.resume', $parameters));
+
+    $sent = collect(Http::recorded()[3][0]['messages']);
+    expect($sent->where('role', 'tool'))->toHaveCount(2)
+        ->and($sent->last()['content'])->toContain('go on with the task')
+        ->and($subagent->fresh())->tool_calls->toHaveCount(3)->messages->toBeNull();
+    Http::assertSentCount(5);
+    Bus::assertDispatchedTimes(ContinueAfterSubagents::class, 1);
+});
+
+it('shows a subagent the programs shared for its question', function () {
+    Bus::fake([ContinueAfterSubagents::class]);
+    [, , $conversation] = setUpAgentAssistant();
+    $shared = fn (string $code, array $result) => $conversation->messages()->create(['role' => 'tool_call', 'tool_calls' => [['id' => 'call_1', 'name' => RunProgramTool::NAME, 'arguments' => ['code' => $code, 'share' => true], 'result' => $result, 'error' => null]]]);
+    $shared('of_an_earlier_question = 1', ['printed' => '1']);
+    $subagent = finishedSubagent($conversation, ['status' => SubagentStatus::Waiting, 'findings' => null, 'ai_model_id' => AiModel::sole()->id]);
+    $shared('failed = 1 / 0', ['error' => 'ZeroDivisionError']);
+    $shared('sales = load()', ['printed' => 'North, South']);
+    fakeTurn(finalAnswerResponse('Sales fell.'));
+
+    app()->call([new RunSubagent($subagent), 'handle']);
+
+    expect(promptOfRequest())->toContain('sales = load()', 'North, South')->not->toContain('of_an_earlier_question')->not->toContain('failed = 1');
+});
+
+it('gives the assistant what a paused subagent has, marked as incomplete', function () {
+    [$user, $assistant, $conversation] = setUpAgentAssistant();
+    $subagent = finishedSubagent($conversation, ['status' => SubagentStatus::Paused, 'limit_reached' => RunLimit::Time]);
+    fakeTurn(finalAnswerResponse('Profit fell because costs rose.'));
+
+    $this->actingAs($user)->postJson(route('conversations.subagents.finish', ['assistant' => $assistant->id, 'conversation' => $conversation->id, 'subagent' => $subagent->id]))->assertJsonPath('status', 'done');
+
+    expect(promptOfRequest())->toContain("Costs rose by 12%.\n\nIt stopped after using all the time it had, so these findings are incomplete.");
+});
+
+it('pauses a subagent whose time is over before its next step', function () {
+    [, , $conversation] = setUpAgentAssistant();
+    $subagent = finishedSubagent($conversation, ['status' => SubagentStatus::Waiting, 'findings' => null, 'ai_model_id' => AiModel::sole()->id]);
+    Http::fake(['fake-llm.test/*' => function () {
+        $this->travel(config('agent.subagent_timeout') + 1)->seconds();
+
+        return Http::response(count(Http::recorded()) === 0 ? toolCallResponse('call_1', 'basic_calculator', ['expression' => '2 + 2']) : finalAnswerResponse('Nothing yet.'));
+    }]);
+
+    app()->call([new RunSubagent($subagent), 'handle']);
+
+    expect($subagent->fresh())->status->toBe(SubagentStatus::Paused)->limit_reached->toBe(RunLimit::Time)->tool_calls->toBe([]);
+});
+
+it('continues only once every subagent of the run has finished', function () {
+    Bus::fake();
+    [, , $conversation] = setUpAgentAssistant();
+    $first = finishedSubagent($conversation, ['status' => SubagentStatus::Working]);
+    $second = Subagent::factory()->for($first->message)->create(['status' => SubagentStatus::Paused, 'run' => $first->run]);
+
+    $first->moveTo(SubagentStatus::Done);
+    Bus::assertNotDispatched(ContinueAfterSubagents::class);
+
+    $second->moveTo(SubagentStatus::Stopped);
+    Bus::assertDispatchedTimes(ContinueAfterSubagents::class, 1);
 });
 
 it('stops a subagent before its next tool call', function () {
@@ -110,6 +207,16 @@ it('stops a subagent before its next tool call', function () {
     expect($subagent->fresh())->status->toBe(SubagentStatus::Stopped)->tool_calls->toBe([]);
 });
 
+it('lets the assistant start more after the findings, up to the maximum for the message', function (int $maximum, bool $canStartMore) {
+    config(['agent.max_subagents' => $maximum]);
+    [, , $conversation] = setUpAgentAssistant();
+    fakeTurn(finalAnswerResponse('Profit fell because costs rose.'));
+
+    continueAfter(finishedSubagent($conversation));
+
+    expect(in_array('start_subagents', offeredToolNames(), true))->toBe($canStartMore);
+})->with(['room for one more' => [2, true], 'none left' => [1, false]]);
+
 it('answers from the findings, which the user does not see', function () {
     Event::fake([ConversationContinued::class]);
     [$user, $assistant, $conversation] = setUpAgentAssistant();
@@ -119,7 +226,7 @@ it('answers from the findings, which the user does not see', function () {
     continueAfter($subagent);
 
     expect(promptOfRequest())->toContain('Costs rose by 12%.')
-        ->and(offeredToolNames())->toContain('request_review')->not->toContain('start_subagents')
+        ->and(offeredToolNames())->toContain('request_review')
         ->and($conversation->messages()->where('source', MessageSource::Subagents)->count())->toBe(1);
     $messages = $this->actingAs($user)->getJson(route('conversations.show', ['assistant' => $assistant->id, 'conversation' => $conversation->id]))->json('messages');
     expect(array_column($messages, 'content'))->toBe(['Why did profit fall?', 'Profit fell because costs rose.']);
@@ -127,6 +234,7 @@ it('answers from the findings, which the user does not see', function () {
 });
 
 it('keeps why a subagent failed', function (MaxAttemptsExceededException $exception, string $error) {
+    Bus::fake([ContinueAfterSubagents::class]);
     [, , $conversation] = setUpAgentAssistant();
     $subagent = finishedSubagent($conversation, ['status' => SubagentStatus::Working, 'findings' => null]);
 
@@ -134,17 +242,27 @@ it('keeps why a subagent failed', function (MaxAttemptsExceededException $except
 
     expect($subagent->fresh())->status->toBe(SubagentStatus::Failed)->error->toBe($error);
 })->with([
-    'out of time' => [new TimeoutExceededException, 'It ran out of time after 900 seconds.'],
+    'out of time' => [new TimeoutExceededException, 'It ran out of time after 1500 seconds.'],
     'its process was killed' => [new MaxAttemptsExceededException, 'It was interrupted before it finished.'],
 ]);
 
-it('starts nothing more after the review', function () {
+it('can start more after the review, which it gets once', function () {
     [, , $conversation] = setUpAgentAssistant();
     fakeTurn(finalAnswerResponse('Checked: costs rose.'));
 
     continueAfter(finishedSubagent($conversation, ['kind' => SubagentKind::Reviewer]));
 
-    expect(offeredToolNames())->not->toContain('request_review')->not->toContain('start_subagents');
+    expect(offeredToolNames())->toContain('start_subagents')->not->toContain('request_review');
+});
+
+it('tells the assistant the columns of the tables that the findings name', function () {
+    [, , $conversation] = setUpAgentAssistant();
+    $call = fn (string $id, array $columns) => ['id' => 'call_1', 'name' => 'office__read_page', 'arguments' => [], 'result' => ['resultId' => $id, 'result' => json_encode(['columns' => $columns, 'rows' => []])], 'error' => null];
+    fakeTurn(finalAnswerResponse('Costs rose.'));
+
+    continueAfter(finishedSubagent($conversation, ['findings' => 'The table abc123 shows it.', 'tool_calls' => [$call('abc123', ['month', 'sales_gbp']), $call('zzz999', ['unused'])]]));
+
+    expect(promptOfRequest())->toContain('Table abc123: 0 rows, columns month, sales_gbp')->not->toContain('zzz999');
 });
 
 it('stays quiet when the user stopped every subagent', function () {
@@ -183,6 +301,8 @@ it('keeps the subagents of a user from others', function () {
 
     $this->actingAs($user)->getJson(route('conversations.subagents.index', [...$parameters, 'run' => $subagent->run]))->assertJsonPath('0.title', $subagent->title);
     $this->actingAs($stranger)->getJson(route('conversations.subagents.index', [...$parameters, 'run' => $subagent->run]))->assertNotFound();
-    $this->postJson(route('conversations.subagents.stop', [...$strangerParameters, 'subagent' => $subagent->id]))->assertNotFound();
+    foreach (['stop', 'resume', 'finish'] as $answer) {
+        $this->postJson(route("conversations.subagents.{$answer}", [...$strangerParameters, 'subagent' => $subagent->id]))->assertNotFound();
+    }
     expect($subagent->fresh()->status)->toBe(SubagentStatus::Working);
 });

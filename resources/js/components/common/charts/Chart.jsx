@@ -1,5 +1,5 @@
 import { lazy, Suspense } from 'react';
-import { chartTable, formatFigure } from '../../../utils/charts.js';
+import { chartTable, formatFigure, waterfallAxis } from '../../../utils/charts.js';
 import CollapsibleSection from '../CollapsibleSection.jsx';
 import { Table, TableCell, TableHead, TableHeader } from '../Table.jsx';
 
@@ -12,11 +12,14 @@ const ROW_PX = 28;
 function plotHeight({ type, isHorizontal, isStacked, series, points }) {
 	if (type === 'sankey') return Math.max(HEIGHT_PX, Math.max(points.length, series.length) * ROW_PX);
 	if (type === 'bar' && isHorizontal) return Math.max(HEIGHT_PX, points.length * (isStacked ? 1 : series.length) * ROW_PX);
+	if (type === 'waterfall') return Math.max(HEIGHT_PX, points.length * ROW_PX);
 	return HEIGHT_PX;
 }
 
 /** What the chart's axes or rings measure, where the title can't be relied on to say it. */
-function measureOf({ type, x, size, unit, reference }) {
+function measureOf(chart) {
+	const { type, x, size, unit, reference } = chart;
+	if (type === 'waterfall' && waterfallAxis(chart).isCut) return 'The axis starts near the totals to show the steps.';
 	if (type === 'scatter') return x;
 	if (type === 'bubble') return `${x} (dot size: ${size})`;
 	if (type === 'radial_bar' && reference) return `Full ring: ${reference.label}, ${formatFigure(reference.value, unit)}`;

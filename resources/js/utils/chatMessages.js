@@ -14,10 +14,10 @@ function readTags(content, { portraitType, poseNames, emotionNames }) {
 }
 
 /** A stored message as the chat shows it. */
-export function storedMessage({ id, role, content, thinking, image_url: image, video = null, tool_calls: toolCalls = null }, portrait) {
+export function storedMessage({ id, role, content, thinking, image_url: image, video = null, tool_calls: toolCalls = null, limit_reached: limitReached = null }, portrait) {
 	if (role !== 'assistant') return { id, role, content, thinking, image, video };
 	const { text, emotion } = readTags(content, portrait);
-	return { id, role, content: text, thinking, toolCalls, image, video, emotion };
+	return { id, role, content: text, thinking, toolCalls, limitReached, image, video, emotion };
 }
 
 /** The server sends the expression on its own, except with replies whose tags are still in the text. */
@@ -57,6 +57,7 @@ export function readReply(data, portrait, id) {
 		usage: data.usage || null,
 		ttsInstructions: data.tts_instructions ?? null,
 		toolCalls: data.tool_calls || null,
+		limitReached: data.limit_reached ?? null,
 		audioBase64: data.audioBase64 || null,
 		audioContentType: data.audioContentType || null,
 		missingTerms: data.missingTerms?.length > 0 ? data.missingTerms : null,

@@ -1,13 +1,13 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { startingToolNames, toolsIn, withPickedTools } from '../../resources/js/utils/tools.js';
+import { calledToolNames, startingToolNames, toolsIn, withPickedTools } from '../../resources/js/utils/tools.js';
 
 const tool = (name) => ({ name });
 const items = { key: 'items', tools: [tool('give')], groups: [] };
 const world = { key: 'world', npcsStartWithIt: true, tools: [], groups: [{ key: 'moving', tools: [tool('go_to'), tool('wander')], groups: [] }, items] };
 const groups = [{ key: 'general', npcsStartWithIt: false, tools: [tool('ask_user')], groups: [] }, world];
 const office = { key: 'mcp-3', serverId: 3, tools: [tool('read_page'), tool('send_page')], groups: [] };
-const serverTools = { 3: { tools: office.tools, picked: ['read_page', 'old_page'] } };
+const serverTools = { 3: { tools: office.tools, skills: [tool('close-the-month')], picked: { tools: ['read_page', 'old_page'], skills: [] } } };
 
 test('unticking a group takes away its tools, from a new NPC who starts with them', () => {
 	const changes = withPickedTools({ tools: null, mcpConnections: {} }, toolsIn(items), false, { startingTools: startingToolNames(groups, true), serverTools });
@@ -19,4 +19,16 @@ test('ticking a server\'s group keeps the saved tools it no longer lists, and le
 	const changes = withPickedTools({ tools: ['go_to'], mcpConnections: { 3: { wanted: true, roleIds: null } } }, toolsIn(office), true, { startingTools: [], serverTools });
 
 	assert.deepEqual(changes, { mcpConnections: { 3: { wanted: true, roleIds: null, tools: ['read_page', 'old_page', 'send_page'] } } });
+});
+
+test('ticking a skill of a server leaves its tools as they were', () => {
+	const skills = { key: 'mcp-3-skills', serverId: 3, kind: 'skills', tools: serverTools[3].skills, groups: [] };
+
+	const changes = withPickedTools({ tools: [], mcpConnections: { 3: { wanted: true, roleIds: null } } }, toolsIn(skills), true, { startingTools: [], serverTools });
+
+	assert.deepEqual(changes, { mcpConnections: { 3: { wanted: true, roleIds: null, skills: ['close-the-month'] } } });
+});
+
+test('a tool called several times is named once with its count', () => {
+	assert.deepEqual(calledToolNames([tool('open_skill'), tool('run_program'), tool('open_skill')]), ['open_skill ×2', 'run_program']);
 });

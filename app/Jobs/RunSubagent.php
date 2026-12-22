@@ -5,7 +5,6 @@ namespace App\Jobs;
 use App\Enums\SubagentStatus;
 use App\Models\Conversations\Subagent;
 use App\Services\Subagents\SubagentRunner;
-use Illuminate\Bus\Batchable;
 use Illuminate\Contracts\Queue\ShouldQueue;
 use Illuminate\Foundation\Queue\Queueable;
 use Illuminate\Queue\MaxAttemptsExceededException;
@@ -14,11 +13,12 @@ use Illuminate\Support\Facades\Log;
 use Throwable;
 
 /**
- * Runs a subagent once, since every try is paid for.
+ * Runs a subagent once, since every try is paid for. It pauses by itself when
+ * its time is over, so the limit here only ends a step that hangs.
  */
 class RunSubagent implements ShouldQueue
 {
-    use Batchable, Queueable;
+    use Queueable;
 
     public int $tries = 1;
 
@@ -30,7 +30,8 @@ class RunSubagent implements ShouldQueue
 
     public function __construct(public Subagent $subagent)
     {
-        $this->timeout = config('agent.subagent_timeout');
+        $this->onConnection('subagents');
+        $this->timeout = config('agent.subagent_timeout') + config('agent.subagent_grace');
     }
 
     public function handle(SubagentRunner $runner): void

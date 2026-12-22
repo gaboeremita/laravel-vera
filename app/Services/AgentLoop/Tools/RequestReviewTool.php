@@ -11,6 +11,8 @@ use App\Prompts\Subagents\ReviewTaskPrompt;
 
 class RequestReviewTool extends SubagentTool
 {
+    public const string NAME = 'request_review';
+
     /**
      * @param  Message  $question  the user's message being answered
      * @param  AiModel  $aiModel  the assistant's own model
@@ -23,7 +25,7 @@ class RequestReviewTool extends SubagentTool
 
     public function name(): string
     {
-        return 'request_review';
+        return self::NAME;
     }
 
     public function description(): string
@@ -39,6 +41,7 @@ class RequestReviewTool extends SubagentTool
                 'message' => ['type' => 'string', 'description' => RequestReviewToolPrompt::MESSAGE],
                 'question' => ['type' => 'string', 'description' => RequestReviewToolPrompt::QUESTION],
                 'draft' => ['type' => 'string', 'description' => RequestReviewToolPrompt::DRAFT],
+                'method' => ['type' => 'string', 'description' => RequestReviewToolPrompt::METHOD],
             ],
             'required' => ['message', 'question', 'draft'],
         ];
@@ -49,6 +52,7 @@ class RequestReviewTool extends SubagentTool
         return [
             'question' => ['required', 'string'],
             'draft' => ['required', 'string'],
+            'method' => ['nullable', 'string'],
         ];
     }
 
@@ -56,7 +60,7 @@ class RequestReviewTool extends SubagentTool
     {
         return $this->startSubagents->handle($this->question, SubagentKind::Reviewer, [[
             'title' => 'Review of the answer',
-            'task' => (new ReviewTaskPrompt($arguments['question'], $arguments['draft']))->text(),
+            'task' => (new ReviewTaskPrompt($arguments['question'], $arguments['draft'], $arguments['method'] ?? null))->text(),
             'aiModelId' => $this->aiModel->id,
         ]]);
     }
