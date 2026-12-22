@@ -1,18 +1,34 @@
 # VERA
 
-Multi-assistant AI platform with RAG-driven context, agentic capabilities, tool calling, pluggable LLM providers, voice I/O, image and video generation, external integration (Discord and Telegram), long term memory and themeable interfaces. Built with Laravel and React.
+A platform for AI assistants that can work with your data, talk, and live in 3D worlds. Agents use tools, connect to other systems through MCP servers, split work among subagents, and calculate with Python programs. It works with the LLM, voice, image and video providers you choose. Built with Laravel and React.
 
 ## Overview
 
-VERA lets you configure AI assistants and talk with them in the web app, Discord and Telegram. Each assistant has their own prompt, expressions and knowledge base, all stored in the database.
+VERA lets you configure AI assistants and talk with them in the web app, Discord and Telegram. Each assistant has their own prompt, expressions, knowledge base, tools and branding.
 
-- **Agent mode** lets an assistant call tools over several steps, such as generating an image. You pick the tools each one can use.
-- **MCP servers** give agents the tools and data of other systems.
-- **Subagents** study the parts of a large question at the same time, in the background.
-- **Voice mode** lets you speak to an assistant and hear the replies.
-- **Dictation** writes what you say in the message input, to correct or send.
-- An **archive** adds relevant knowledge to each conversation, and **long-term memory** keeps what happened earlier.
-- **Worlds** are 3D places you explore, where assistants and NPCs live.
+**Work**
+
+- **Agent mode** lets an assistant call tools over several steps. You pick the tools each one can use.
+- **MCP servers** give agents the tools and data of other systems, such as a company's database.
+- **Subagents** study the parts of a large question at the same time, in the background, and a **reviewer** checks an answer before you get it.
+- **Programs** let an agent calculate in Python, in an isolated container.
+- **Charts** show data from a tool or a program, or figures you type.
+
+**Knowledge**
+
+- An **archive** adds relevant knowledge to each conversation.
+- **Long-term memory** keeps what happened earlier.
+
+**Voice, images and worlds**
+
+- **Voice mode** lets you speak to an assistant and hear the replies, and **dictation** writes what you say in the message input.
+- **Images and videos** can be created in the chat.
+- **3D avatars** give an assistant a body in the chat.
+- **Worlds** are 3D places you explore, where assistants and NPCs live, with items and quests.
+
+**Appearance**
+
+- **Themes** change the look of the app, and **branding** gives each assistant a company name, colors and logos.
 
 LLM, voice, image and video providers are added and selected in the app.
 
