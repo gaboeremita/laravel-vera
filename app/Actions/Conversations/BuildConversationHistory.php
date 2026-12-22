@@ -8,6 +8,7 @@ use App\Models\Conversations\Conversation;
 use App\Models\Conversations\Message;
 use App\Models\User;
 use App\Services\AgentLoop\ToolResultText;
+use App\Services\AgentLoop\Tools\DeliverReportTool;
 use App\Services\LlmResponseTagParser;
 use Illuminate\Support\Arr;
 use Illuminate\Support\Collection;
@@ -183,11 +184,13 @@ class BuildConversationHistory
     }
 
     /**
+     * Leaves out the calls that handed in a report, whose text is the reply that follows them.
+     *
      * @return list<array<string, mixed>>
      */
     private function forToolCalls(Message $message): array
     {
-        return collect($message->tool_calls)->flatMap(fn (array $call) => [
+        return collect($message->tool_calls)->where('name', '!=', DeliverReportTool::NAME)->flatMap(fn (array $call) => [
             ['role' => 'assistant', 'content' => null, 'tool_calls' => [Arr::only($call, ['id', 'name', 'arguments'])]],
             ['role' => 'tool', 'tool_call_id' => $call['id'], 'content' => ToolResultText::of($call['error'] !== null ? ['error' => $call['error']] : $call['result'])],
         ])->all();

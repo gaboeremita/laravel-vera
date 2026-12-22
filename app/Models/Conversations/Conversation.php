@@ -265,6 +265,25 @@ class Conversation extends Model implements RecordsAgentRun
     }
 
     /**
+     * The ids of the charts the assistant drew for the reply it is writing.
+     *
+     * @return list<string>
+     */
+    public function chartsDrawnSinceLastReply(): array
+    {
+        return $this->messages()
+            ->where('role', 'tool_call')
+            ->where('id', '>', $this->messages()->where('role', '!=', 'tool_call')->max('id') ?? 0)
+            ->oldest('id')
+            ->pluck('tool_calls')
+            ->flatten(1)
+            ->pluck('result.chart.id')
+            ->filter()
+            ->values()
+            ->all();
+    }
+
+    /**
      * The programs the assistant shared with its subagents while answering a question, oldest first.
      *
      * @return list<array{name: string, arguments: array{code: string, skill?: string}, result: array<string, mixed>}>

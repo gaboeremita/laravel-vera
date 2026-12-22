@@ -4,6 +4,7 @@ namespace App\Services\AgentLoop;
 
 use App\Contracts\AgentTool;
 use App\Contracts\EndsTurn;
+use App\Contracts\GivesWholeReply;
 use App\Contracts\LlmProvider;
 use App\Contracts\RecordsAgentRun;
 use App\Contracts\StartsLongTask;
@@ -109,9 +110,12 @@ class AgentLoopRunner
                     }
                 }
 
-                $closingReply = $this->closingReply();
-                if ($closingReply !== null) {
-                    return new ModelRunResult($this->joinReply($earlierReplies, $closingReply), $toolCallsSummary, $this->joinThinking($thinkingSteps), $usage);
+                $closingTool = $this->closingTool();
+                if ($closingTool instanceof GivesWholeReply) {
+                    return new ModelRunResult($closingTool->closingReply(), $toolCallsSummary, $this->joinThinking([...$thinkingSteps, ...$earlierReplies]), $usage);
+                }
+                if ($closingTool !== null) {
+                    return new ModelRunResult($this->joinReply($earlierReplies, $closingTool->closingReply()), $toolCallsSummary, $this->joinThinking($thinkingSteps), $usage);
                 }
             }
 
@@ -183,18 +187,9 @@ class AgentLoopRunner
         return $entry;
     }
 
-    /**
-     * The reply of the tool that ended the turn, or null when none did.
-     */
-    private function closingReply(): ?string
+    private function closingTool(): ?EndsTurn
     {
-        foreach ($this->tools as $tool) {
-            if ($tool instanceof EndsTurn && $tool->closingReply() !== null) {
-                return $tool->closingReply();
-            }
-        }
-
-        return null;
+        return array_find($this->tools, fn (AgentTool $tool): bool => $tool instanceof EndsTurn && $tool->closingReply() !== null);
     }
 
     private function findTool(string $name): AgentTool

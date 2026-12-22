@@ -197,6 +197,7 @@ An assistant's mode is chosen on their edit page. In **assistant** mode they ans
 - `show_chart`: charts of your figures or of data a tool returned (line, area, bar, bars with lines, waterfall, scatter, bubble, pie, donut, funnel, treemap, sunburst, radar, radial bar and sankey), with the figures also in a table
 - `run_program`: [programs](#programs) for calculations
 - `open_skill`: the [skills](#skills) of their MCP servers
+- `deliver_report`: hands in a full report, for assistants with skills
 - `start_subagents` and `request_review`: [subagents](#subagents)
 
 Agent mode needs a selected LLM with **Supports Tool Calling**; without one, a message returns an error. The `AGENT_*` settings control the number of steps, the timeout and the retries. See [ARCHITECTURE.md → Agent Mode](./ARCHITECTURE.md#agent-mode--image-generation).

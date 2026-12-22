@@ -54,7 +54,7 @@ class OpenSkillTool implements GivenByProvider, StartsLongTask
             return ['text' => $skill->read($arguments['file'])];
         }
 
-        return ['text' => $skill->read(McpSkill::INSTRUCTIONS), 'files' => $skill->guides()];
+        return ['text' => $skill->instructions(), 'files' => $skill->guides()];
     }
 
     public function hasStartedLongTask(): bool

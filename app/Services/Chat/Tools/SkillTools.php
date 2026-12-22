@@ -8,11 +8,13 @@ use App\Enums\AssistantMode;
 use App\Models\Assistants\Assistant;
 use App\Models\Conversations\Conversation;
 use App\Models\Conversations\Message;
+use App\Services\AgentLoop\Tools\DeliverReportTool;
 use App\Services\AgentLoop\Tools\OpenSkillTool;
 use App\Services\Mcp\McpSkills;
 
 /**
- * Lets an agent open the skills the user picked from its MCP servers.
+ * Lets an agent open the skills the user picked from its MCP servers, and hand
+ * in the reports they lead to.
  */
 class SkillTools implements ToolProvider
 {
@@ -24,7 +26,9 @@ class SkillTools implements ToolProvider
             return [];
         }
 
-        return $this->forAssistant($turn->assistant, $this->openedIn($turn->conversation()));
+        $skillTools = $this->forAssistant($turn->assistant, $this->openedIn($turn->conversation()));
+
+        return $skillTools === [] ? [] : [...$skillTools, new DeliverReportTool($turn->conversation())];
     }
 
     /**

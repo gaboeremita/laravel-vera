@@ -24,7 +24,17 @@ class McpTool implements GivenByProvider
         private readonly Client $client,
         private readonly McpServer $server,
         private readonly Tool $tool,
+        private readonly bool $identifiesTables = true,
     ) {}
+
+    /**
+     * The same tool for programs, which load tables of any size and have no use
+     * for their ids. Finding out whether a text is a table takes several times its size in memory.
+     */
+    public function forPrograms(): self
+    {
+        return new self($this->client, $this->server, $this->tool, identifiesTables: false);
+    }
 
     public function name(): string
     {
@@ -67,7 +77,7 @@ class McpTool implements GivenByProvider
         $actionId = $this->server->declared()->offersAdministration() ? $result->meta[self::ACTION_ID] ?? null : null;
 
         return [
-            ...DataTable::idOf($result->text()),
+            ...($this->identifiesTables ? DataTable::idOf($result->text()) : []),
             'result' => $result->text(),
             ...($actionId === null ? [] : ['mcpAction' => ['id' => (string) $actionId, 'mcpServerId' => $this->server->id]]),
         ];

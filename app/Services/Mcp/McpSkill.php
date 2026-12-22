@@ -8,14 +8,17 @@ use RuntimeException;
 
 /**
  * One skill of an MCP server: a folder with instructions in SKILL.md, guides
- * they point to and Python code. Its name is prefixed with the server's, so
+ * they point to and Python code. It can also name a file that the server shares
+ * among its skills. Its name is prefixed with the server's, so
  * skills of different servers can't clash.
  */
 class McpSkill
 {
-    public const string INSTRUCTIONS = 'SKILL.md';
+    private const string INSTRUCTIONS = 'SKILL.md';
 
     private const string CODE_FOLDER = 'scripts/';
+
+    private const string SHARED = 'shared://';
 
     /**
      * @param  array{uri: string, frontmatter: array{name: string, description: string, metadata?: array<string, string>}, resources: list<array{uri: string, digest: string}>}  $listed  the skill as the server lists it
@@ -67,15 +70,39 @@ class McpSkill
     }
 
     /**
+     * Its instructions, followed by the shared file it names, if any.
+     */
+    public function instructions(): string
+    {
+        $shared = data_get($this->listed, 'frontmatter.metadata.shared');
+
+        return $this->read(self::INSTRUCTIONS).($shared === null ? '' : "\n\n".$this->readShared($shared));
+    }
+
+    /**
      * The text of one of its files, exactly as the server listed it.
      */
     public function read(string $path): string
     {
         $digest = $this->digests()[$path] ?? throw new RuntimeException("{$this->name()} has no file {$path}. Its files are: ".implode(', ', $this->guides()).'.');
-        $text = $this->client->readResource($this->folder().$path)->content();
+
+        return $this->readListed($this->folder().$path, $digest);
+    }
+
+    private function readShared(string $name): string
+    {
+        $digest = $this->client->resources()->get(self::SHARED.$name)?->meta['vera/digest']
+            ?? throw new RuntimeException("{$this->name()} needs the shared file {$name}, which its server doesn't list with a digest.");
+
+        return $this->readListed(self::SHARED.$name, $digest);
+    }
+
+    private function readListed(string $uri, string $digest): string
+    {
+        $text = $this->client->readResource($uri)->content();
 
         if (! hash_equals($digest, 'sha256:'.hash('sha256', $text))) {
-            throw new RuntimeException("The file {$path} of {$this->name()} arrived different from the one its server lists.");
+            throw new RuntimeException("The file {$uri} arrived different from the one its server lists.");
         }
 
         return $text;

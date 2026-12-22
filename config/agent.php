@@ -12,6 +12,8 @@ return [
 
     'mcp_tool_timeout' => (int) env('AGENT_MCP_TOOL_TIMEOUT', 90),
 
+    'mcp_result_size' => (int) env('AGENT_MCP_RESULT_SIZE', 32),
+
     'tool_retry_attempts' => (int) env('AGENT_TOOL_RETRY_ATTEMPTS', 3),
 
     'max_subagents' => (int) env('AGENT_MAX_SUBAGENTS', 25),

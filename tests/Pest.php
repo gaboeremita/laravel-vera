@@ -407,11 +407,12 @@ function offeringSkills(array $capabilities = []): array
  * @param  list<string>  $toolNames
  * @param  list<string>  $readOnlyToolNames  the ones it says change nothing
  * @param  array<string, array<string, string>>  $skills  the texts of each skill's files, by path
- * @param  list<string>  $longTaskSkills  the ones marked as long tasks
+ * @param  array<string, array<string, string>>  $skillMetadata  what the header of a skill adds, by skill
+ * @param  array<string, string>  $sharedFiles  the texts its skills share, by file name
  */
-function fakeMcpServer(string $url, array $capabilities, array $toolNames = [], array $readOnlyToolNames = [], array $skills = [], array $longTaskSkills = []): void
+function fakeMcpServer(string $url, array $capabilities, array $toolNames = [], array $readOnlyToolNames = [], array $skills = [], array $skillMetadata = [], array $sharedFiles = []): void
 {
-    Http::fake([$url => function (Request $request) use ($capabilities, $toolNames, $readOnlyToolNames, $skills, $longTaskSkills) {
+    Http::fake([$url => function (Request $request) use ($capabilities, $toolNames, $readOnlyToolNames, $skills, $skillMetadata, $sharedFiles) {
         $message = json_decode($request->body(), true);
 
         return match ($message['method'] ?? null) {
@@ -427,12 +428,15 @@ function fakeMcpServer(string $url, array $capabilities, array $toolNames = [], 
             'skills/list' => Http::response(['jsonrpc' => '2.0', 'id' => $message['id'], 'result' => [
                 'skills' => collect($skills)->map(fn (array $files, string $name): array => [
                     'uri' => "skill://{$name}/SKILL.md",
-                    'frontmatter' => ['name' => $name, 'description' => "How to {$name}.", 'metadata' => ['long-task' => in_array($name, $longTaskSkills, true) ? 'true' : 'false']],
+                    'frontmatter' => ['name' => $name, 'description' => "How to {$name}.", 'metadata' => (object) ($skillMetadata[$name] ?? [])],
                     'resources' => collect($files)->map(fn (string $text, string $path): array => ['uri' => "skill://{$name}/{$path}", 'digest' => 'sha256:'.hash('sha256', $text), 'size' => strlen($text)])->values()->all(),
                 ])->values()->all(),
             ]]),
+            'resources/list' => Http::response(['jsonrpc' => '2.0', 'id' => $message['id'], 'result' => [
+                'resources' => collect($sharedFiles)->map(fn (string $text, string $name): array => ['uri' => "shared://{$name}", 'name' => $name, '_meta' => ['vera/digest' => 'sha256:'.hash('sha256', $text)]])->values()->all(),
+            ]]),
             'resources/read' => Http::response(['jsonrpc' => '2.0', 'id' => $message['id'], 'result' => [
-                'contents' => [['uri' => $message['params']['uri'], 'text' => $skills[Str::betweenFirst($message['params']['uri'], '://', '/')][Str::after(Str::after($message['params']['uri'], '://'), '/')]]],
+                'contents' => [['uri' => $message['params']['uri'], 'text' => $sharedFiles[Str::after($message['params']['uri'], 'shared://')] ?? $skills[Str::betweenFirst($message['params']['uri'], '://', '/')][Str::after(Str::after($message['params']['uri'], '://'), '/')]]],
             ]]),
             default => Http::response('', 202),
         };
