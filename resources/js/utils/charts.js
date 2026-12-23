@@ -20,10 +20,11 @@ export function replyPieces(content, charts) {
 	return (content ?? '').split(PLACE).map((piece, index) => (index % 2 === 0 ? { text: piece } : { chart: charts.find(({ id }) => id === piece) }));
 }
 
-/** The charts of a reply that it leaves for the app to place. */
-export function unplacedCharts(content, charts) {
+/** The charts of a reply that it leaves for the app to place. A delivered report leaves none: it shows the ones it chose. */
+export function unplacedCharts(content, toolCalls) {
+	if (toolCalls?.some(({ name, result }) => name === 'deliver_report' && result)) return [];
 	const placed = new Set((content ?? '').split(PLACE).filter((_, index) => index % 2 === 1));
-	return charts.filter(({ id }) => !placed.has(id));
+	return shownCharts(toolCalls).filter(({ id }) => !placed.has(id));
 }
 
 /** A figure with its unit, such as $1,200.5, 12.5% or 30 orders. A short one, for an axis, reads $1.2K, and leaves out a unit in words. */

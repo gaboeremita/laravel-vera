@@ -74,19 +74,21 @@ it('gives the steps of a long task while a skill marked as one is open', functio
     $this->actingAs($user)->postJson($url, ['message' => ['content' => 'And April?']])->assertJsonPath('content', 'So is April.');
 });
 
-it('gives the user only the report, once its form is right', function () {
+it('gives the user only the report, with the charts it chose, once its form is right', function () {
     [$user, $connection, $conversation] = assistantWithSkill();
     $withNote = toolCallResponse('call_1', 'show_chart', ['type' => 'bar', 'title' => 'Sales', 'x' => 'Month', 'y' => ['Sales'], 'figures' => ['columns' => ['Month', 'Sales'], 'rows' => [['May', '3'], ['June', '4']]]]);
     $withNote['choices'][0]['message']['content'] = 'I am drawing the chart now.';
+    $firstChart = $withNote['choices'][0]['message']['tool_calls'][0];
+    $withNote['choices'][0]['message']['tool_calls'][] = [...$firstChart, 'id' => 'call_1b'];
     $url = route('conversations.sendMessage', ['assistant' => $connection->assistant_id, 'conversation' => $conversation->id]);
     $report = null;
     Http::fake(['fake-llm.test/*' => function (Request $request) use ($withNote, &$report) {
         $results = collect($request['messages'])->where('role', 'tool')->values();
-        preg_match('/\[chart:([a-z0-9]+)\]/', $results[0]['content'] ?? '', $chart);
+        preg_match('/\[chart:([a-z0-9]+)\]/', $results[1]['content'] ?? '', $chart);
 
         return Http::response(match ($results->count()) {
             0 => $withNote,
-            1 => toolCallResponse('call_2', 'deliver_report', ['report' => 'Here it is. Sales grew 12.3456%. [chart:gone]']),
+            2 => toolCallResponse('call_2', 'deliver_report', ['report' => 'Here it is. Sales grew 12.3456%. [chart:gone]']),
             default => toolCallResponse('call_3', 'deliver_report', ['report' => $report = "[emotion: neutral]\n# Sales\n\nSales grew 12.35%.\n\n{$chart[0]}"]),
         });
     }]);
@@ -94,8 +96,8 @@ it('gives the user only the report, once its form is right', function () {
     $this->actingAs($user)->postJson($url, ['message' => ['content' => 'Write the report.']])->assertSuccessful();
 
     $messages = $conversation->messages()->orderBy('id')->get();
-    $error = $messages->where('role', 'tool_call')->values()[1]->tool_calls[0]['error'];
-    expect($error)->toContain('its title', '12.3456%', 'which you drew for this report', 'gone')
+    $error = $messages->where('role', 'tool_call')->pluck('tool_calls')->flatten(1)->firstWhere('name', 'deliver_report')['error'];
+    expect($error)->toContain('its title', '12.3456%', 'gone')
         ->and($messages->last()->content)->toBe($report)
         ->and($messages->last()->thinking)->toContain('I am drawing the chart now.');
 });

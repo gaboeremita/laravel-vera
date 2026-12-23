@@ -87,7 +87,6 @@ class DeliverReportTool implements GivenByProvider, GivesWholeReply
 
         return collect([
             DeliverReportToolPrompt::LONG_PERCENTAGES => Str::matchAll(self::LONG_PERCENTAGE, $report),
-            DeliverReportToolPrompt::MISSING_CHARTS => collect($drawn)->diff($placed),
             DeliverReportToolPrompt::REPEATED_CHARTS => $placed->duplicates(),
             DeliverReportToolPrompt::UNKNOWN_CHARTS => $placed->diff($drawn),
         ])
