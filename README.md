@@ -10,7 +10,7 @@ VERA lets you configure AI assistants and talk with them in the web app, Discord
 
 - **Agent mode** lets an assistant call tools over several steps. You pick the tools each one can use.
 - **MCP servers** give agents the tools and data of other systems, such as a company's database.
-- **Skills** teach agents tested methods, with their own guides and code, such as comparing a budget with the results.
+- **Skills** teach agents tested methods, with their own guides and code, such as reviewing a company's finances.
 - **Subagents** study the parts of a large question at the same time, in the background, and a **reviewer** checks an answer before you get it.
 - **Programs** let an agent calculate in Python, in an isolated container.
 - **Charts** show data from a tool or a program, or figures you type.
@@ -224,6 +224,8 @@ An [MCP](https://modelcontextprotocol.io) server gives agents the tools of anoth
 2. **Connect an assistant or NPC** in agent mode: tick "Connect to this server" under "MCP servers" in their [Tools](#tools) section. All the server's tools and [skills](#skills) start ticked.
 
 A server can manage its own assistants. Connecting to one also asks for the roles the assistant has there, and the changes they request on it wait for your approval on a card in the chat.
+
+VERA stops reading an answer from a server that is larger than `AGENT_MCP_RESULT_SIZE` megabytes (32), and tells the assistant to ask for less.
 
 When a server can't be reached, the assistant is told, so they can say that its data is missing. See [ARCHITECTURE.md → MCP Servers](./ARCHITECTURE.md#mcp-servers).
 

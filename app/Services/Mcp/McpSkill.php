@@ -8,7 +8,7 @@ use RuntimeException;
 
 /**
  * One skill of an MCP server: a folder with instructions in SKILL.md, guides
- * they point to and Python code. It can also name a file that the server shares
+ * they point to and Python code. It can also name files that the server shares
  * among its skills. Its name is prefixed with the server's, so
  * skills of different servers can't clash.
  */
@@ -70,13 +70,14 @@ class McpSkill
     }
 
     /**
-     * Its instructions, followed by the shared file it names, if any.
+     * Its instructions, followed by the shared files it names, separated by spaces.
      */
     public function instructions(): string
     {
-        $shared = data_get($this->listed, 'frontmatter.metadata.shared');
+        $instructions = $this->read(self::INSTRUCTIONS);
+        $shared = Str::of(data_get($this->listed, 'frontmatter.metadata.shared', ''))->split('/\s+/', flags: PREG_SPLIT_NO_EMPTY);
 
-        return $this->read(self::INSTRUCTIONS).($shared === null ? '' : "\n\n".$this->readShared($shared));
+        return implode("\n\n", [$instructions, ...$shared->map($this->readShared(...))]);
     }
 
     /**

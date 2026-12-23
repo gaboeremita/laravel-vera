@@ -19,11 +19,11 @@ uses(RefreshDatabase::class);
 
 /**
  * An agent connected to a server with two skills, of which one is picked. That
- * one names a file the server shares among its skills.
+ * one names two files the server shares among its skills.
  *
  * @return array{0: User, 1: AssistantMcpServer, 2: Conversation}
  */
-function assistantWithSkill(string $shared = 'standards.md'): array
+function assistantWithSkill(string $shared = 'standards.md queries.md'): array
 {
     [$user, $assistant, $conversation] = setUpAgentAssistant();
     $server = McpServer::factory()->for($user)->create(['name' => 'Office', 'url' => 'https://fake-mcp.test/mcp', 'capabilities' => offeringSkills()]);
@@ -34,12 +34,12 @@ function assistantWithSkill(string $shared = 'standards.md'): array
         'hire-someone' => ['SKILL.md' => 'Steps'],
     ], skillMetadata: [
         'close-the-month' => ['long-task' => 'true', 'shared' => $shared],
-    ], sharedFiles: ['standards.md' => 'Check every total.']);
+    ], sharedFiles: ['standards.md' => 'Check every total.', 'queries.md' => 'Count each order once.']);
 
     return [$user, $connection, $conversation];
 }
 
-it('opens a picked skill with its shared file and the files it points to, and offers no other', function () {
+it('opens a picked skill with its shared files and the files it points to, and offers no other', function () {
     [$user, $connection, $conversation] = assistantWithSkill();
     fakeTurn(
         toolCallResponse('call_1', 'open_skill', ['skill' => 'office__close-the-month']),
@@ -51,7 +51,7 @@ it('opens a picked skill with its shared file and the files it points to, and of
     $this->actingAs($user)->postJson(route('conversations.sendMessage', ['assistant' => $connection->assistant_id, 'conversation' => $conversation->id]), ['message' => ['content' => 'Close March.']])->assertSuccessful();
 
     [$skill, $rules, $unpicked] = $conversation->messages()->where('role', 'tool_call')->orderBy('id')->get()->map(fn ($message) => $message->tool_calls[0]);
-    expect($skill['result'])->toBe(['text' => "First, read references/rules.md.\n\nCheck every total.", 'files' => ['references/rules.md']])
+    expect($skill['result'])->toBe(['text' => "First, read references/rules.md.\n\nCheck every total.\n\nCount each order once.", 'files' => ['references/rules.md']])
         ->and($rules['result'])->toBe(['text' => 'Round to cents.'])
         ->and($unpicked['error'])->toContain('There is no skill office__hire-someone');
 });
@@ -111,7 +111,7 @@ it('refuses a file that arrives different from the one listed', function () {
 });
 
 it('refuses a skill whose shared file the server does not list', function () {
-    [, $connection] = assistantWithSkill(shared: '../hire-someone/SKILL.md');
+    [, $connection] = assistantWithSkill(shared: 'standards.md ../hire-someone/SKILL.md');
 
     expect(fn () => (new OpenSkillTool(app(McpSkills::class)->forAssistant($connection->assistant)))->handle(['skill' => 'office__close-the-month']))
         ->toThrow(RuntimeException::class, "which its server doesn't list");

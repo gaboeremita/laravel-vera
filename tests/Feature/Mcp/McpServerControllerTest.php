@@ -1,7 +1,10 @@
 <?php
 
+use App\Exceptions\McpServerFailed;
 use App\Models\Mcp\McpServer;
 use App\Models\User;
+use App\Services\Mcp\McpClient;
+use App\Services\Mcp\McpClientFactory;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\DB;
 
@@ -33,3 +36,11 @@ it("keeps a user out of another user's servers", function () {
 
     expect($server->fresh()->name)->not->toBe('Taken');
 });
+
+it('stops reading an answer that is larger than allowed', function () {
+    config(['agent.mcp_result_size' => 1]);
+    $server = McpServer::factory()->make(['url' => 'http://localhost:3000/mcp']);
+    fakeMcpServer($server->url, ['tools' => []], [str_repeat('x', 2 * 1024 * 1024)]);
+
+    app(McpClientFactory::class)->ask($server, null, fn (McpClient $client) => $client->tools());
+})->throws(McpServerFailed::class, 'The answer is larger than 1 MB');

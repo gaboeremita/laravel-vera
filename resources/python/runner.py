@@ -23,6 +23,8 @@ import pandas as pd
 
 FILE_PREFIX = "program_"
 MODULES = Path("/tmp/modules")
+# What a table brings besides what its source says about it. The program already shows the query.
+TABLE_PARTS = {"columns", "rows", "rowCount", "truncated", "sql"}
 # A leading zero means a code, such as a postal code, and stays text.
 ATTRIBUTE = re.compile(r"\b([A-Za-z_]\w*)\.([A-Za-z_]\w*)")
 NAME = re.compile(r"[A-Za-z_]\w*")
@@ -31,6 +33,9 @@ NUMBER = re.compile(r"-?(0|[1-9]\d*)(\.\d+)?")
 # The program prints to a buffer, so only this file writes to VERA.
 to_vera = os.fdopen(os.dup(1), "w", encoding="utf-8")
 from_vera = os.fdopen(os.dup(0), "r", encoding="utf-8")
+
+# What the sources say about the tables the current program loaded.
+about = []
 
 
 class ToolError(Exception):
@@ -51,8 +56,11 @@ def with_numbers(values):
     return [None if value is None else to_number(value) for value in values]
 
 
-def read_result(text):
-    """A table as a DataFrame, other JSON as Python values, and anything else as text."""
+def read_result(text, request):
+    """A table as a DataFrame, other JSON as Python values, and anything else as text.
+
+    `request` is the arguments that were asked for, which tell apart two tables with the same columns.
+    """
     try:
         data = json.loads(text)
     except ValueError:
@@ -63,8 +71,13 @@ def read_result(text):
         total = f" of {data['rowCount']}" if "rowCount" in data else ""
         raise ToolError(
             f"The tool returned only the first {len(data['rows'])}{total} rows. "
-            "Ask for all of them if the tool lets you say how many rows to return, or total the data in the query."
+            "Total the data in the query. When the table you need really is this long, ask for all of its rows, if the tool lets you say how many to return."
+            + (f" {data['note']}" if data.get("note") else "")
         )
+    remarks = {key: value for key, value in data.items() if key not in TABLE_PARTS and value is not None}
+    remarks = remarks and {"request": request, "columns": ", ".join(data["columns"]), **remarks}
+    if remarks and remarks not in about:
+        about.append(remarks)
     return pd.DataFrame({column: with_numbers([row[column] for row in data["rows"]]) for column in data["columns"]})
 
 
@@ -76,7 +89,7 @@ def tool_function(name):
         answer = json.loads(from_vera.readline())
         if "error" in answer:
             raise ToolError(answer["error"])
-        return read_result(answer["result"])
+        return read_result(answer["result"], arguments)
 
     call.__name__ = name
     return call
@@ -197,6 +210,7 @@ def run(code, file_name, names, ready):
     printed = sys.stdout = sys.stderr = io.StringIO()
     linecache.cache[file_name] = (len(code), None, code.splitlines(keepends=True), file_name)
     names.pop("result", None)
+    about.clear()
     try:
         exec(compile(code, file_name, "exec"), names)
         result = as_table(names.get("result"))
@@ -204,7 +218,7 @@ def run(code, file_name, names, ready):
         ending = {"result": None if value is None else json.dumps(value, default=to_json, ensure_ascii=False)}
     except (Exception, SystemExit) as error:
         ending = {"error": failure_of(error, names)}
-    return {**ending, "printed": printed.getvalue(), "tables": what_changed(names, earlier, ready, code, "error" in ending)}
+    return {**ending, "printed": printed.getvalue(), "tables": what_changed(names, earlier, ready, code, "error" in ending), "about": about}
 
 
 sys.path.insert(0, str(MODULES))

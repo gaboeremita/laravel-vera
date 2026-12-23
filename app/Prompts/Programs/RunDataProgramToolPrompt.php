@@ -30,7 +30,7 @@ class RunDataProgramToolPrompt extends RunProgramToolPrompt
             prices = office__query(sql="SELECT ...")
             print("Price changes", prices.head(15), sep="\n")
 
-            When several questions are about the same records, load those records once with all the columns you need.
+            Bring one small table for each question, already filtered and totalled by its source, and read single records for the few cases that explain a figure.
             3. Calculate from the tables you have loaded and seen, with the columns that tables lists. Answer the questions that share a table in one program of up to about 30 lines, and start another program for the next table.
             4. Go deeper only where those results leave a question of the task open, again with everything that is open in one program. What you loaded and checked stays valid, so use it as it is.
             TEXT;

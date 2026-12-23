@@ -423,7 +423,7 @@ function fakeMcpServer(string $url, array $capabilities, array $toolNames = [], 
                 'serverInfo' => ['name' => 'fake', 'version' => '1.0.0'],
             ]]),
             'tools/list' => Http::response(['jsonrpc' => '2.0', 'id' => $message['id'], 'result' => [
-                'tools' => array_map(fn (string $name): array => ['name' => $name, 'inputSchema' => ['type' => 'object'], 'annotations' => ['readOnlyHint' => in_array($name, $readOnlyToolNames, true)]], $toolNames),
+                'tools' => array_map(fn (string $name): array => ['name' => $name, 'inputSchema' => ['type' => 'object', 'properties' => (object) []], 'annotations' => ['readOnlyHint' => in_array($name, $readOnlyToolNames, true)]], $toolNames),
             ]]),
             'skills/list' => Http::response(['jsonrpc' => '2.0', 'id' => $message['id'], 'result' => [
                 'skills' => collect($skills)->map(fn (array $files, string $name): array => [

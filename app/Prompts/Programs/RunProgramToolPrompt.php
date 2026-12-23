@@ -34,7 +34,7 @@ class RunProgramToolPrompt extends Prompt
         return [
             <<<'TEXT'
                 Runs a Python program you write and gives you back its result. pandas is ready as pd and numpy as np.
-                Everything a program defines stays for your next ones until your reply ends: data, imports and functions. Load data once, and build on it. After each program, tables lists the ones it made or changed, with their columns, so write the next program from those names.
+                Everything a program defines stays for your next ones until your reply ends: data, imports and functions. Load each table once, and build on it. After each program, tables lists the ones it made or changed, with their columns, so write the next program from those names. about has what the source says about the tables you loaded, such as the days their records cover and how to total them. Follow it when you calculate and when you write.
                 TEXT,
             $this->usage(),
             $this->functions(),

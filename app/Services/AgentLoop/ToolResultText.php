@@ -19,6 +19,10 @@ class ToolResultText
 
         if ($table !== null) {
             $result['result'] = $table->toText(config('agent.shown_table'));
+
+            if ($table->about !== []) {
+                $result['about'] = $table->about;
+            }
         }
 
         return json_encode($result, JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE | JSON_THROW_ON_ERROR);

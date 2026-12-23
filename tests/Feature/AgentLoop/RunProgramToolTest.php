@@ -146,6 +146,15 @@ it('gives a program only the tools that read', function () {
     Http::assertNotSent(fn (Request $request) => ($request->data()['method'] ?? null) === 'tools/call');
 });
 
+it('tells the assistant what the source says about the tables a program loaded', function () {
+    $scenario = assistantWithData(json_encode(['columns' => ['month', 'orders'], 'rows' => [['month' => '2026-04', 'orders' => '30']], 'rowCount' => 1, 'truncated' => false, 'recordsTo' => '2026-04-12', 'note' => 'Ask again for the total.', 'sql' => 'SELECT 1']));
+
+    $result = resultOfProgram($this, $scenario, "first = office__read_page(page='2025')\nagain = office__read_page(page='2025')\nsecond = office__read_page(page='2026')\nresult = first");
+
+    $remarks = ['columns' => 'month, orders', 'recordsTo' => '2026-04-12', 'note' => 'Ask again for the total.'];
+    expect($result['about'])->toBe([['request' => ['page' => '2025'], ...$remarks], ['request' => ['page' => '2026'], ...$remarks]]);
+});
+
 it('stops a program from calculating with rows cut off', function () {
     $scenario = assistantWithData(json_encode(['columns' => ['sales'], 'rows' => [['sales' => '30']], 'rowCount' => 500, 'truncated' => true]));
 

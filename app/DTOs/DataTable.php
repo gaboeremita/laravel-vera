@@ -2,6 +2,7 @@
 
 namespace App\DTOs;
 
+use Illuminate\Support\Arr;
 use Illuminate\Support\Str;
 
 /**
@@ -13,15 +14,18 @@ class DataTable
      * @param  list<string>  $columns
      * @param  list<array<string, mixed>>  $rows
      * @param  bool  $isTruncated  whether the data had more rows than these
+     * @param  array<string, mixed>  $about  what its source says about it, such as the query behind it
      */
     public function __construct(
         public readonly array $columns,
         public readonly array $rows,
         public readonly bool $isTruncated,
+        public readonly array $about = [],
     ) {}
 
     /**
      * Reads a JSON object with `columns`, `rows` and optionally `truncated`; any other text is no table.
+     * The rest of the object is what its source says about it.
      */
     public static function fromJson(string $json): ?self
     {
@@ -31,7 +35,7 @@ class DataTable
             return null;
         }
 
-        return new self($data['columns'], $data['rows'], $data['truncated'] ?? false);
+        return new self($data['columns'], $data['rows'], $data['truncated'] ?? false, Arr::except($data, ['columns', 'rows', 'truncated']));
     }
 
     /**

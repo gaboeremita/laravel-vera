@@ -54,9 +54,15 @@ class McpTool implements GivenByProvider
         return ($this->tool->annotations['readOnlyHint'] ?? false) === true;
     }
 
+    /**
+     * The schema as the server wrote it. A tool without arguments has an empty
+     * JSON object for its properties, which PHP reads as an empty list.
+     */
     public function parameters(): array
     {
-        return $this->tool->inputSchema;
+        $schema = $this->tool->inputSchema;
+
+        return [...$schema, 'properties' => ($schema['properties'] ?? []) === [] ? new \stdClass : $schema['properties']];
     }
 
     /**

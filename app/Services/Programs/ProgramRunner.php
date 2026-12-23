@@ -26,7 +26,7 @@ class ProgramRunner
      *
      * @param  AgentTool[]  $tools
      * @param  array<string, string>  $modules  code the program can import, by path
-     * @return array{result?: string, printed?: string, error?: string, tables?: string, calls: int}
+     * @return array{result?: string, printed?: string, error?: string, tables?: string, about?: list<array<string, mixed>>, calls: int}
      */
     public function run(string $code, array $tools, array $modules = []): array
     {
@@ -95,12 +95,12 @@ class ProgramRunner
     /**
      * Cuts what was printed to the part that fits. A result is left out whole, since part of it would be wrong.
      *
-     * @param  array{result?: string, printed?: string, error?: string, tables?: string}  $ending
-     * @return array{result?: string, printed?: string, error?: string, tables?: string}
+     * @param  array{result?: string, printed?: string, error?: string, tables?: string, about?: list<array<string, mixed>>}  $ending
+     * @return array{result?: string, printed?: string, error?: string, tables?: string, about?: list<array<string, mixed>>}
      */
     private function fitting(array $ending): array
     {
-        if ($ending === []) {
+        if (Arr::except($ending, 'about') === []) {
             return ['error' => 'The program ended without printing anything, setting result or making a table.'];
         }
 

@@ -63,7 +63,7 @@ class RunProgramTool implements AgentTool
     }
 
     /**
-     * @return array{resultId?: string, result?: string, printed?: string, tables?: string, error?: string, note?: string}
+     * @return array{resultId?: string, result?: string, printed?: string, tables?: string, about?: list<array<string, mixed>>, error?: string, note?: string}
      */
     public function handle(array $arguments): array
     {
@@ -112,7 +112,7 @@ class RunProgramTool implements AgentTool
 
     /**
      * @param  array{code: string, skill?: string}  $arguments
-     * @return array{result?: string, printed?: string, error?: string, tables?: string, calls: int}
+     * @return array{result?: string, printed?: string, error?: string, tables?: string, about?: list<array<string, mixed>>, calls: int}
      */
     private function run(array $arguments): array
     {
