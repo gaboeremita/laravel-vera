@@ -24,7 +24,7 @@ class DeliverReportToolPrompt extends Prompt
     {
         return [
             <<<'TEXT'
-                Gives the user a finished report. Use it to hand in every full report you write, once its figures are checked and its charts are drawn. The report shows only the charts it places, so place the final version of each one that belongs in it. Give short answers directly instead.
+                Gives the user a finished report. Use it to hand in every report you write, once its figures are checked and its charts are drawn. The report shows only the charts it places, so place the final version of each one that belongs in it. Give short answers directly instead.
                 The report becomes your whole reply: the user reads only its text, and your turn ends. When something in its form needs a correction, you get told what, and hand it in again.
                 TEXT,
         ];

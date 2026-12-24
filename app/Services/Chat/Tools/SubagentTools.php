@@ -36,7 +36,7 @@ class SubagentTools implements ToolProvider
         $isReviewed = $question->subagents()->where('kind', SubagentKind::Reviewer)->exists();
 
         return [
-            ...($remaining > 0 ? [new StartSubagentsTool($this->startSubagents, $question, $turn->aiModel, $this->llmManager->easyTasksModel($turn->message->assistantUser), $remaining)] : []),
+            ...($remaining > 0 ? [new StartSubagentsTool($this->startSubagents, $question, $this->llmManager->subagentsModel($turn->message->assistantUser) ?? $turn->aiModel, $remaining)] : []),
             ...($isReviewed ? [] : [new RequestReviewTool($this->startSubagents, $question, $turn->aiModel)]),
         ];
     }

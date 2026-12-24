@@ -35,7 +35,7 @@ class SettingsController extends Controller
             'selected_theme' => $settings['theme'] ?? 'default',
             'available_themes' => array_column(Theme::cases(), 'value'),
             'ai_model_id' => $settings['ai_model_id'] ?? null,
-            'easy_tasks_model_id' => $settings['easy_tasks_model_id'] ?? null,
+            'subagents_model_id' => $settings['subagents_model_id'] ?? null,
             'image_gen_model_id' => $settings['image_gen_model_id'] ?? null,
             'video_gen_model_id' => $settings['video_gen_model_id'] ?? null,
             'tts_model_id' => $settings['tts_model_id'] ?? null,

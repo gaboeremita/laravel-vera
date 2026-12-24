@@ -62,6 +62,14 @@ class DeliverReportTool implements GivenByProvider, GivesWholeReply
         return ['status' => 'delivered'];
     }
 
+    /**
+     * @return array{report: string}|null
+     */
+    public function argumentsFor(string $reply): ?array
+    {
+        return $this->startsWithTitle(trim($reply)) ? ['report' => trim($reply)] : null;
+    }
+
     public function closingReply(): ?string
     {
         return $this->closingReply;
@@ -93,7 +101,12 @@ class DeliverReportTool implements GivenByProvider, GivesWholeReply
             ->filter->isNotEmpty()
             ->map(fn ($found, string $correction): string => sprintf($correction, $found->unique()->implode(', ')))
             ->values()
-            ->when(preg_match(self::TITLE_AFTER_TAGS, $report) !== 1, fn ($corrections) => $corrections->prepend(DeliverReportToolPrompt::TITLE_FIRST))
+            ->when(! $this->startsWithTitle($report), fn ($corrections) => $corrections->prepend(DeliverReportToolPrompt::TITLE_FIRST))
             ->all();
+    }
+
+    private function startsWithTitle(string $report): bool
+    {
+        return preg_match(self::TITLE_AFTER_TAGS, $report) === 1;
     }
 }

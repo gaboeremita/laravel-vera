@@ -15,6 +15,8 @@ class LlmResponseTagParser
     private array $namesByAssistant = [];
 
     /**
+     * The text without its tags, and what they said. The places of charts stay in the text only for a reader who can use them.
+     *
      * @return array{
      *     content: string,
      *     emotion: ?string,
@@ -24,7 +26,7 @@ class LlmResponseTagParser
      *     tags: array<string, array<string>>
      * }
      */
-    public function parse(string $content, Assistant $assistant): array
+    public function parse(string $content, Assistant $assistant, bool $keepsCharts = false): array
     {
         $emotion = null;
         $pose = null;
@@ -36,10 +38,10 @@ class LlmResponseTagParser
 
         $content = preg_replace_callback(
             '/\[(?<identifier>[a-z][a-z0-9 _-]*):\s*(?<value>[^\]\r\n]*)\]/iu',
-            function (array $match) use (&$emotion, &$pose, &$scene, &$intimate, &$tags, $assistant, $emotionNames, $poseNames): string {
+            function (array $match) use (&$emotion, &$pose, &$scene, &$intimate, &$tags, $assistant, $emotionNames, $poseNames, $keepsCharts): string {
                 $identifier = mb_strtolower(trim(preg_replace('/\s+/u', ' ', $match['identifier'])));
 
-                if ($identifier === 'ooc') {
+                if ($identifier === 'ooc' || ($keepsCharts && $identifier === 'chart')) {
                     return $match[0];
                 }
 

@@ -37,6 +37,11 @@ function subagentTask(array $task = []): array
     return ['title' => 'Sales', 'goal' => 'Find the sales.', 'expected_result' => 'A total.', 'data' => 'The sales tables.', 'limits' => 'Only 2026.', ...$task];
 }
 
+function findingsResponse(string $answer, string $support = ''): array
+{
+    return toolCallResponse('call_9', 'deliver_findings', ['answer' => $answer, 'support' => $support]);
+}
+
 function finishedSubagent(Conversation $conversation, array $attributes = []): Subagent
 {
     $question = $conversation->messages()->create(['role' => 'user', 'content' => 'Why did profit fall?']);
@@ -49,24 +54,25 @@ function continueAfter(Subagent $subagent): void
     app()->call([new ContinueAfterSubagents($subagent->run), 'handle']);
 }
 
-it('queues a subagent per task on the model that fits it and ends the turn', function () {
+it('queues a subagent per task on the model for subagents, or on the model of the turn, and ends the turn', function (bool $hasOwnModel) {
     Bus::fake();
     [$user, $assistant, $conversation] = setUpAgentAssistant();
     $ownModel = AiModel::sole();
-    $easyModel = AiModel::create([...$ownModel->only(['provider_id', 'config', 'supports_tools']), 'name' => 'Small', 'endpoint' => 'small']);
+    $subagentsModel = AiModel::create([...$ownModel->only(['provider_id', 'config', 'supports_tools']), 'name' => 'Small', 'endpoint' => 'small']);
     $settings = Settings::sole();
-    $settings->update(['data' => [...$settings->data, 'easy_tasks_model_id' => $easyModel->id]]);
+    $settings->update(['data' => [...$settings->data, 'subagents_model_id' => $hasOwnModel ? $subagentsModel->id : null]]);
     fakeTurn(toolCallResponse('call_1', 'start_subagents', ['message' => 'I am looking into it.', 'tasks' => [
-        subagentTask(['easy' => true]),
-        subagentTask(['title' => 'Causes', 'easy' => false]),
+        subagentTask(),
+        subagentTask(['title' => 'Causes']),
     ]]));
 
     ask($this, $user, $assistant, $conversation)->assertSuccessful()->assertJsonPath('content', 'I am looking into it.');
 
-    expect(Subagent::orderBy('id')->pluck('ai_model_id')->all())->toBe([$easyModel->id, $ownModel->id]);
+    $expectedModel = $hasOwnModel ? $subagentsModel : $ownModel;
+    expect(Subagent::pluck('ai_model_id')->all())->toBe([$expectedModel->id, $expectedModel->id]);
     Bus::assertDispatchedTimes(RunSubagent::class, 2);
     Bus::assertDispatched(fn (RunSubagent $job) => $job->connection === 'subagents');
-});
+})->with(['with a model for subagents' => true, 'without one' => false]);
 
 it('starts none when there are more tasks than allowed', function () {
     Bus::fake();
@@ -92,7 +98,7 @@ it('gives a subagent only the tools that read, inside its programs when the assi
     if (! $canRunPrograms) {
         $assistant->tools()->where('name', RunProgramTool::NAME)->delete();
     }
-    fakeTurn(toolCallResponse('call_1', 'get_current_datetime', []), finalAnswerResponse('It is Monday.'));
+    fakeTurn(toolCallResponse('call_1', 'get_current_datetime', []), findingsResponse('It is Monday.'));
     $subagent = finishedSubagent($conversation, ['status' => SubagentStatus::Waiting, 'findings' => null, 'ai_model_id' => AiModel::sole()->id]);
 
     app()->call([new RunSubagent($subagent), 'handle']);
@@ -100,18 +106,18 @@ it('gives a subagent only the tools that read, inside its programs when the assi
     $tools = collect(Http::recorded())->first(fn ($record) => str_contains($record[0]->url(), 'fake-llm.test'))[0]['tools'];
     expect(array_column(array_column($tools, 'function'), 'name'))->toBe($names)
         ->and(json_encode($tools))->toContain('office__read_page')->not->toContain('office__send_page')
-        ->and($subagent->fresh())->status->toBe(SubagentStatus::Done)->findings->toBe('It is Monday.')->tool_calls->toHaveCount(1)
+        ->and($subagent->fresh())->status->toBe(SubagentStatus::Done)->findings->toBe('It is Monday.')->tool_calls->toHaveCount(2)
         ->and($conversation->messages()->count())->toBe(1);
 })->with([
-    'with programs' => [true, ['get_current_datetime', 'run_program']],
-    'without programs' => [false, ['get_current_datetime', 'basic_calculator', 'office__read_page']],
+    'with programs' => [true, ['get_current_datetime', 'run_program', 'deliver_findings']],
+    'without programs' => [false, ['get_current_datetime', 'basic_calculator', 'office__read_page', 'deliver_findings']],
 ]);
 
 function pausedAtSteps(Conversation $conversation): Subagent
 {
     config(['agent.step_limit' => 1, 'agent.long_task_step_limit' => 2, 'agent.extra_steps' => 2]);
     $lookup = toolCallResponse('call_1', 'get_current_datetime', []);
-    fakeTurn($lookup, $lookup, finalAnswerResponse('So far it is 4.'), $lookup, finalAnswerResponse('It is 4.'));
+    fakeTurn($lookup, $lookup, finalAnswerResponse('So far it is 4.'), $lookup, findingsResponse('It is 4.'));
     $subagent = finishedSubagent($conversation, ['status' => SubagentStatus::Waiting, 'findings' => null, 'ai_model_id' => AiModel::sole()->id]);
     app()->call([new RunSubagent($subagent), 'handle']);
 
@@ -135,9 +141,32 @@ it('pauses a subagent that used the steps of a long task and lets the user answe
     $sent = collect(Http::recorded()[3][0]['messages']);
     expect($sent->where('role', 'tool'))->toHaveCount(2)
         ->and($sent->last()['content'])->toContain('go on with the task')
-        ->and($subagent->fresh())->tool_calls->toHaveCount(3)->messages->toBeNull();
+        ->and($subagent->fresh())->tool_calls->toHaveCount(4)->messages->toBeNull();
     Http::assertSentCount(5);
     Bus::assertDispatchedTimes(ContinueAfterSubagents::class, 1);
+});
+
+it('takes as findings only what a subagent hands in, and sends back a message without it', function () {
+    Bus::fake([ContinueAfterSubagents::class]);
+    [, , $conversation] = setUpAgentAssistant();
+    $subagent = finishedSubagent($conversation, ['status' => SubagentStatus::Waiting, 'findings' => null, 'ai_model_id' => AiModel::sole()->id]);
+    fakeTurn(finalAnswerResponse('I should fix the table order.'), findingsResponse('Costs rose by 12%.', 'Table abc123.'));
+
+    app()->call([new RunSubagent($subagent), 'handle']);
+
+    expect(collect(Http::recorded()[1][0]['messages'])->last())->role->toBe('user')->content->toContain('deliver_findings')
+        ->and($subagent->fresh())->status->toBe(SubagentStatus::Done)->findings->toBe("Costs rose by 12%.\n\n---\n\nTable abc123.");
+});
+
+it('pauses a subagent that keeps leaving out its findings', function () {
+    config(['agent.tool_retry_attempts' => 2]);
+    [, , $conversation] = setUpAgentAssistant();
+    $subagent = finishedSubagent($conversation, ['status' => SubagentStatus::Waiting, 'findings' => null, 'ai_model_id' => AiModel::sole()->id]);
+    fakeTurn(finalAnswerResponse('A note.'), finalAnswerResponse('Another note.'), finalAnswerResponse('So far, costs rose.'));
+
+    app()->call([new RunSubagent($subagent), 'handle']);
+
+    expect($subagent->fresh())->status->toBe(SubagentStatus::Paused)->limit_reached->toBe(RunLimit::Attempts)->findings->toBe('So far, costs rose.');
 });
 
 it('shows a subagent the programs shared for its question', function () {
@@ -148,7 +177,7 @@ it('shows a subagent the programs shared for its question', function () {
     $subagent = finishedSubagent($conversation, ['status' => SubagentStatus::Waiting, 'findings' => null, 'ai_model_id' => AiModel::sole()->id]);
     $shared('failed = 1 / 0', ['error' => 'ZeroDivisionError']);
     $shared('sales = load()', ['printed' => 'North, South']);
-    fakeTurn(finalAnswerResponse('Sales fell.'));
+    fakeTurn(findingsResponse('Sales fell.'));
 
     app()->call([new RunSubagent($subagent), 'handle']);
 

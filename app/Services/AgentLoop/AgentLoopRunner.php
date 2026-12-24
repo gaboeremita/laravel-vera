@@ -7,6 +7,7 @@ use App\Contracts\EndsTurn;
 use App\Contracts\GivesWholeReply;
 use App\Contracts\LlmProvider;
 use App\Contracts\RecordsAgentRun;
+use App\Contracts\RequiredToFinish;
 use App\Contracts\StartsLongTask;
 use App\DTOs\LlmResponse;
 use App\DTOs\ModelRunResult;
@@ -33,12 +34,14 @@ class AgentLoopRunner
 
     /**
      * @param  array<int, array<string, mixed>>  $messages
+     * @param  ?ToolCallRequest  $openingCall  runs as the first step, in place of one the model chooses
      */
-    public function run(Assistant $assistant, array $messages, RecordsAgentRun $recorder, RunAllowance $allowance = new RunAllowance): ModelRunResult
+    public function run(Assistant $assistant, array $messages, RecordsAgentRun $recorder, RunAllowance $allowance = new RunAllowance, ?ToolCallRequest $openingCall = null): ModelRunResult
     {
         $conversationKey = $recorder->providerSessionKey();
         $messages = $allowance->usedSteps === 0 ? $this->withToolUsageInstructions($messages) : $messages;
         $toolDefinitions = $this->toolDefinitions();
+        $requiredTool = $this->requiredTool();
 
         $failures = [];
         $step = $allowance->usedSteps;
@@ -49,7 +52,10 @@ class AgentLoopRunner
 
         try {
             while (($limit = $this->limitReached($step, $failures, $assistant, $allowance)) === null) {
-                $response = $this->provider->chat($messages, tools: $toolDefinitions, conversationKey: $conversationKey);
+                $response = $openingCall !== null
+                    ? new LlmResponse('', toolCalls: [$openingCall])
+                    : $this->provider->chat($messages, tools: $toolDefinitions, conversationKey: $conversationKey);
+                $openingCall = null;
 
                 if ($response->usage !== null) {
                     $usage[] = $response->usage;
@@ -57,6 +63,19 @@ class AgentLoopRunner
 
                 if (filled($response->thinking)) {
                     $thinkingSteps[] = $response->thinking;
+                }
+
+                $response = $this->handedIn($response);
+
+                if ($response->isFinal() && $requiredTool !== null) {
+                    if (filled($response->content)) {
+                        $earlierReplies[] = $response->content;
+                        $messages[] = ['role' => 'assistant', 'content' => $response->content, 'thinking' => $response->thinking];
+                    }
+                    $messages[] = ['role' => 'user', 'content' => $requiredTool->reminder()];
+                    $failures[$requiredTool->name()] = ($failures[$requiredTool->name()] ?? 0) + 1;
+
+                    continue;
                 }
 
                 if ($response->isFinal()) {
@@ -125,6 +144,10 @@ class AgentLoopRunner
                 $usage[] = $summary->usage;
             }
 
+            if ($requiredTool !== null) {
+                return new ModelRunResult($summary->content, $toolCallsSummary, $this->joinThinking([...$thinkingSteps, ...$earlierReplies]), $usage, limitReached: $limit, messages: $messages);
+            }
+
             return new ModelRunResult($this->joinReply($earlierReplies, $summary->content), $toolCallsSummary, $this->joinThinking($thinkingSteps), $usage, limitReached: $limit, messages: $messages);
         } finally {
             $recorder->endAgentRun();
@@ -132,7 +155,7 @@ class AgentLoopRunner
     }
 
     /**
-     * @param  array<string, int>  $failures  how many times each call failed with the same arguments
+     * @param  array<string, int>  $failures  how many times each call failed with the same arguments, or a required tool was left out
      */
     private function limitReached(int $step, array $failures, Assistant $assistant, RunAllowance $allowance): ?RunLimit
     {
@@ -187,9 +210,35 @@ class AgentLoopRunner
         return $entry;
     }
 
+    /**
+     * A final reply that belongs to a tool becomes a call of that tool, so it
+     * is checked and shown like one the model hands in itself.
+     */
+    private function handedIn(LlmResponse $response): LlmResponse
+    {
+        if (! $response->isFinal()) {
+            return $response;
+        }
+
+        foreach ($this->tools as $tool) {
+            $arguments = $tool instanceof GivesWholeReply ? $tool->argumentsFor($response->content) : null;
+
+            if ($arguments !== null) {
+                return new LlmResponse('', $response->thinking, [ToolCallRequest::fromApp($tool->name(), $arguments)], $response->usage);
+            }
+        }
+
+        return $response;
+    }
+
     private function closingTool(): ?EndsTurn
     {
         return array_find($this->tools, fn (AgentTool $tool): bool => $tool instanceof EndsTurn && $tool->closingReply() !== null);
+    }
+
+    private function requiredTool(): ?RequiredToFinish
+    {
+        return array_find($this->tools, fn (AgentTool $tool): bool => $tool instanceof RequiredToFinish);
     }
 
     private function findTool(string $name): AgentTool
@@ -259,7 +308,11 @@ class AgentLoopRunner
      */
     private function withToolUsageInstructions(array $messages): array
     {
-        $instruction = 'You have tools available for this task. Use the tool-calling mechanism provided by the API to call one — never describe a tool call as text or JSON in your reply. Once a tool result has been given back to you, treat that tool as already done: respond to the user in natural language, and only call a tool again if the task genuinely still needs it. Text you write alongside a tool call is shown to the user as the start of your reply: write there only what belongs in the answer, and continue from it in your final answer.';
+        $instruction = 'You have tools available for this task. Use the tool-calling mechanism provided by the API to call one — never describe a tool call as text or JSON in your reply. Once a tool result has been given back to you, treat that tool as already done, and only call it again if the task genuinely still needs it.';
+        $requiredTool = $this->requiredTool();
+        $instruction .= $requiredTool !== null
+            ? " Finish by calling {$requiredTool->name()}: it is the only way your work is read."
+            : ' Respond to the user in natural language. Text you write alongside a tool call is shown to the user as the start of your reply: write there only what belongs in the answer, and continue from it in your final answer.';
 
         if (($messages[0]['role'] ?? null) === 'system' && is_array($messages[0]['content'])) {
             $messages[0]['content'][0]['text'] = trim("{$messages[0]['content'][0]['text']}\n\n{$instruction}");

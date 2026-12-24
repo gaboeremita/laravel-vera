@@ -233,6 +233,8 @@ When a server can't be reached, the assistant is told, so they can say that its 
 
 A skill is a tested method for one kind of work: instructions, guides and Python code that an MCP server provides. An assistant opens it when your question needs it and works the way it says.
 
+In the web chat, each skill is also a command with its name, such as `/sales-report how did we do last year?` for a skill called `sales-report`. VERA opens that skill before the assistant starts, so the assistant works with the one you chose.
+
 1. [Add the server](#mcp-servers) and connect the assistant to it.
 2. Tick the skills under the server's name in the assistant's [Tools](#tools) section.
 3. Tick "Run programs" too, so the assistant can use the code of the skill, and "Subagents" and "Reviewer" for skills that share out the work.
@@ -271,7 +273,7 @@ On a public server, containers need stronger isolation, because they share the s
 An assistant in agent mode can split a large question among subagents: separate workers that each investigate one part in the background while you keep chatting. When the last one finishes, the assistant continues on their own with what they found, and can start more when something is still open. They can also have an answer checked by a reviewer, which looks the figures up again. Both work in the web chat, outside worlds.
 
 - **Turning them on**: tick "Subagents" and "Reviewer" in the Tools section of the assistant's page.
-- **Model for easy tasks**: optional, on the same page. The assistant uses it for tasks that only find, list or extract data. The rest run on the assistant's own model.
+- **Model for subagents**: optional, on the same page. Every subagent runs on it, so a cheaper model can do the lookups. Without one, they run on the assistant's own model. The reviewer always does.
 - **What they can use**: the date, the archives, and the tools of the assistant's MCP servers that the server marks as read-only. If the assistant has [programs](#programs), subagents use those tools inside their programs, which takes fewer steps. Otherwise they call them directly and have the calculator.
 - **In the chat**: a card per subagent shows its task, model, steps, findings and token use, and a button stops it.
 

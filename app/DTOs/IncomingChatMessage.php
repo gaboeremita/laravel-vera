@@ -16,6 +16,7 @@ class IncomingChatMessage
     /**
      * @param  list<string>  $images  base64 images sent with the message
      * @param  ?SubagentContinuation  $continuation  set when the app sends the findings of subagents in place of a user's message
+     * @param  ?ToolCallRequest  $openingCall  a tool call the turn starts with, before the assistant decides anything
      * @param  string  $authorPrefix  who wrote it, in channels several people write in, such as "alex: "
      */
     public function __construct(
@@ -29,16 +30,22 @@ class IncomingChatMessage
         public readonly ReplyDelivery $delivery = ReplyDelivery::Text,
         public readonly ?WorldTurnContext $world = null,
         public readonly ?SubagentContinuation $continuation = null,
+        public readonly ?ToolCallRequest $openingCall = null,
     ) {}
 
     public function withContent(string $content): self
     {
-        return new self($this->channel, $this->assistantUser, $this->conversation, $content, $this->images, $this->authorPrefix, $this->discordMessageId, $this->delivery, $this->world, $this->continuation);
+        return new self($this->channel, $this->assistantUser, $this->conversation, $content, $this->images, $this->authorPrefix, $this->discordMessageId, $this->delivery, $this->world, $this->continuation, $this->openingCall);
     }
 
     public function withDelivery(ReplyDelivery $delivery): self
     {
-        return new self($this->channel, $this->assistantUser, $this->conversation, $this->content, $this->images, $this->authorPrefix, $this->discordMessageId, $delivery, $this->world, $this->continuation);
+        return new self($this->channel, $this->assistantUser, $this->conversation, $this->content, $this->images, $this->authorPrefix, $this->discordMessageId, $delivery, $this->world, $this->continuation, $this->openingCall);
+    }
+
+    public function withOpeningCall(ToolCallRequest $openingCall): self
+    {
+        return new self($this->channel, $this->assistantUser, $this->conversation, $this->content, $this->images, $this->authorPrefix, $this->discordMessageId, $this->delivery, $this->world, $this->continuation, $openingCall);
     }
 
     /**

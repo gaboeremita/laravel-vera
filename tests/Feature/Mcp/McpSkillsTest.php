@@ -56,6 +56,24 @@ it('opens a picked skill with its shared files and the files it points to, and o
         ->and($unpicked['error'])->toContain('There is no skill office__hire-someone');
 });
 
+it('opens the skill of a command before the assistant starts', function () {
+    [$user, $connection, $conversation] = assistantWithSkill();
+    fakeTurn(finalAnswerResponse('March is closed.'));
+    $url = route('conversations.sendMessage', ['assistant' => $connection->assistant_id, 'conversation' => $conversation->id]);
+
+    $this->actingAs($user)->postJson($url, ['message' => ['content' => '/close-the-month March']])->assertJsonPath('content', 'March is closed.');
+
+    [$question, $opened] = $conversation->messages()->orderBy('id')->get()->all();
+    expect($question->content)->toBe('/close-the-month March')
+        ->and($opened->tool_calls[0])->toMatchArray(['name' => 'open_skill', 'arguments' => ['skill' => 'office__close-the-month']])
+        ->and($opened->tool_calls[0]['result']['text'])->toContain('First, read references/rules.md.');
+    Http::assertSent(fn (Request $request): bool => str_contains($request->url(), 'fake-llm.test') && str_contains(collect($request['messages'])->last()['content'], 'First, read references/rules.md.'));
+
+    $this->actingAs($user)->postJson($url, ['message' => ['content' => '/hire-someone Ana']])
+        ->assertUnprocessable()
+        ->assertJsonPath('message', 'Unknown command /hire-someone. Available commands: /create-image, /create-video, /change-background, /send-voice-message, /close-the-month.');
+});
+
 it('gives the steps of a long task while a skill marked as one is open', function () {
     config(['agent.step_limit' => 1, 'agent.long_task_step_limit' => 3]);
     [$user, $connection, $conversation] = assistantWithSkill();
@@ -100,6 +118,33 @@ it('gives the user only the report, with the charts it chose, once its form is r
     expect($error)->toContain('its title', '12.3456%', 'gone')
         ->and($messages->last()->content)->toBe($report)
         ->and($messages->last()->thinking)->toContain('I am drawing the chart now.');
+});
+
+it('hands in a report the assistant wrote as its message, and leaves any other message as it is', function () {
+    [$user, $connection, $conversation] = assistantWithSkill();
+    $withNote = toolCallResponse('call_1', 'basic_calculator', ['expression' => '2 + 2']);
+    $withNote['choices'][0]['message']['content'] = 'I am checking the total now.';
+    $report = "[emotion: neutral]\n# Sales\n\nSales grew 12.35%.";
+    fakeTurn(
+        $withNote,
+        finalAnswerResponse("[emotion: neutral]\n# Sales\n\nSales grew 12.3456%."),
+        finalAnswerResponse($report),
+        $withNote,
+        finalAnswerResponse('Sales grew 12.3456%.'),
+    );
+    $url = route('conversations.sendMessage', ['assistant' => $connection->assistant_id, 'conversation' => $conversation->id]);
+
+    $this->actingAs($user)->postJson($url, ['message' => ['content' => 'Write the report.']])->assertSuccessful();
+
+    $messages = $conversation->messages()->orderBy('id')->get();
+    [$refused, $delivered] = $messages->where('role', 'tool_call')->pluck('tool_calls')->flatten(1)->where('name', 'deliver_report')->values()->all();
+    expect($refused['error'])->toContain('12.3456%')
+        ->and($delivered['result'])->toBe(['status' => 'delivered'])
+        ->and($messages->last()->content)->toBe($report)
+        ->and($messages->last()->thinking)->toContain('I am checking the total now.');
+
+    $this->actingAs($user)->postJson($url, ['message' => ['content' => 'How much did sales grow?']])
+        ->assertJsonPath('content', "I am checking the total now.\n\nSales grew 12.3456%.");
 });
 
 it('refuses a file that arrives different from the one listed', function () {

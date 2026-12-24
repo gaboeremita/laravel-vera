@@ -28,7 +28,7 @@ class ReviewerPrompt extends Prompt
                 7. Completeness: the whole question is answered.
                 TEXT,
             <<<'TEXT'
-                Your check is complete when every important figure, every cause and every conclusion of the answer has a result: right, wrong, unproven or impossible to check. Reply then, however many steps are left, with your review:
+                Your check is complete when every important figure, every cause and every conclusion of the answer has a result: right, wrong, unproven or impossible to check. Hand in your review with deliver_findings then, however many steps are left. Its answer has:
                 1. The verdict: correct, or needs changes.
                 2. Each problem, with what the answer says, what the data shows and the correction.
                 3. Each cause the answer claims, with the table that records it directly and what it shows, or the word unproven.

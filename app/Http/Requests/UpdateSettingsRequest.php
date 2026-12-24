@@ -24,7 +24,7 @@ class UpdateSettingsRequest extends FormRequest
         return [
             'theme' => ['sometimes', 'string', Rule::enum(Theme::class)],
             'ai_model_id' => ['sometimes', 'nullable', 'integer', new OwnProviderModel(AiModel::class, $this->user())],
-            'easy_tasks_model_id' => ['sometimes', 'nullable', 'integer', new OwnProviderModel(AiModel::class, $this->user())],
+            'subagents_model_id' => ['sometimes', 'nullable', 'integer', new OwnProviderModel(AiModel::class, $this->user())],
             'image_gen_model_id' => ['sometimes', 'nullable', 'integer', new OwnProviderModel(ImageGenModel::class, $this->user())],
             'video_gen_model_id' => ['sometimes', 'nullable', 'integer', new OwnProviderModel(VideoGenModel::class, $this->user())],
             'tts_model_id' => ['sometimes', 'nullable', 'integer', new OwnProviderModel(VoiceModel::class, $this->user())],
@@ -70,8 +70,8 @@ class UpdateSettingsRequest extends FormRequest
                 }
             },
             function (Validator $validator): void {
-                if ($validator->errors()->isEmpty() && $this->input('easy_tasks_model_id') !== null && ! AiModel::whereKey($this->integer('easy_tasks_model_id'))->value('supports_tools')) {
-                    $validator->errors()->add('easy_tasks_model_id', 'Subagents require a model that supports tool-calling.');
+                if ($validator->errors()->isEmpty() && $this->input('subagents_model_id') !== null && ! AiModel::whereKey($this->integer('subagents_model_id'))->value('supports_tools')) {
+                    $validator->errors()->add('subagents_model_id', 'Subagents require a model that supports tool-calling.');
                 }
             },
         ];

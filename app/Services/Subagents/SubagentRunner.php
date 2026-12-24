@@ -19,6 +19,7 @@ use App\Models\Conversations\Subagent;
 use App\Prompts\AgentLoop\GoOnPrompt;
 use App\Prompts\Programs\SharedProgramsPrompt;
 use App\Services\AgentLoop\Tools\BasicCalculatorTool;
+use App\Services\AgentLoop\Tools\DeliverFindingsTool;
 use App\Services\AgentLoop\Tools\GetCurrentDatetimeTool;
 use App\Services\AgentLoop\Tools\RunProgramTool;
 use App\Services\Chat\ChatModelRunner;
@@ -139,6 +140,7 @@ class SubagentRunner
             ...$dataTools,
             ...$this->skillTools->forAssistant($assistant),
             ...$this->archiveTools->forAssistant($assistant),
+            new DeliverFindingsTool,
         ];
     }
 }

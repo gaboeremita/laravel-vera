@@ -171,7 +171,7 @@ class BuildConversationHistory
      */
     private function forChat(Message $message, Assistant $assistant): array
     {
-        $content = $message->role === 'assistant' ? $this->tagParser->parse($message->content ?? '', $assistant)['content'] : $message->content;
+        $content = $message->role === 'assistant' ? $this->tagParser->parse($message->content ?? '', $assistant, keepsCharts: true)['content'] : $message->content;
 
         if ($message->video !== null) {
             $content = trim("{$content}\n{$message->video->historyNote()}");

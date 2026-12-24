@@ -51,6 +51,13 @@ it('keeps the same first message on consecutive turns until the history jumps', 
         ->and($before[0]['content'])->toBe('line 51');
 });
 
+it('shows the assistant where their earlier replies placed a chart', function () {
+    [, $assistant, $conversation] = setUpAgentAssistant('assistant');
+    $conversation->messages()->create(['role' => 'assistant', 'content' => "[emotion: default]\nSales fell.\n\n[chart:abc123]"]);
+
+    expect(historyBuilder()->handle($conversation, $assistant))->toBe([['role' => 'assistant', 'content' => "Sales fell.\n\n[chart:abc123]"]]);
+});
+
 it('sends the assistant\'s earlier replies without their expression tags and the user\'s words as typed', function () {
     [, $assistant, $conversation] = setUpAgentAssistant('assistant', ['portrait_type' => 'avatar3d']);
     Pose::factory()->create(['assistant_id' => $assistant->id, 'name' => 'wave']);

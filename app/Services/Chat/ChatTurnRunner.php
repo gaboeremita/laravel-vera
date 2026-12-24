@@ -61,6 +61,7 @@ class ChatTurnRunner
             $message->conversation,
             $toolset->tools,
             new RunAllowance(isLongTask: $message->continuation !== null, deadline: $message->continuation?->deadline),
+            $message->openingCall,
         );
 
         $content = $marked?->restore($result->content) ?? $result->content;

@@ -42,7 +42,15 @@ class McpSkill
 
     public function name(): string
     {
-        return Str::slug($this->serverName, '_').'__'.$this->listed['frontmatter']['name'];
+        return Str::slug($this->serverName, '_').'__'.$this->listedName();
+    }
+
+    /**
+     * Its name as the server lists it, without the server's.
+     */
+    public function listedName(): string
+    {
+        return $this->listed['frontmatter']['name'];
     }
 
     public function description(): string

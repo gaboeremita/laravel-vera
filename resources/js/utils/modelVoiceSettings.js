@@ -1,6 +1,6 @@
 const SETTING_KEYS = {
 	aiModelId: 'ai_model_id',
-	easyTasksModelId: 'easy_tasks_model_id',
+	subagentsModelId: 'subagents_model_id',
 	imageGenModelId: 'image_gen_model_id',
 	ttsModelId: 'tts_model_id',
 	ttsVoice: 'tts_voice',

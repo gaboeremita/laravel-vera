@@ -8,6 +8,7 @@ use App\DTOs\IncomingChatMessage;
 use App\Exceptions\ChatTurnRejected;
 use App\Exceptions\ProviderFailed;
 use App\Models\Conversations\Conversation;
+use App\Services\Chat\Commands\SkillCommands;
 use Illuminate\Contracts\Container\Container;
 
 /**
@@ -19,6 +20,7 @@ class ChatMessageHandler
     public function __construct(
         private readonly Container $container,
         private readonly ChatTurnRunner $chatTurnRunner,
+        private readonly SkillCommands $skillCommands,
     ) {}
 
     /**
@@ -44,7 +46,10 @@ class ChatMessageHandler
             return $this->chatTurnRunner->run($message);
         }
 
-        $commands = array_map(fn (string $command): ChatCommand => $this->container->make($command), $message->channel->commands());
+        $commands = [
+            ...array_map(fn (string $command): ChatCommand => $this->container->make($command), $message->channel->commands()),
+            ...$this->skillCommands->for($message),
+        ];
         foreach ($commands as $command) {
             if (strcasecmp($command->name(), $match[0]) === 0) {
                 return $command->handle($message, trim(substr($content, strlen($match[0]))));

@@ -13,11 +13,11 @@ use App\Services\Ai\ProviderManager;
 class LlmManager extends ProviderManager
 {
     /**
-     * The model the user picked for the easy tasks of the assistant's subagents, if any.
+     * The model the user picked for the assistant's subagents, if any.
      */
-    public function easyTasksModel(AssistantUser $assistantUser): ?AiModel
+    public function subagentsModel(AssistantUser $assistantUser): ?AiModel
     {
-        return $this->modelInSetting($assistantUser, 'easy_tasks_model_id');
+        return $this->modelInSetting($assistantUser, 'subagents_model_id');
     }
 
     protected function modelClass(): string

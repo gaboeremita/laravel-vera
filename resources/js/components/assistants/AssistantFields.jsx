@@ -61,11 +61,11 @@ export default function AssistantFields({ details, onChange, isNpc, isNew, model
 
 			{details.mode === 'agent' && details.tools?.includes('start_subagents') && (
 				<ToolModelSelect
-					label="Model for easy tasks"
-					hint="(for subagents that only find, list or extract data)"
+					label="Model for subagents"
+					hint="(every subagent runs on it, and the reviewer runs on the assistant's own model)"
 					emptyLabel="— The assistant's own model —"
-					value={modelVoice.easyTasksModelId}
-					onChange={(easyTasksModelId) => onModelVoiceChange({ easyTasksModelId })}
+					value={modelVoice.subagentsModelId}
+					onChange={(subagentsModelId) => onModelVoiceChange({ subagentsModelId })}
 				/>
 			)}
 

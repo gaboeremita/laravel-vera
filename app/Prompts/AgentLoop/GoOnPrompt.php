@@ -11,6 +11,6 @@ class GoOnPrompt extends Prompt
 {
     protected function parts(): array
     {
-        return ['The app sends you this message: the user lets you go on with the task. Continue from where you stopped, with the results you already have above. Spend your steps on what is still missing. Your final reply is the only text that gets read, so write in it everything you found from the start.'];
+        return ['The app sends you this message: the user lets you go on with the task. Continue from where you stopped, with the results you already have above. Spend your steps on what is still missing. What you hand in at the end is the only text that gets read, so write in it everything you found from the start.'];
     }
 }

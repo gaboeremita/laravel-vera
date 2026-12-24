@@ -15,15 +15,13 @@ class StartSubagentsTool extends SubagentTool
 
     /**
      * @param  Message  $question  the user's message being answered
-     * @param  AiModel  $aiModel  the assistant's own model
-     * @param  ?AiModel  $easyTasksModel  the one for easy tasks, when the user picked one
+     * @param  AiModel  $aiModel  the one the subagents run on
      * @param  int  $remaining  how many more the question can have
      */
     public function __construct(
         private readonly StartSubagents $startSubagents,
         private readonly Message $question,
         private readonly AiModel $aiModel,
-        private readonly ?AiModel $easyTasksModel,
         private readonly int $remaining,
     ) {}
 
@@ -55,9 +53,8 @@ class StartSubagentsTool extends SubagentTool
                             'expected_result' => ['type' => 'string', 'description' => StartSubagentsToolPrompt::EXPECTED_RESULT],
                             'data' => ['type' => 'string', 'description' => StartSubagentsToolPrompt::DATA],
                             'limits' => ['type' => 'string', 'description' => StartSubagentsToolPrompt::LIMITS],
-                            ...($this->easyTasksModel === null ? [] : ['easy' => ['type' => 'boolean', 'description' => StartSubagentsToolPrompt::EASY]]),
                         ],
-                        'required' => ['title', 'goal', 'expected_result', 'data', 'limits', ...($this->easyTasksModel === null ? [] : ['easy'])],
+                        'required' => ['title', 'goal', 'expected_result', 'data', 'limits'],
                     ],
                 ],
             ],
@@ -74,7 +71,6 @@ class StartSubagentsTool extends SubagentTool
             'tasks.*.expected_result' => ['required', 'string'],
             'tasks.*.data' => ['required', 'string'],
             'tasks.*.limits' => ['required', 'string'],
-            'tasks.*.easy' => ['boolean'],
         ];
     }
 
@@ -83,7 +79,7 @@ class StartSubagentsTool extends SubagentTool
         return $this->startSubagents->handle($this->question, SubagentKind::Researcher, array_map(fn (array $task): array => [
             'title' => $task['title'],
             'task' => (new ResearchTaskPrompt($task['goal'], $task['expected_result'], $task['data'], $task['limits']))->text(),
-            'aiModelId' => (($task['easy'] ?? false) ? $this->easyTasksModel ?? $this->aiModel : $this->aiModel)->id,
+            'aiModelId' => $this->aiModel->id,
         ], $arguments['tasks']));
     }
 }
