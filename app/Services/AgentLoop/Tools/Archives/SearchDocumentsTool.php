@@ -43,7 +43,7 @@ class SearchDocumentsTool implements AgentTool
     }
 
     /**
-     * @return array{entries: list<array{title: string, content: string, document: ?string}>}
+     * @return array{entries: list<array{id: string, title: string, content: string, document: ?string}>}
      */
     public function handle(array $arguments): array
     {
@@ -57,11 +57,7 @@ class SearchDocumentsTool implements AgentTool
             ->sortBy(fn (ArchiveEntry $entry): int => array_search($entry->id, $ids, true))
             ->take($this->archive->retrieval_limit);
 
-        return ['entries' => $entries->map(fn (ArchiveEntry $entry): array => [
-            'title' => $entry->title,
-            'content' => $entry->content,
-            'document' => $entry->document?->name,
-        ])->values()->all()];
+        return ['entries' => $entries->map(fn (ArchiveEntry $entry): array => $entry->citable())->values()->all()];
     }
 
     public function timeoutSeconds(): int

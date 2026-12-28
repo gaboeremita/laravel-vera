@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { replyPieces, shownCharts } from '../../resources/js/utils/charts.js';
+import { onOwnLines, shownCharts } from '../../resources/js/utils/charts.js';
 import { readReply, sentMessage, storedMessage } from '../../resources/js/utils/chatMessages.js';
 
 const avatar = { portraitType: 'avatar3d', poseNames: ['wave'], emotionNames: [] };
@@ -18,7 +18,8 @@ test('a stored report shows its charts where it places them', () => {
 	const toolCalls = [{ name: 'show_chart', result: { chart } }, { name: 'deliver_report', result: { status: 'delivered' } }];
 	for (const portrait of [avatar, picture]) {
 		const report = storedMessage({ id: 3, role: 'assistant', content: '[emotion: happy]\n# Sales\n\nThey fell.\n\n[chart:abc123]\n\nPrices rose.', thinking: null, tool_calls: toolCalls }, portrait);
-		assert.deepEqual(replyPieces(report.content, shownCharts(report.toolCalls)), [{ text: '# Sales\n\nThey fell.' }, { chart }, { text: 'Prices rose.' }]);
+		assert.equal(onOwnLines(report.content), '# Sales\n\nThey fell.\n\n[chart:abc123]\n\nPrices rose.');
+		assert.deepEqual(shownCharts(report.toolCalls), [chart]);
 	}
 });
 

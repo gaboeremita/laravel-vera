@@ -2,9 +2,9 @@ import { useState } from 'react';
 import { isUnfinished, moreOf, startedRuns } from '../../utils/subagents.js';
 import { formatUsage } from '../../utils/usage.js';
 import Accordion from '../common/Accordion.jsx';
-import Markdown from '../common/Markdown.jsx';
 import StatusBadge from '../common/StatusBadge.jsx';
 import AgentToolCallsTrace from './AgentToolCallsTrace.jsx';
+import CitedMarkdown from './CitedMarkdown.jsx';
 import ThinkingBlock from './ThinkingBlock.jsx';
 
 const STATUSES = {
@@ -54,7 +54,7 @@ function SubagentCard({ subagent, onAnswer }) {
 				</div>
 			)}
 			{subagent.error && <p className="text-danger text-xs">{subagent.error}</p>}
-			{subagent.findings && <div className="text-fg-1 text-sm"><Markdown>{subagent.findings}</Markdown></div>}
+			{subagent.findings && <div className="text-fg-1 text-sm"><CitedMarkdown>{subagent.findings}</CitedMarkdown></div>}
 			<ThinkingBlock content={subagent.task} label="Task" plain />
 			<AgentToolCallsTrace toolCalls={subagent.toolCalls} />
 			{subagent.usage?.length > 0 && <ThinkingBlock content={formatUsage(subagent.usage)} label="Usage" plain />}

@@ -36,6 +36,8 @@ from_vera = os.fdopen(os.dup(0), "r", encoding="utf-8")
 
 # What the sources say about the tables the current program loaded.
 about = []
+# What the current program asked its tools for, and how each request went.
+requests = []
 
 
 class ToolError(Exception):
@@ -87,9 +89,18 @@ def tool_function(name):
             raise TypeError(f"{name}() takes its arguments by name")
         send({"call": name, "arguments": arguments})
         answer = json.loads(from_vera.readline())
-        if "error" in answer:
-            raise ToolError(answer["error"])
-        return read_result(answer["result"], arguments)
+        request = {"function": name, "arguments": arguments}
+        requests.append(request)
+        try:
+            if "error" in answer:
+                raise ToolError(answer["error"])
+            result = read_result(answer["result"], arguments)
+        except ToolError as error:
+            request["error"] = str(error)
+            raise
+        if isinstance(result, pd.DataFrame):
+            request["rows"] = len(result)
+        return result
 
     call.__name__ = name
     return call
@@ -211,6 +222,7 @@ def run(code, file_name, names, ready):
     linecache.cache[file_name] = (len(code), None, code.splitlines(keepends=True), file_name)
     names.pop("result", None)
     about.clear()
+    requests.clear()
     try:
         exec(compile(code, file_name, "exec"), names)
         result = as_table(names.get("result"))
@@ -218,7 +230,7 @@ def run(code, file_name, names, ready):
         ending = {"result": None if value is None else json.dumps(value, default=to_json, ensure_ascii=False)}
     except (Exception, SystemExit) as error:
         ending = {"error": failure_of(error, names)}
-    return {**ending, "printed": printed.getvalue(), "tables": what_changed(names, earlier, ready, code, "error" in ending), "about": about}
+    return {**ending, "printed": printed.getvalue(), "tables": what_changed(names, earlier, ready, code, "error" in ending), "about": about, "requests": requests}
 
 
 sys.path.insert(0, str(MODULES))

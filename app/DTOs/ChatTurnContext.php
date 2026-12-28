@@ -52,6 +52,14 @@ class ChatTurnContext
         return $this->message->world;
     }
 
+    /**
+     * Whether the reply shows where its statements come from. Characters in a world just know things.
+     */
+    public function showsSources(): bool
+    {
+        return $this->assistant->shows_sources && $this->channel()->showsSources() && $this->world() === null;
+    }
+
     public function supportsTools(): bool
     {
         return (bool) $this->aiModel?->supports_tools;

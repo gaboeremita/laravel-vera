@@ -20,6 +20,7 @@ use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Database\Eloquent\Relations\HasManyThrough;
 use Illuminate\Database\Eloquent\Relations\MorphTo;
 use Illuminate\Support\Facades\Cache;
+use Illuminate\Support\LazyCollection;
 
 /**
  * Always between two parties: the owner, who started it, and the counterpart
@@ -251,17 +252,39 @@ class Conversation extends Model implements RecordsAgentRun
     }
 
     /**
-     * The tool call that returned a table, made by the assistant or one of its subagents here.
+     * Every tool call made here, by the assistant and then by its subagents, in order. One
+     * row is read at a time, because results can be large.
      *
-     * @return array{name: string, result: array{resultId: string, result: string}}|null
+     * @return LazyCollection<int, array{name: string, arguments: array<string, mixed>, result: ?array<string, mixed>, error: ?string}>
+     */
+    public function toolCalls(): LazyCollection
+    {
+        return $this->messages()->where('role', 'tool_call')->oldest('id')->select(['id', 'tool_calls'])->cursor()
+            ->concat(Subagent::whereIn('message_id', $this->messages()->select('id'))->oldest('id')->select(['id', 'tool_calls'])->cursor())
+            ->flatMap(fn (Message|Subagent $caller): array => $caller->tool_calls);
+    }
+
+    /**
+     * The archive entries that were added to the prompts of the assistant and its subagents here.
+     *
+     * @return list<array{id: string, title: string, content: string, document: ?string}>
+     */
+    public function retrievedEntries(): array
+    {
+        return $this->messages()->whereNotNull('retrieved_entries')->pluck('retrieved_entries')
+            ->concat($this->subagents()->whereNotNull('subagents.retrieved_entries')->pluck('subagents.retrieved_entries'))
+            ->flatten(1)
+            ->all();
+    }
+
+    /**
+     * The tool call that returned a result, made by the assistant or one of its subagents here.
+     *
+     * @return array{name: string, result: array{resultId: string, result?: string}}|null
      */
     public function toolCallReturning(string $resultId): ?array
     {
-        $wanted = [['result' => ['resultId' => $resultId]]];
-        $toolCalls = $this->messages()->where('role', 'tool_call')->whereJsonContains('tool_calls', $wanted)->first()?->tool_calls
-            ?? $this->subagents()->whereJsonContains('subagents.tool_calls', $wanted)->first()?->tool_calls;
-
-        return collect($toolCalls)->firstWhere('result.resultId', $resultId);
+        return $this->toolCalls()->firstWhere('result.resultId', $resultId);
     }
 
     /**

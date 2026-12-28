@@ -55,7 +55,7 @@ const COMPONENTS = {
 	),
 };
 
-/** Markdown text, formatted. */
-export default function Markdown({ children }) {
-	return <ReactMarkdown remarkPlugins={[remarkGfm]} components={COMPONENTS}>{children}</ReactMarkdown>;
+/** Markdown text, formatted. A text with elements of its own brings their `components` and the plugins that make them. */
+export default function Markdown({ components, remarkPlugins = [remarkGfm], children, ...options }) {
+	return <ReactMarkdown remarkPlugins={remarkPlugins} components={{ ...COMPONENTS, ...components }} {...options}>{children}</ReactMarkdown>;
 }

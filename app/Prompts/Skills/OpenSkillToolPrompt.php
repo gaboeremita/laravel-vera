@@ -23,7 +23,8 @@ class OpenSkillToolPrompt extends Prompt
     {
         return [
             <<<'TEXT'
-                Opens a skill: the tested method for one kind of work, with its steps, guides and code. When a request matches a skill below, open it before you start and work the way it says, since its method and code are more reliable than a new approach. Open each of its other files when the skill tells you to.
+                Opens a skill: the tested method for one kind of work, with its steps, guides and code. Open a skill only when the user asks for the exact work its description names, or when the task you were given names the skill. A skill starts long work that the user waits for, so a question about the same subject is not a reason to open one: answer it directly with your other tools. When you are not sure, answer directly.
+                For the work a skill is made for, open it before you start and work the way it says, since its method and code are more reliable than a new approach. Open each of its other files when the skill tells you to. Once the work is delivered, answer the questions that follow directly too.
                 A skill stays open for the rest of the conversation, so read one you already opened from above.
                 TEXT,
             implode("\n", array_map(fn (McpSkill $skill): string => "- {$skill->name()}: {$skill->description()}", $this->skills)),

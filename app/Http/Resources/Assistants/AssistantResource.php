@@ -27,6 +27,7 @@ class AssistantResource extends JsonResource
             'portrait_type' => $this->portrait_type->value,
             'hovers' => $this->hovers,
             'shimmers' => $this->shimmers,
+            'shows_sources' => $this->shows_sources,
             'body' => $this->body->value,
             'vrm_url' => $this->vrm?->url,
             'vrm_original_name' => $this->vrm?->original_name,

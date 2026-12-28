@@ -2,6 +2,7 @@
 
 namespace App\Services\Chat\Tools;
 
+use App\Actions\Reports\FindReportCorrections;
 use App\Contracts\ToolProvider;
 use App\DTOs\ChatTurnContext;
 use App\Enums\AssistantMode;
@@ -18,7 +19,10 @@ use App\Services\Mcp\McpSkills;
  */
 class SkillTools implements ToolProvider
 {
-    public function __construct(private readonly McpSkills $mcpSkills) {}
+    public function __construct(
+        private readonly McpSkills $mcpSkills,
+        private readonly FindReportCorrections $findReportCorrections,
+    ) {}
 
     public function tools(ChatTurnContext $turn): array
     {
@@ -28,7 +32,7 @@ class SkillTools implements ToolProvider
 
         $skillTools = $this->forAssistant($turn->assistant, $this->openedIn($turn->conversation()));
 
-        return $skillTools === [] ? [] : [...$skillTools, new DeliverReportTool($turn->conversation())];
+        return $skillTools === [] ? [] : [...$skillTools, new DeliverReportTool($this->findReportCorrections, $turn->conversation())];
     }
 
     /**

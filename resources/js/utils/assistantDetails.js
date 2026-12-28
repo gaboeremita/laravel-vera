@@ -15,6 +15,7 @@ export function newAssistantDetails(isNpc) {
 		body: 'humanoid',
 		hovers: false,
 		shimmers: false,
+		showsSources: false,
 		termRules: NO_TERM_RULES,
 		sentiments: [],
 		tools: null,
@@ -35,6 +36,7 @@ export function toAssistantDetails(assistant, mcpConnections = {}) {
 		body: assistant.body,
 		hovers: assistant.hovers,
 		shimmers: assistant.shimmers,
+		showsSources: assistant.shows_sources,
 		termRules: assistant.agent_config?.termRules ?? NO_TERM_RULES,
 		sentiments: toSentimentRows(assistant.sentimentDefinitions),
 		tools: assistant.tools,
@@ -47,7 +49,7 @@ export function withChanges(current, changes) {
 	return { ...current, ...(typeof changes === 'function' ? changes(current) : changes) };
 }
 
-/** What the server saves of the details. Term rules and sentiments are an assistant's only. */
+/** What the server saves of the details. Sources, term rules and sentiments are an assistant's only. */
 export function assistantPayload(details, isNpc) {
 	return {
 		name: details.name.trim(),
@@ -60,6 +62,6 @@ export function assistantPayload(details, isNpc) {
 		hovers: details.hovers,
 		shimmers: details.shimmers,
 		...(details.tools && { tools: details.tools }),
-		...(!isNpc && { agent_config: { termRules: details.termRules }, sentimentDefinitions: toSentimentPayload(details.sentiments) }),
+		...(!isNpc && { shows_sources: details.showsSources, agent_config: { termRules: details.termRules }, sentimentDefinitions: toSentimentPayload(details.sentiments) }),
 	};
 }

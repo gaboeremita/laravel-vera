@@ -22,7 +22,7 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
  * question the task came from, and the ones started together share a run. While
  * it is paused at a limit, it keeps the messages it can go on from.
  */
-#[Fillable(['message_id', 'run', 'kind', 'ai_model_id', 'title', 'task', 'status', 'tool_calls', 'findings', 'usage', 'error', 'messages', 'extra_steps', 'limit_reached'])]
+#[Fillable(['message_id', 'run', 'kind', 'ai_model_id', 'title', 'task', 'status', 'tool_calls', 'findings', 'usage', 'error', 'messages', 'extra_steps', 'limit_reached', 'retrieved_entries'])]
 class Subagent extends Model implements RecordsAgentRun
 {
     /** @use HasFactory<SubagentFactory> */
@@ -42,6 +42,7 @@ class Subagent extends Model implements RecordsAgentRun
             'tool_calls' => 'array',
             'usage' => 'array',
             'messages' => 'array',
+            'retrieved_entries' => 'array',
             'limit_reached' => RunLimit::class,
         ];
     }
@@ -92,7 +93,8 @@ class Subagent extends Model implements RecordsAgentRun
         return collect($this->tool_calls)
             ->pluck('result')
             ->filter(fn (?array $result): bool => isset($result['resultId']) && str_contains((string) $this->findings, $result['resultId']))
-            ->mapWithKeys(fn (array $result): array => [$result['resultId'] => DataTable::fromJson($result['result'])])
+            ->mapWithKeys(fn (array $result): array => [$result['resultId'] => DataTable::fromJson($result['result'] ?? '')])
+            ->filter()
             ->all();
     }
 

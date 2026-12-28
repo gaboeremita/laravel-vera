@@ -39,6 +39,7 @@ class ConversationTranscriptResource extends JsonResource
                     'id' => $message->id,
                     'speaker' => $this->party($this->speakerOf($message)),
                     'content' => $message->content,
+                    'charts' => collect($message->tool_calls)->pluck('result.chart')->filter()->values(),
                     'createdAt' => $message->created_at?->toIso8601String(),
                 ])->values(),
             ),

@@ -16,6 +16,7 @@ use App\Services\Chat\Prompt\LongTermMemoryPrompt;
 use App\Services\Chat\Prompt\McpServersPrompt;
 use App\Services\Chat\Prompt\RetrievalPrompt;
 use App\Services\Chat\Prompt\SentimentsPrompt;
+use App\Services\Chat\Prompt\SourcesPrompt;
 use App\Services\Chat\Prompt\SpokenReplyPrompt;
 use App\Services\Chat\Prompt\World\WorldActivitiesPrompt;
 use App\Services\Chat\Prompt\World\WorldFactsPrompt;
@@ -53,6 +54,7 @@ class WebChat implements ChatChannel
             WorldScenePrompt::class,
             ExpressionTagsPrompt::class,
             RetrievalPrompt::class,
+            SourcesPrompt::class,
             LongTermMemoryPrompt::class,
             CurrentDatePrompt::class,
             McpServersPrompt::class,
@@ -92,6 +94,11 @@ class WebChat implements ChatChannel
     }
 
     public function showsExpressions(): bool
+    {
+        return true;
+    }
+
+    public function showsSources(): bool
     {
         return true;
     }

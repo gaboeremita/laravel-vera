@@ -24,7 +24,7 @@ use Illuminate\Database\Eloquent\Relations\MorphMany;
 use Illuminate\Database\Eloquent\Relations\MorphOne;
 use Illuminate\Support\Collection;
 
-#[Fillable(['name', 'slug', 'description', 'prompt', 'opening_message', 'archive_id', 'mode', 'agent_config', 'portrait_type', 'kind', 'sentiment_definitions', 'hovers', 'shimmers', 'body'])]
+#[Fillable(['name', 'slug', 'description', 'prompt', 'opening_message', 'archive_id', 'mode', 'agent_config', 'portrait_type', 'kind', 'sentiment_definitions', 'hovers', 'shimmers', 'shows_sources', 'body'])]
 class Assistant extends Model
 {
     /** @use HasFactory<AssistantFactory> */
@@ -48,6 +48,7 @@ class Assistant extends Model
             'sentiment_definitions' => 'array',
             'hovers' => 'boolean',
             'shimmers' => 'boolean',
+            'shows_sources' => 'boolean',
             'body' => AssistantBody::class,
         ];
     }

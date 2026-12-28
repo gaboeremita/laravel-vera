@@ -1,14 +1,24 @@
-import { useCallback } from 'react';
+import { useCallback, useMemo } from 'react';
 import { useNavigate, useOutletContext, useParams } from 'react-router-dom';
 import { route } from 'ziggy-js';
+import CitedMarkdown from '../components/chat/CitedMarkdown.jsx';
 import Header from '../components/Header.jsx';
+import { SourcesContext } from '../contexts/sources.js';
 import useServerData from '../hooks/useServerData.js';
+import useSources from '../hooks/useSources.js';
 import { api, readJson } from '../utils/api.js';
 import { pageStatus } from '../utils/pageStatus.js';
 
 const partyNames = (conversation) => [conversation.owner?.name, conversation.counterpart?.name].filter(Boolean).join(' & ');
 
 const loadConversations = async () => (await readJson(await api.get(route('conversation-browser.index')))).data;
+
+/** The assistant in a chat of the user, or null when two assistants talk. */
+function userChatAssistantOf(conversation) {
+	const { owner, counterpart } = conversation ?? {};
+	if (owner?.type === 'user') return counterpart;
+	return counterpart?.type === 'user' ? owner : null;
+}
 
 function Placeholder({ children }) {
 	return <div className="flex flex-1 items-center justify-center text-fg-3 text-sm tracking-[0.1em]">{children}</div>;
@@ -19,11 +29,12 @@ function Transcript({ conversationId, addToast }) {
 	const load = useCallback(async () => (await readJson(await api.get(route('conversation-browser.show', { conversation: conversationId })))).data, [conversationId]);
 	const { data: conversation, isLoading } = useServerData(load, { initial: null, failure: 'Could not load the conversation', addToast });
 
+	const charts = useMemo(() => conversation?.messages.flatMap((message) => message.charts), [conversation]);
+	const userChatAssistant = userChatAssistantOf(conversation);
+	const sources = useSources(userChatAssistant?.id, conversationId, addToast);
+
 	if (isLoading) return <Placeholder>LOADING…</Placeholder>;
 	if (!conversation) return <Placeholder>PICK A CONVERSATION</Placeholder>;
-
-	const { owner, counterpart } = conversation;
-	const userChatAssistant = owner?.type === 'user' ? counterpart : counterpart?.type === 'user' ? owner : null;
 
 	return (
 		<>
@@ -34,12 +45,16 @@ function Transcript({ conversationId, addToast }) {
 				)}
 			</div>
 			<div className="flex-1 space-y-3 overflow-y-auto p-5 custom-scrollbar">
-				{conversation.messages.map((message) => (
-					<div key={message.id}>
-						<p className="text-accent text-[0.65rem] tracking-[0.1em]">{(message.speaker?.name ?? 'Someone').toUpperCase()}&gt;</p>
-						<p className="whitespace-pre-wrap text-fg-1 text-sm">{message.content}</p>
-					</div>
-				))}
+				<SourcesContext value={userChatAssistant ? sources : null}>
+					{conversation.messages.map((message) => (
+						<div key={message.id}>
+							<p className="text-accent text-[0.65rem] tracking-[0.1em]">{(message.speaker?.name ?? 'Someone').toUpperCase()}&gt;</p>
+							{message.speaker?.type === 'assistant'
+								? <div className="text-fg-1 text-sm"><CitedMarkdown charts={charts}>{message.content}</CitedMarkdown></div>
+								: <p className="whitespace-pre-wrap text-fg-1 text-sm">{message.content}</p>}
+						</div>
+					))}
+				</SourcesContext>
 			</div>
 		</>
 	);

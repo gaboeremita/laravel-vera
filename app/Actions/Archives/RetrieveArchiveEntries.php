@@ -5,7 +5,7 @@ namespace App\Actions\Archives;
 use App\Contracts\EmbeddingProvider;
 use App\Models\Archives\ArchiveEntry;
 use App\Models\Assistants\Assistant;
-use Illuminate\Support\Collection;
+use Illuminate\Database\Eloquent\Collection;
 
 class RetrieveArchiveEntries
 {
@@ -20,7 +20,7 @@ class RetrieveArchiveEntries
     public function handle(Assistant $assistant, string $text): Collection
     {
         if ($assistant->archive === null) {
-            return collect();
+            return new Collection;
         }
 
         return $assistant->archive->entries()

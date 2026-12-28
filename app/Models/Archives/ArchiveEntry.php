@@ -9,6 +9,7 @@ use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\MorphToMany;
+use Illuminate\Support\Str;
 
 class ArchiveEntry extends Model implements Embeddable
 {
@@ -83,6 +84,39 @@ class ArchiveEntry extends Model implements Embeddable
         $distance = "archive_entries.embedding <=> {$query->getGrammar()->wrap($column)}";
 
         $query->whereRaw("({$distance}) <= ?", [1 - self::MIN_SIMILARITY])->orderByRaw($distance);
+    }
+
+    /**
+     * The entry that a citation names, whatever it says now.
+     *
+     * @param  Builder<self>  $query
+     */
+    public function scopeCitedAs(Builder $query, string $citationId): void
+    {
+        $query->whereKey((int) Str::match('/^entry-(\d+)-/', $citationId));
+    }
+
+    /**
+     * Names the entry with the text it has now, so an answer keeps citing what the assistant read after the text changes.
+     */
+    public function citationId(): string
+    {
+        return "entry-{$this->id}-".substr(md5("{$this->title}\n{$this->content}"), 0, 4);
+    }
+
+    /**
+     * What an assistant reads of it and can cite.
+     *
+     * @return array{id: string, title: string, content: string, document: ?string}
+     */
+    public function citable(): array
+    {
+        return [
+            'id' => $this->citationId(),
+            'title' => $this->title,
+            'content' => $this->content,
+            'document' => $this->document?->name,
+        ];
     }
 
     public function embeddingText(): string

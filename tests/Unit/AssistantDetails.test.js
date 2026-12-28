@@ -13,6 +13,7 @@ const savedAssistant = {
 	body: 'humanoid',
 	hovers: true,
 	shimmers: false,
+	shows_sources: true,
 	agent_config: { termRules: { section: 'Terms', markTerms: true, swapInvariant: false, highlightMissing: false } },
 	sentimentDefinitions: [],
 	tools: ['ask_user', 'go_to'],

@@ -3,7 +3,7 @@
 namespace App\Services\AgentLoop\Tools;
 
 use App\Contracts\AgentTool;
-use App\DTOs\DataTable;
+use App\Helpers\ShortId;
 use App\Models\Conversations\Conversation;
 use App\Prompts\Programs\RunProgramToolPrompt;
 use App\Services\Mcp\McpSkill;
@@ -63,7 +63,7 @@ class RunProgramTool implements AgentTool
     }
 
     /**
-     * @return array{resultId?: string, result?: string, printed?: string, tables?: string, about?: list<array<string, mixed>>, error?: string, note?: string}
+     * @return array{resultId?: string, result?: string, printed?: string, tables?: string, about?: list<array<string, mixed>>, error?: string, note?: string, dataTrail: array{startsEmpty: bool, requests: list<array<string, mixed>>}}
      */
     public function handle(array $arguments): array
     {
@@ -77,12 +77,11 @@ class RunProgramTool implements AgentTool
         }
 
         $isFirst = ! $this->programRunner->isRunning();
-        if ($isFirst) {
-            $this->runSharedPrograms();
-        }
+        $sharedRequests = $isFirst ? $this->runSharedPrograms() : [];
 
-        ['calls' => $calls] = $ending = $this->run($arguments);
-        $note = $this->prompt->noteAfter($calls);
+        $ending = $this->run($arguments);
+        $requests = $ending['requests'] ?? [];
+        $note = $this->prompt->noteAfter(count($requests));
 
         if (isset($ending['error'])) {
             $ending['error'] .= $this->hintsFor($ending['error'], $arguments, $isFirst);
@@ -91,14 +90,23 @@ class RunProgramTool implements AgentTool
             $note = RunProgramToolPrompt::SHARED;
         }
 
-        return [...DataTable::idOf($ending['result'] ?? ''), ...Arr::except($ending, 'calls'), ...($note === null ? [] : ['note' => $note])];
+        return [
+            ...(isset($ending['error']) ? [] : ['resultId' => ShortId::make()]),
+            ...Arr::except($ending, 'requests'),
+            ...($note === null ? [] : ['note' => $note]),
+            'dataTrail' => ['startsEmpty' => $isFirst, 'requests' => [...$sharedRequests, ...$requests]],
+        ];
     }
 
     /**
+     * @return list<array<string, mixed>> what they asked their tools for
+     *
      * @throws RuntimeException when one fails, since the program after it counts on what they define
      */
-    private function runSharedPrograms(): void
+    private function runSharedPrograms(): array
     {
+        $requests = [];
+
         foreach ($this->sharedPrograms as $program) {
             $ending = $this->run($program['arguments']);
 
@@ -107,12 +115,16 @@ class RunProgramTool implements AgentTool
 
                 throw new RuntimeException("Your program has not run, because a shared program that runs before it failed: {$ending['error']}");
             }
+
+            $requests = [...$requests, ...$ending['requests'] ?? []];
         }
+
+        return $requests;
     }
 
     /**
      * @param  array{code: string, skill?: string}  $arguments
-     * @return array{result?: string, printed?: string, error?: string, tables?: string, about?: list<array<string, mixed>>, calls: int}
+     * @return array{result?: string, printed?: string, error?: string, tables?: string, about?: list<array<string, mixed>>, requests?: list<array<string, mixed>>}
      */
     private function run(array $arguments): array
     {

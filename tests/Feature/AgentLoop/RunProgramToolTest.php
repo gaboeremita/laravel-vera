@@ -1,5 +1,6 @@
 <?php
 
+use App\Contracts\AgentTool;
 use App\Models\Assistants\Assistant;
 use App\Models\Conversations\Conversation;
 use App\Models\Mcp\McpServer;
@@ -76,7 +77,7 @@ it('keeps what a program defined for the next one, and for no other agent', func
 
     $first->handle(['code' => "sales = 40\nresult = sales\nprint(missing)"]);
 
-    expect($first->handle(['code' => 'print(sales + 2)']))->toBe(['printed' => "42\n"])
+    expect($first->handle(['code' => 'print(sales + 2)'])['printed'])->toBe("42\n")
         ->and($second->handle(['code' => 'print(sales)'])['error'])->toContain("name 'sales' is not defined", RunProgramToolPrompt::NOTHING_DEFINED);
 });
 
@@ -116,7 +117,7 @@ it('lists the tables a program made or changed, and the ones it used when it fai
     $tool = new RunProgramTool(app(ProgramRunner::class), Conversation::factory()->create(), [], [], new RunProgramToolPrompt([]));
 
     expect($tool->handle(['code' => "sales = pd.DataFrame({'area': ['North'], 'amount': [30]})\nnp = 5"])['tables'])->toContain('sales: 1 rows, columns area, amount', 'np is what it was at the start again')
-        ->and($tool->handle(['code' => 'print(np.sum([1, 2]))']))->toBe(['printed' => "3\n"])
+        ->and($tool->handle(['code' => 'print(np.sum([1, 2]))']))->printed->toBe("3\n")->not->toHaveKey('tables')
         ->and($tool->handle(['code' => "sales['share'] = 1"])['tables'])->toBe('sales: 1 rows, columns area, amount, share')
         ->and($tool->handle(['code' => "print(sales['total'])"])['tables'])->toBe('sales: 1 rows, columns area, amount, share');
 });
@@ -137,7 +138,21 @@ it('shares only a program that runs from an empty memory, and runs it before the
     expect($lead->handle(['code' => 'sales = 20 * rate', 'share' => true])['error'])->toContain("name 'rate' is not defined")
         ->and($lead->handle(['code' => 'sales = 40', 'share' => true])['error'])->toContain('without printing')
         ->and($lead->handle($program = ['code' => "sales = 40\nprint(sales)", 'share' => true])['note'])->toBe(RunProgramToolPrompt::SHARED)
-        ->and($tool([['arguments' => $program]])->handle(['code' => 'print(sales + 2)']))->toBe(['printed' => "42\n"]);
+        ->and($tool([['arguments' => $program]])->handle(['code' => 'print(sales + 2)'])['printed'])->toBe("42\n");
+});
+
+it('records what a program asked for and how it went, with what the shared programs before it asked for', function () {
+    $table = json_encode(['columns' => ['sales'], 'rows' => [['sales' => '30'], ['sales' => '12']]]);
+    $conversation = Conversation::factory()->create();
+    $conversation->messages()->create(['role' => 'tool_call', 'tool_calls' => [['id' => 'call_1', 'name' => 'office__read_page', 'arguments' => [], 'result' => ['resultId' => 'own123', 'result' => $table], 'error' => null]]]);
+    $shared = [['arguments' => ['code' => "sales = earlier_result(result_id='own123')"]]];
+    $tool = new RunProgramTool(app(ProgramRunner::class), $conversation, [], [], new RunProgramToolPrompt([]), $shared);
+    $loaded = ['function' => 'earlier_result', 'arguments' => ['result_id' => 'own123'], 'rows' => 2];
+
+    expect($tool->handle(['code' => "earlier_result(result_id='gone12')"]))->not->toHaveKey('resultId')
+        ->dataTrail->toBe(['startsEmpty' => true, 'requests' => [$loaded, ['function' => 'earlier_result', 'arguments' => ['result_id' => 'gone12'], 'error' => 'No result has the resultId "gone12", or it only printed text.']]])
+        ->and($tool->handle(['code' => 'print(len(sales))']))->toHaveKey('resultId')
+        ->dataTrail->toBe(['startsEmpty' => false, 'requests' => []]);
 });
 
 it('gives a program only the tools that read', function () {
@@ -154,6 +169,22 @@ it('tells the assistant what the source says about the tables a program loaded',
     $remarks = ['columns' => 'month, orders', 'recordsTo' => '2026-04-12', 'note' => 'Ask again for the total.'];
     expect($result['about'])->toBe([['request' => ['page' => '2025'], ...$remarks], ['request' => ['page' => '2026'], ...$remarks]]);
 });
+
+it('asks a tool only for what it understands', function (array $schema, string $code, string $printed) {
+    $tool = Mockery::mock(AgentTool::class, ['name' => 'sales', 'parameters' => ['type' => 'object', ...$schema], 'timeoutSeconds' => 5, 'retryAttempts' => 1]);
+    $tool->allows('handle')->andReturnUsing(fn (array $arguments): array => ['result' => http_build_query($arguments)]);
+
+    $ending = app(ProgramRunner::class)->run("try:\n    print({$code})\nexcept Exception as error:\n    print(error)", [$tool]);
+
+    expect($ending['printed'])->toBe("{$printed}\n");
+})->with([
+    'a name Python reserves' => [['properties' => ['from' => [], 'to' => []]], "sales(from_='May', to='June')", 'from=May&to=June'],
+    'a name that ends that way itself' => [['properties' => ['from_' => []]], "sales(from_='May')", 'from_=May'],
+    'a name it lacks' => [['properties' => ['from' => [], 'to' => []]], "sales(start='May', to='June')", 'sales has no argument start. Its arguments are: from, to.'],
+    'the same argument twice' => [['properties' => ['from' => []]], "sales(from_='May', **{'from': 'June'})", 'sales has no argument from_. Its arguments are: from.'],
+    'a tool that allows others' => [['properties' => ['from' => []], 'additionalProperties' => true], "sales(region='North')", 'region=North'],
+    'a tool that lists none' => [['properties' => new stdClass], "sales(region='North')", 'region=North'],
+]);
 
 it('stops a program from calculating with rows cut off', function () {
     $scenario = assistantWithData(json_encode(['columns' => ['sales'], 'rows' => [['sales' => '30']], 'rowCount' => 500, 'truncated' => true]));

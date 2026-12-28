@@ -11,7 +11,7 @@ VERA lets you configure AI assistants and talk with them in the web app, Discord
 - **Agent mode** lets an assistant call tools over several steps. You pick the tools each one can use.
 - **MCP servers** give agents the tools and data of other systems, such as a company's database.
 - **Skills** teach agents tested methods, with their own guides and code, such as reviewing a company's finances.
-- **Subagents** study the parts of a large question at the same time, in the background, and a **reviewer** checks an answer before you get it.
+- **Subagents** study the parts of a large question at the same time, in the background, and a **reviewer** checks a full report before you get it.
 - **Programs** let an agent calculate in Python, in an isolated container.
 - **Charts** show data from a tool or a program, or figures you type.
 
@@ -19,6 +19,7 @@ VERA lets you configure AI assistants and talk with them in the web app, Discord
 
 - An **archive** adds relevant knowledge to each conversation.
 - **Long-term memory** keeps what happened earlier.
+- **Sources** show where each statement of an answer comes from, with the query, program or document entry behind it. Tick "Show sources" on the assistant's page.
 
 **Voice, images and worlds**
 
@@ -231,7 +232,7 @@ When a server can't be reached, the assistant is told, so they can say that its 
 
 ### Skills
 
-A skill is a tested method for one kind of work: instructions, guides and Python code that an MCP server provides. An assistant opens it when your question needs it and works the way it says.
+A skill is a tested method for one kind of work: instructions, guides and Python code that an MCP server provides. An assistant opens it when you ask for the work it is made for, such as a full report, and works the way it says. They answer other questions directly.
 
 In the web chat, each skill is also a command with its name, such as `/sales-report how did we do last year?` for a skill called `sales-report`. VERA opens that skill before the assistant starts, so the assistant works with the one you chose.
 
@@ -270,7 +271,7 @@ On a public server, containers need stronger isolation, because they share the s
 
 ### Subagents
 
-An assistant in agent mode can split a large question among subagents: separate workers that each investigate one part in the background while you keep chatting. When the last one finishes, the assistant continues on their own with what they found, and can start more when something is still open. They can also have an answer checked by a reviewer, which looks the figures up again. Both work in the web chat, outside worlds.
+An assistant in agent mode can split a large question among subagents: separate workers that each investigate one part in the background while you keep chatting. When the last one finishes, the assistant continues on their own with what they found, and can start more when something is still open. They can also have a full report checked by a reviewer, which looks the figures up again, and any other answer when you ask for it. Both work in the web chat, outside worlds.
 
 - **Turning them on**: tick "Subagents" and "Reviewer" in the Tools section of the assistant's page.
 - **Model for subagents**: optional, on the same page. Every subagent runs on it, so a cheaper model can do the lookups. Without one, they run on the assistant's own model. The reviewer always does.

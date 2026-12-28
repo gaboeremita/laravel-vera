@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { chartColor, chartFlows, chartTable, chartTree, formatFigure, formatPosition, replyPieces, shownCharts, unplacedCharts, waterfallAxis, waterfallBars } from '../../resources/js/utils/charts.js';
+import { chartColor, chartFlows, chartTable, chartTree, formatFigure, formatPosition, onOwnLines, shownCharts, unplacedCharts, waterfallAxis, waterfallBars } from '../../resources/js/utils/charts.js';
 
 test('only the tool calls that drew a chart have one', () => {
 	const chart = { type: 'bar', title: 'Sales' };
@@ -54,7 +54,7 @@ test('a reply places a chart where it writes its id, and the app places the rest
 	const [sales, costs] = [{ id: 'abc123', title: 'Sales' }, { id: 'def456', title: 'Costs' }];
 	const reply = 'Sales fell.\n\n[chart:abc123]\n\nWhy it fell. [chart:zzz999]';
 
-	assert.deepEqual(replyPieces(reply, [sales, costs]), [{ text: 'Sales fell.' }, { chart: sales }, { text: 'Why it fell.' }, { chart: undefined }, { text: '' }]);
+	assert.equal(onOwnLines(reply), 'Sales fell.\n\n[chart:abc123]\n\nWhy it fell.\n\n[chart:zzz999]\n\n');
 	const calls = [{ name: 'show_chart', result: { chart: sales } }, { name: 'show_chart', result: { chart: costs } }];
 	assert.deepEqual(unplacedCharts(reply, calls), [costs]);
 	assert.deepEqual(unplacedCharts(reply, [...calls, { name: 'deliver_report', result: null, error: 'Start with its title' }]), [costs]);

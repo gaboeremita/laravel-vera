@@ -2,7 +2,7 @@
 
 namespace App\Services\Subagents;
 
-use App\Actions\Archives\RetrieveArchiveEntries;
+use App\Actions\Archives\RetrieveForAnswer;
 use App\Actions\Conversations\ComposeChatRequest;
 use App\Contracts\AgentTool;
 use App\Directors\PromptDirector;
@@ -37,7 +37,7 @@ use RuntimeException;
 class SubagentRunner
 {
     public function __construct(
-        private readonly RetrieveArchiveEntries $retrieveArchiveEntries,
+        private readonly RetrieveForAnswer $retrieveForAnswer,
         private readonly McpServersPrompt $mcpServersPrompt,
         private readonly McpTools $mcpTools,
         private readonly ProgramTools $programTools,
@@ -116,8 +116,11 @@ class SubagentRunner
     {
         $director = (new PromptDirector(['instructions' => $subagent->kind->instructions()->text()]))
             ->withModelPrompts($aiModel)
-            ->withRetrieval($this->retrieveArchiveEntries->handle($assistant, $subagent->task))
+            ->withRetrieval($this->retrieveForAnswer->handle($assistant, $subagent->task, $subagent, $assistant->shows_sources))
             ->addToTurn(TurnSection::CurrentState, 'today', now()->format('l, j F Y'));
+        if ($assistant->shows_sources) {
+            $director->citingSources();
+        }
         $this->mcpServersPrompt->describe($assistant, $director);
 
         return $this->composeChatRequest->handle($director->build(), [], ['role' => 'user', 'content' => trim("{$subagent->task}\n\n".(new SharedProgramsPrompt($sharedPrograms))->text())]);

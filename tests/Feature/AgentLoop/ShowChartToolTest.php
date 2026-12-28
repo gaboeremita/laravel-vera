@@ -141,6 +141,12 @@ it('only draws results of its own conversation', function () {
     expect(fn () => ($this->showChart)([]))->toThrow(RuntimeException::class, 'No query result has the resultId "abc123"');
 });
 
+it('refuses to draw a result that is not a table', function (array $result) {
+    $this->conversation->messages()->create(['role' => 'tool_call', 'tool_calls' => [['id' => 'call_1', 'name' => 'run_program', 'arguments' => [], 'result' => ['resultId' => 'abc123', ...$result], 'error' => null]]]);
+
+    expect(fn () => ($this->showChart)([]))->toThrow(RuntimeException::class, 'Use the resultId of a table');
+})->with(['a text' => [['result' => 'Closed on Sundays']], 'only printed' => [['printed' => '42']]]);
+
 it('draws a waterfall whose steps lead from one total to the other', function () {
     storeTable($this->conversation, $rows = [
         ['step' => 'Budget', 'amount' => 100.4, 'is_total' => 'yes'],

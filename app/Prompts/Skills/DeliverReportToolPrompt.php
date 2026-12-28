@@ -20,6 +20,12 @@ class DeliverReportToolPrompt extends Prompt
 
     public const string UNKNOWN_CHARTS = 'Take out these charts, which were not drawn in this reply, or draw them again: %s.';
 
+    public const string UNDESCRIBED_SOURCES = 'Describe each of these sources after the text, in a paragraph that starts with its mark and a colon: %s.';
+
+    public const string UNMARKED_SOURCES = 'Mark the statement that each of these sources supports, or take out its description: %s.';
+
+    public const string UNKNOWN_SOURCES = 'Nothing in this conversation has these ids. Cite each statement with the id of the result or document entry it comes from: %s.';
+
     protected function parts(): array
     {
         return [

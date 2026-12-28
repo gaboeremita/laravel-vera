@@ -7,7 +7,7 @@ use App\Models\Conversations\Conversation;
 use RuntimeException;
 
 /**
- * Gives a program a table the assistant already has, so its figures are never copied by hand.
+ * Gives a program a result the assistant already has, so its figures are never copied by hand.
  */
 class EarlierResultTool implements AgentTool
 {
@@ -40,9 +40,9 @@ class EarlierResultTool implements AgentTool
     public function handle(array $arguments): array
     {
         $resultId = $arguments['result_id'] ?? throw new RuntimeException('Missing required "result_id" argument.');
-        $toolCall = $this->conversation->toolCallReturning($resultId) ?? throw new RuntimeException("No result has the resultId \"{$resultId}\".");
 
-        return ['result' => $toolCall['result']['result']];
+        return ['result' => $this->conversation->toolCallReturning($resultId)['result']['result']
+            ?? throw new RuntimeException("No result has the resultId \"{$resultId}\", or it only printed text.")];
     }
 
     public function timeoutSeconds(): int

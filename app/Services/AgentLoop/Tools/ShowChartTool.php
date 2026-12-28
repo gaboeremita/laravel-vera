@@ -7,10 +7,10 @@ use App\Contracts\AgentTool;
 use App\DTOs\ChartColumns;
 use App\DTOs\DataTable;
 use App\Enums\ChartType;
+use App\Helpers\ShortId;
 use App\Models\Conversations\Conversation;
 use Illuminate\Support\Arr;
 use Illuminate\Support\Facades\Validator;
-use Illuminate\Support\Str;
 use Illuminate\Validation\Rule;
 use RuntimeException;
 
@@ -89,11 +89,11 @@ class ShowChartTool implements AgentTool
         $this->requireOptionsOf($type, $given);
         $arguments = Arr::except($given, [...$type->optionsOfOtherTypes(), ...(isset($given['result_id']) ? ['figures'] : [])]);
 
-        $source = isset($arguments['figures']) ? null : $this->conversation->toolCallReturning($arguments['result_id'])
-            ?? throw new RuntimeException(__('tools.show_chart.unknown_result', ['id' => $arguments['result_id']]));
-        $table = $source === null
+        $source = isset($arguments['figures']) ? null : $this->conversation->toolCallReturning($arguments['result_id']);
+        $table = isset($arguments['figures'])
             ? DataTable::fromLists($arguments['figures']['columns'], $arguments['figures']['rows'])
-            : DataTable::fromJson($source['result']['result']);
+            : DataTable::fromJson($source['result']['result'] ?? '')
+                ?? throw new RuntimeException(__('tools.show_chart.unknown_result', ['id' => $arguments['result_id']]));
 
         $chart = $this->buildChart->handle($table, $type, new ChartColumns(
             x: $arguments['x'],
@@ -106,7 +106,7 @@ class ShowChartTool implements AgentTool
         $arguments = $this->withFittingScales($chart['series'], $arguments);
         $leftOut = array_keys(array_diff_key($given, $arguments));
         $sums = $type->addsUp() ? $this->sums($chart, $arguments) : [];
-        $id = Str::lower(Str::random(6));
+        $id = ShortId::make();
 
         return [
             'chart' => [

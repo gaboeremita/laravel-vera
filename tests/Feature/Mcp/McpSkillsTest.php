@@ -1,10 +1,13 @@
 <?php
 
+use App\Actions\Reports\FindReportCorrections;
 use App\Models\Conversations\Conversation;
 use App\Models\Mcp\AssistantMcpServer;
 use App\Models\Mcp\McpServer;
 use App\Models\User;
 use App\Prompts\Programs\RunProgramToolPrompt;
+use App\Prompts\Skills\DeliverReportToolPrompt;
+use App\Services\AgentLoop\Tools\DeliverReportTool;
 use App\Services\AgentLoop\Tools\OpenSkillTool;
 use App\Services\AgentLoop\Tools\RunProgramTool;
 use App\Services\Mcp\McpSkills;
@@ -145,6 +148,20 @@ it('hands in a report the assistant wrote as its message, and leaves any other m
 
     $this->actingAs($user)->postJson($url, ['message' => ['content' => 'How much did sales grow?']])
         ->assertJsonPath('content', "I am checking the total now.\n\nSales grew 12.3456%.");
+});
+
+it('checks that a report cites only what was given in the conversation and describes each source it cites', function () {
+    [, $connection, $conversation] = assistantWithSkill();
+    $conversation->messages()->create(['role' => 'tool_call', 'tool_calls' => [['id' => 'call_1', 'name' => 'office__read_page', 'arguments' => [], 'result' => ['resultId' => 'abc123', 'result' => 'Open daily'], 'error' => null]]]);
+    $tool = new DeliverReportTool(app(FindReportCorrections::class), $conversation);
+
+    expect(fn () => $tool->handle(['report' => "# Hours\n\nOpen daily.[^abc123] Closed in May.[^gone12]\n\n[^gone12]: The calendar.\n[^left34]: The rules."]))
+        ->toThrow(RuntimeException::class, implode("\n", [
+            sprintf(DeliverReportToolPrompt::UNDESCRIBED_SOURCES, 'abc123'),
+            sprintf(DeliverReportToolPrompt::UNMARKED_SOURCES, 'left34'),
+            sprintf(DeliverReportToolPrompt::UNKNOWN_SOURCES, 'gone12, left34'),
+        ]))
+        ->and($tool->handle(['report' => "# Hours\n\nOpen daily.[^abc123]\n\n[^abc123]: The page of opening hours."]))->toBe(['status' => 'delivered']);
 });
 
 it('refuses a file that arrives different from the one listed', function () {

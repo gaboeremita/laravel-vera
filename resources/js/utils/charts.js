@@ -13,17 +13,17 @@ export function shownCharts(toolCalls) {
 	return (toolCalls ?? []).flatMap((call) => call.result?.chart ?? []);
 }
 
-const PLACE = /\s*\[chart:([a-z0-9]+)\]\s*/;
+const PLACE = /\s*\[chart:([a-z0-9]+)\]\s*/g;
 
-/** A reply split where it places a chart: pieces of `text`, and between them the `chart` placed there, missing when there is none with its id. */
-export function replyPieces(content, charts) {
-	return (content ?? '').split(PLACE).map((piece, index) => (index % 2 === 0 ? { text: piece } : { chart: charts.find(({ id }) => id === piece) }));
+/** A reply with the mark of each chart it places in a paragraph of its own. */
+export function onOwnLines(content) {
+	return content.replace(PLACE, '\n\n[chart:$1]\n\n');
 }
 
 /** The charts of a reply that it leaves for the app to place. A delivered report leaves none: it shows the ones it chose. */
 export function unplacedCharts(content, toolCalls) {
 	if (toolCalls?.some(({ name, result }) => name === 'deliver_report' && result)) return [];
-	const placed = new Set((content ?? '').split(PLACE).filter((_, index) => index % 2 === 1));
+	const placed = new Set(Array.from((content ?? '').matchAll(PLACE), ([, id]) => id));
 	return shownCharts(toolCalls).filter(({ id }) => !placed.has(id));
 }
 

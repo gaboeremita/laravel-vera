@@ -3,7 +3,6 @@
 namespace App\DTOs;
 
 use Illuminate\Support\Arr;
-use Illuminate\Support\Str;
 
 /**
  * A table of data, such as the result of a query.
@@ -36,16 +35,6 @@ class DataTable
         }
 
         return new self($data['columns'], $data['rows'], $data['truncated'] ?? false, Arr::except($data, ['columns', 'rows', 'truncated']));
-    }
-
-    /**
-     * The id a tool gives its result when it is a table, so a chart can be drawn from it.
-     *
-     * @return array{resultId?: string}
-     */
-    public static function idOf(string $json): array
-    {
-        return self::fromJson($json) === null ? [] : ['resultId' => Str::lower(Str::random(6))];
     }
 
     /**

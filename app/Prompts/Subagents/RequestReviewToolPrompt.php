@@ -5,7 +5,7 @@ namespace App\Prompts\Subagents;
 use App\Prompts\Prompt;
 
 /**
- * Tells an assistant when to have its answer reviewed.
+ * Tells an assistant when to have a report reviewed.
  */
 class RequestReviewToolPrompt extends Prompt
 {
@@ -21,8 +21,9 @@ class RequestReviewToolPrompt extends Prompt
     {
         return [
             <<<'TEXT'
-                Has a separate reviewer check your answer against the data before the user gets it. Your reply ends here, and you continue with the review once it is ready.
-                Use it when the answer is an analysis or a recommendation the user would act on. Answer directly when it is a lookup, a single figure or conversation.
+                Has a separate reviewer check a full report against the data before the user gets it. Your reply ends here, and you continue with the review once it is ready.
+                Use it only for a full report the user asked for, or when the user asks you to have an answer reviewed. When the skill you follow says how its report is checked, do what it says.
+                A review makes the user wait much longer, so give every other answer directly, also when it explains why something happened. Check its figures and causes yourself, and say how sure you are of each cause.
                 TEXT,
         ];
     }

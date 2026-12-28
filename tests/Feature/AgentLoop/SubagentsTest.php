@@ -289,9 +289,9 @@ it('tells the assistant the columns of the tables that the findings name', funct
     $call = fn (string $id, array $columns) => ['id' => 'call_1', 'name' => 'office__read_page', 'arguments' => [], 'result' => ['resultId' => $id, 'result' => json_encode(['columns' => $columns, 'rows' => []])], 'error' => null];
     fakeTurn(finalAnswerResponse('Costs rose.'));
 
-    continueAfter(finishedSubagent($conversation, ['findings' => 'The table abc123 shows it.', 'tool_calls' => [$call('abc123', ['month', 'sales_gbp']), $call('zzz999', ['unused'])]]));
+    continueAfter(finishedSubagent($conversation, ['findings' => 'The table abc123 shows it, and so does the page def456.', 'tool_calls' => [$call('abc123', ['month', 'sales_gbp']), $call('zzz999', ['unused']), [...$call('def456', []), 'result' => ['resultId' => 'def456', 'printed' => 'Closed']]]]));
 
-    expect(promptOfRequest())->toContain('Table abc123: 0 rows, columns month, sales_gbp')->not->toContain('zzz999');
+    expect(promptOfRequest())->toContain('Table abc123: 0 rows, columns month, sales_gbp')->not->toContain('zzz999', 'Table def456');
 });
 
 it('stays quiet when the user stopped every subagent', function () {

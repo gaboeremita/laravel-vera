@@ -3,7 +3,7 @@
 namespace App\Services\AgentLoop\Tools;
 
 use App\Contracts\GivenByProvider;
-use App\DTOs\DataTable;
+use App\Helpers\ShortId;
 use App\Models\Mcp\McpServer;
 use Illuminate\Support\Str;
 use Laravel\Mcp\Client;
@@ -24,17 +24,7 @@ class McpTool implements GivenByProvider
         private readonly Client $client,
         private readonly McpServer $server,
         private readonly Tool $tool,
-        private readonly bool $identifiesTables = true,
     ) {}
-
-    /**
-     * The same tool for programs, which load tables of any size and have no use
-     * for their ids. Finding out whether a text is a table takes several times its size in memory.
-     */
-    public function forPrograms(): self
-    {
-        return new self($this->client, $this->server, $this->tool, identifiesTables: false);
-    }
 
     public function name(): string
     {
@@ -69,8 +59,8 @@ class McpTool implements GivenByProvider
      * A tool error the server reports, such as a refused query, goes back to the
      * model as the result, so it can explain or correct it rather than retry. An
      * action that waits for approval on a server that manages its assistants is
-     * named in the result, so the chat can ask the user about it. A table gets an
-     * id, so a chart can be drawn from it.
+     * named in the result, so the chat can ask the user about it. The id is for
+     * charts, programs and citations to name the result.
      */
     public function handle(array $arguments): array
     {
@@ -83,7 +73,7 @@ class McpTool implements GivenByProvider
         $actionId = $this->server->declared()->offersAdministration() ? $result->meta[self::ACTION_ID] ?? null : null;
 
         return [
-            ...($this->identifiesTables ? DataTable::idOf($result->text()) : []),
+            'resultId' => ShortId::make(),
             'result' => $result->text(),
             ...($actionId === null ? [] : ['mcpAction' => ['id' => (string) $actionId, 'mcpServerId' => $this->server->id]]),
         ];

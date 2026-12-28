@@ -4,6 +4,7 @@ import { api, readJson } from '../../utils/api.js';
 import { FIELD_LABEL } from '../../utils/formFieldStyles.js';
 import ModelVoiceFields from '../ai/ModelVoiceFields.jsx';
 import ToolModelSelect from '../ai/ToolModelSelect.jsx';
+import CheckboxField from '../common/fields/CheckboxField.jsx';
 import SelectField from '../common/fields/SelectField.jsx';
 import TextAreaField from '../common/fields/TextAreaField.jsx';
 import TextField from '../common/fields/TextField.jsx';
@@ -71,6 +72,7 @@ export default function AssistantFields({ details, onChange, isNpc, isNew, model
 
 			{!isNpc && (
 				<>
+					<CheckboxField label="Show sources" checked={details.showsSources} onChange={set('showsSources')} />
 					<TermRuleSettings sections={promptSections} value={details.termRules} onChange={set('termRules')} />
 					<div className="space-y-2">
 						<p className={FIELD_LABEL}>Sentiments</p>

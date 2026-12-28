@@ -3,10 +3,11 @@
 namespace App\Services\AgentLoop;
 
 use App\DTOs\DataTable;
+use Illuminate\Support\Arr;
 
 /**
  * Writes a tool's result for the model that reads it. The result itself is kept
- * whole, for charts and programs to load by its id.
+ * whole, for charts and programs to load by its id, along with what the app records about it.
  */
 class ToolResultText
 {
@@ -15,7 +16,8 @@ class ToolResultText
      */
     public static function of(array $result): string
     {
-        $table = isset($result['resultId']) ? DataTable::fromJson($result['result']) : null;
+        $result = Arr::except($result, 'dataTrail');
+        $table = isset($result['resultId'], $result['result']) ? DataTable::fromJson($result['result']) : null;
 
         if ($table !== null) {
             $result['result'] = $table->toText(config('agent.shown_table'));

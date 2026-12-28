@@ -69,6 +69,6 @@ class ProgramTools implements ToolProvider
      */
     private function programTool(Assistant $assistant, Conversation $conversation, array $tools, RunProgramToolPrompt $prompt, array $sharedPrograms, bool $canShare = false): RunProgramTool
     {
-        return new RunProgramTool(new ProgramRunner(new PythonContainer, $this->toolExecutor), $conversation, array_map(fn (McpTool $tool): McpTool => $tool->forPrograms(), $tools), $this->mcpSkills->forAssistant($assistant), $prompt, $sharedPrograms, $canShare);
+        return new RunProgramTool(new ProgramRunner(new PythonContainer, $this->toolExecutor), $conversation, $tools, $this->mcpSkills->forAssistant($assistant), $prompt, $sharedPrograms, $canShare);
     }
 }

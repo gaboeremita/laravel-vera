@@ -1,6 +1,7 @@
 import { Fragment, useEffect, useMemo, useRef, useState } from 'react';
 import { useNavigate, useOutletContext, useParams } from 'react-router-dom';
 import { Brain, Volume2, VolumeX } from 'lucide-react';
+import { SourcesContext } from '../contexts/sources.js';
 import { getAssistantMenuItems } from '../utils/assistantMenu.jsx';
 import { shownCharts } from '../utils/charts.js';
 import { focusAtEnd } from '../utils/focusAtEnd.js';
@@ -11,6 +12,7 @@ import { useConversationChat } from '../hooks/useConversationChat.js';
 import { useDictationField } from '../hooks/useDictation.js';
 import useDraft from '../hooks/useDraft.js';
 import useMcpActions from '../hooks/useMcpActions.js';
+import useSources from '../hooks/useSources.js';
 import useSubagents from '../hooks/useSubagents.js';
 import { useSpeechInput } from '../hooks/useSpeechInput.js';
 import AgentProgressIndicator from '../components/chat/AgentProgressIndicator.jsx';
@@ -86,6 +88,7 @@ function Conversation({ conversationId }) {
 		addToast,
 	});
 	const mcpActions = useMcpActions({ assistantId, messages, onAnswered: (line) => void sendMessage(line), addToast });
+	const sources = useSources(assistantId, conversationId, addToast);
 	const subagents = useSubagents({ assistantId, conversationId, messages, addToast });
 
 	useEffect(() => {
@@ -142,14 +145,16 @@ function Conversation({ conversationId }) {
 
 			<div ref={scrollRef} onScroll={({ currentTarget }) => { if (currentTarget.scrollTop < LOAD_OLDER_WITHIN_PX) void loadOlderMessages(currentTarget); }} className="flex-1 overflow-y-auto p-5 space-y-4">
 				{isLoadingMore && <div className="text-center text-fg-3 text-xs tracking-[0.1em] py-2">LOADING...</div>}
-				{messages.map((message) => (
-					<Fragment key={message.id}>
-						<ChatMessage msg={asked && message === latest ? withoutQuestions(message) : message} assistantName={assistantName} charts={charts} />
-						<MessageCharts content={message.content} toolCalls={message.toolCalls} />
-						<SubagentCards toolCalls={message.toolCalls} subagents={subagents} />
-						<McpActionRequests toolCalls={message.toolCalls} mcpActions={mcpActions} disabled={!isReady} />
-					</Fragment>
-				))}
+				<SourcesContext value={sources}>
+					{messages.map((message) => (
+						<Fragment key={message.id}>
+							<ChatMessage msg={asked && message === latest ? withoutQuestions(message) : message} assistantName={assistantName} charts={charts} />
+							<MessageCharts content={message.content} toolCalls={message.toolCalls} />
+							<SubagentCards toolCalls={message.toolCalls} subagents={subagents} />
+							<McpActionRequests toolCalls={message.toolCalls} mcpActions={mcpActions} disabled={!isReady} />
+						</Fragment>
+					))}
+				</SourcesContext>
 				{latest?.limitReached && isReady && (
 					<button type="button" onClick={() => send('Continue from where you stopped.')} className="button-primary text-[0.7rem]">CONTINUE</button>
 				)}

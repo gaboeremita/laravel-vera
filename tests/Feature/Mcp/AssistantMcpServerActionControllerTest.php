@@ -48,22 +48,21 @@ it('names the action a tool result says waits for approval on a server that mana
 
     $tool = new McpTool($client, $server, Tool::from(null, ['name' => 'request_change']));
 
-    expect($tool->handle(['sql' => 'DELETE']))->toBe(['result' => 'Waiting', ...$named]);
+    $result = $tool->handle(['sql' => 'DELETE']);
+
+    expect($result)->toBe(['resultId' => $result['resultId'], 'result' => 'Waiting', ...$named]);
 })->with([
     'an action' => [['approval/actionId' => '12'], ['extensions' => ['vera/assistant-administration' => ['path' => '/admin']]], ['mcpAction' => ['id' => '12', 'mcpServerId' => 3]]],
     'no action' => [null, ['extensions' => ['vera/assistant-administration' => ['path' => '/admin']]], []],
     'a server without approvals' => [['approval/actionId' => '12'], ['tools' => []], []],
 ]);
 
-it('gives a table a tool returns an id for charts to name it, except in programs', function () {
-    $table = '{"columns":["month","sales"],"rows":[{"month":"Jan","sales":"10.5"}],"truncated":false}';
+it('gives what a tool returns an id to name it by, and an error none', function () {
     $client = Mockery::mock(Client::class);
-    $client->shouldReceive('callTool')->andReturn(new ToolResult([['type' => 'text', 'text' => $table]], false));
+    $client->shouldReceive('callTool')->andReturn(new ToolResult([['type' => 'text', 'text' => 'Closed on Sundays']], false), new ToolResult([['type' => 'text', 'text' => 'No access']], true));
 
     $tool = new McpTool($client, new McpServer(['name' => 'Adventure Works']), Tool::from(null, ['name' => 'run_query']));
-    $result = $tool->handle([]);
 
-    expect($result['resultId'])->toBeString()->not->toBeEmpty()
-        ->and($result['result'])->toBe($table)
-        ->and($tool->forPrograms()->handle([]))->toBe(['result' => $table]);
+    expect($tool->handle([]))->result->toBe('Closed on Sundays')->resultId->toMatch('/^[a-z0-9]{6}$/')
+        ->and($tool->handle([]))->toBe(['error' => 'No access']);
 });

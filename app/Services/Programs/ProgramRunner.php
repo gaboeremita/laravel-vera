@@ -8,6 +8,7 @@ use Illuminate\Support\Arr;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Number;
 use Illuminate\Support\Str;
+use InvalidArgumentException;
 use Throwable;
 
 /**
@@ -26,7 +27,7 @@ class ProgramRunner
      *
      * @param  AgentTool[]  $tools
      * @param  array<string, string>  $modules  code the program can import, by path
-     * @return array{result?: string, printed?: string, error?: string, tables?: string, about?: list<array<string, mixed>>, calls: int}
+     * @return array{result?: string, printed?: string, error?: string, tables?: string, about?: list<array<string, mixed>>, requests?: list<array{function: string, arguments: array<string, mixed>, rows?: int, error?: string}>}
      */
     public function run(string $code, array $tools, array $modules = []): array
     {
@@ -35,16 +36,11 @@ class ProgramRunner
             $functions[self::functionName($tool)] = $tool;
         }
 
-        $calls = 0;
-        $ending = $this->container->run($code, array_keys($functions), $modules, function (string $function, array $arguments) use ($functions, &$calls): array {
-            $calls++;
+        $ending = $this->container->run($code, array_keys($functions), $modules, fn (string $function, array $arguments): array => isset($functions[$function])
+            ? $this->call($functions[$function], $arguments)
+            : ['error' => "There is no function {$function}."]);
 
-            return isset($functions[$function])
-                ? $this->call($functions[$function], $arguments)
-                : ['error' => "There is no function {$function}."];
-        });
-
-        return [...$this->fitting(array_filter($ending, filled(...))), 'calls' => $calls];
+        return $this->fitting(array_filter($ending, filled(...)));
     }
 
     /**
@@ -78,7 +74,7 @@ class ProgramRunner
     private function call(AgentTool $tool, array $arguments): array
     {
         try {
-            $answer = $this->toolExecutor->execute($tool, $arguments);
+            $answer = $this->toolExecutor->execute($tool, $this->argumentsFor($tool, $arguments));
         } catch (Throwable $e) {
             Log::warning('[ProgramRunner] Tool call failed', ['tool' => $tool->name(), 'error' => $e->getMessage()]);
 
@@ -93,15 +89,46 @@ class ProgramRunner
     }
 
     /**
+     * The arguments by the names the tool gives them. Python reserves words such
+     * as from, so a program writes that one as from_. A server can drop a name it
+     * doesn't know and answer as if nothing was asked, so those are refused here.
+     *
+     * @param  array<string, mixed>  $arguments
+     * @return array<string, mixed>
+     */
+    private function argumentsFor(AgentTool $tool, array $arguments): array
+    {
+        $schema = $tool->parameters();
+        $known = (array) ($schema['properties'] ?? []);
+
+        if ($known === [] || ($schema['additionalProperties'] ?? false) !== false) {
+            return $arguments;
+        }
+
+        $named = [];
+        foreach ($arguments as $name => $value) {
+            $reserved = Str::chopEnd($name, '_');
+            $isReserved = ! isset($known[$name]) && isset($known[$reserved]) && ! array_key_exists($reserved, $arguments);
+            $named[$isReserved ? $reserved : $name] = $value;
+        }
+
+        $unknown = array_keys(array_diff_key($named, $known));
+
+        return $unknown === [] ? $named : throw new InvalidArgumentException(
+            self::functionName($tool).' has no argument '.implode(', ', $unknown).'. Its arguments are: '.implode(', ', array_keys($known)).'.'
+        );
+    }
+
+    /**
      * Cuts what was printed to the part that fits. A result is left out whole, since part of it would be wrong.
      *
-     * @param  array{result?: string, printed?: string, error?: string, tables?: string, about?: list<array<string, mixed>>}  $ending
-     * @return array{result?: string, printed?: string, error?: string, tables?: string, about?: list<array<string, mixed>>}
+     * @param  array{result?: string, printed?: string, error?: string, tables?: string, about?: list<array<string, mixed>>, requests?: list<array<string, mixed>>}  $ending
+     * @return array{result?: string, printed?: string, error?: string, tables?: string, about?: list<array<string, mixed>>, requests?: list<array<string, mixed>>}
      */
     private function fitting(array $ending): array
     {
-        if (Arr::except($ending, 'about') === []) {
-            return ['error' => 'The program ended without printing anything, setting result or making a table.'];
+        if (Arr::except($ending, ['about', 'requests']) === []) {
+            return [...Arr::only($ending, 'requests'), 'error' => 'The program ended without printing anything, setting result or making a table.'];
         }
 
         $limit = config('agent.program_output');

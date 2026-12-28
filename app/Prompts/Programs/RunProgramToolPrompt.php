@@ -40,6 +40,7 @@ class RunProgramToolPrompt extends Prompt
             $this->functions(),
             <<<'TEXT'
                 A result with columns and rows arrives as a finished pandas DataFrame, with numbers as numbers and dates as text. Any other result arrives as text or as Python values. A function raises ToolError with the tool's message when the tool refuses the call or cut rows off.
+                Python keeps some words for itself, such as from. Write an argument with one of those names with an underscore after it: from_="2026-01-01".
                 Every figure of the data comes from one of these functions, so it reaches the calculation exactly as the source has it. Let the query filter and total the rows, and do the changes, shares, rounding and statistics in Python.
                 Set result to one table with everything you want back, with clear column names and rounded figures. It comes back with a resultId: pass that to show_chart to draw it. Print only what doesn't belong in the table, such as a grand total.
                 Give every table its own name, and write its columns as table["product"], because some names, such as product, count and size, mean something else after a dot.

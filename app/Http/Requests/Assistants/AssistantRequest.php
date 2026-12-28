@@ -32,6 +32,7 @@ abstract class AssistantRequest extends FormRequest
             'portrait_type' => ['sometimes', Rule::enum(AssistantPortraitType::class)],
             'hovers' => ['sometimes', 'boolean'],
             'shimmers' => ['sometimes', 'boolean'],
+            'shows_sources' => ['sometimes', 'boolean'],
             'agent_config' => ['sometimes', 'array'],
             'agent_config.termRules' => ['sometimes', 'array'],
             'agent_config.termRules.section' => ['nullable', 'string', new ValidTermRuleSection(is_array($prompt) ? $prompt : [], is_string($section) ? $section : null)],

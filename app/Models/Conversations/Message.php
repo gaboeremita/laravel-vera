@@ -34,7 +34,13 @@ class Message extends Model
         'speaker_id',
         'source',
         'limit_reached',
+        'retrieved_entries',
     ];
+
+    /**
+     * @var list<string>
+     */
+    protected $hidden = ['retrieved_entries'];
 
     /**
      * @var list<string>
@@ -46,6 +52,7 @@ class Message extends Model
         return [
             'tool_calls' => 'array',
             'expression' => 'array',
+            'retrieved_entries' => 'array',
             'source' => MessageSource::class,
             'limit_reached' => RunLimit::class,
         ];

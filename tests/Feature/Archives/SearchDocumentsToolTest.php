@@ -14,7 +14,7 @@ it('lets an agent search only what their own archive lets them know', function (
     $archive = Archive::factory()->for($user)->create();
     $assistant->update(['archive_id' => $archive->id]);
     $document = Document::factory()->for($archive)->create(['name' => 'Pricing rules']);
-    ArchiveEntry::factory()->for($archive)->for($document)->create(['title' => 'Discount limit', 'content' => 'Resellers get a discount of 10% at most.']);
+    $entry = ArchiveEntry::factory()->for($archive)->for($document)->create(['title' => 'Discount limit', 'content' => 'Resellers get a discount of 10% at most.']);
     ArchiveEntry::factory()->for(Archive::factory()->for($user))->create(['title' => 'Discount of another company', 'content' => 'Any discount.']);
     $stateEntry = ArchiveEntry::factory()->for($archive)->create(['title' => 'Discount fever', 'content' => 'You give every discount.']);
     Item::factory()->create(['state_entry_id' => $stateEntry->id]);
@@ -24,6 +24,6 @@ it('lets an agent search only what their own archive lets them know', function (
     $this->actingAs($user)->postJson(route('conversations.sendMessage', ['assistant' => $assistant->id, 'conversation' => $conversation->id]), ['message' => ['content' => 'How much can we take off?']])->assertSuccessful();
 
     expect($conversation->messages()->where('role', 'tool_call')->sole()->tool_calls[0]['result'])->toBe(['entries' => [
-        ['title' => 'Discount limit', 'content' => 'Resellers get a discount of 10% at most.', 'document' => 'Pricing rules'],
+        ['id' => $entry->citationId(), 'title' => 'Discount limit', 'content' => 'Resellers get a discount of 10% at most.', 'document' => 'Pricing rules'],
     ]]);
 });
