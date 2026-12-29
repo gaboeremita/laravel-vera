@@ -104,7 +104,7 @@ function ChatMessage({ msg, assistantName = 'ASSISTANT', charts }) {
                     </p>
                 )}
                 {msg.loading && (
-                    <ActivityLine>
+                    <ActivityLine startedAt={msg.startedAt}>
                         {msg.generatingImage ? 'Generating image…' : msg.latestToolCall ? toolCallText(msg.latestToolCall, assistantName) : `${assistantName} is thinking…`}
                     </ActivityLine>
                 )}

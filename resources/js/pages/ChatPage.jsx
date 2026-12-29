@@ -79,7 +79,7 @@ function Conversation({ conversationId }) {
 		}
 	};
 
-	const { messages, requestedReportExport, isLoaded, isLoading, hasError, isLoadingMore, sendMessage, loadOlderMessages } = useConversationChat({
+	const { messages, requestedReportExport, isLoaded, isLoading, startedAt, hasError, isLoadingMore, sendMessage, loadOlderMessages } = useConversationChat({
 		assistantId,
 		conversationId,
 		portraitType,
@@ -102,7 +102,7 @@ function Conversation({ conversationId }) {
 		addToast,
 	});
 	const toolCallsSoFar = useToolCallsSoFar(assistantId, conversationId, isLoading);
-	const live = useLiveReply(conversationId, isLoading, toolCallsSoFar, { portraitType, poseNames, emotionNames });
+	const live = useLiveReply(conversationId, isLoading, startedAt, toolCallsSoFar, { portraitType, poseNames, emotionNames });
 	const mcpActions = useMcpActions({ assistantId, messages, onAnswered: (line) => void sendMessage(line), addToast });
 	const sources = useSources(assistantId, conversationId, addToast);
 	const subagents = useSubagents({ assistantId, conversationId, messages, addToast });

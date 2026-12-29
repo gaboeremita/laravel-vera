@@ -41,6 +41,7 @@ export function useConversationChat({
 	const [requestedReportExport, setRequestedReportExport] = useState(null);
 	const [isSending, setIsSending] = useState(false);
 	const [isContinuing, setIsContinuing] = useState(false);
+	const [startedAt, setStartedAt] = useState(null);
 	const [hasError, setHasError] = useState(false);
 	const [hasMore, setHasMore] = useState(false);
 	const [isLoaded, setIsLoaded] = useState(false);
@@ -71,6 +72,7 @@ export function useConversationChat({
 	/** The assistant goes on by themself when their subagents finish, and the answer is loaded once it's written. */
 	const followContinuation = async ({ status, afterMessageId, failureReason }) => {
 		if (status === 'writing') {
+			setStartedAt(Date.now());
 			setIsContinuing(true);
 			return;
 		}
@@ -172,9 +174,11 @@ export function useConversationChat({
 	const sendMessage = async (text, { voiceMode = false, image = null } = {}) => {
 		const content = text.trim();
 		if ((!content && !image) || !isLoaded || isLoading) return;
-		const sent = { id: `temp-${Date.now()}`, role: 'user', content, image };
+		const sentAt = Date.now();
+		const sent = { id: `temp-${sentAt}`, role: 'user', content, image };
 		const isGeneratingImage = content.toLowerCase().startsWith('/create-image ');
-		setMessages((current) => [...current, sent, { id: pendingIdOf(sent), role: 'assistant', content: '', loading: true, generatingImage: isGeneratingImage }]);
+		setMessages((current) => [...current, sent, { id: pendingIdOf(sent), role: 'assistant', content: '', loading: true, startedAt: sentAt, generatingImage: isGeneratingImage }]);
+		setStartedAt(sentAt);
 		setIsSending(true);
 		try {
 			// The server reads the earlier messages from storage, so only the new one is sent.
@@ -187,5 +191,5 @@ export function useConversationChat({
 		}
 	};
 
-	return { messages, requestedReportExport, isLoaded, isLoading, hasError, isLoadingMore, sendMessage, loadOlderMessages };
+	return { messages, requestedReportExport, isLoaded, isLoading, startedAt, hasError, isLoadingMore, sendMessage, loadOlderMessages };
 }
