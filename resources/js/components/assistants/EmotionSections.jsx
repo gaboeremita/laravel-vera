@@ -2,6 +2,7 @@ import { useRef, useState } from 'react';
 import { DeleteConfirmation } from '../common/ConfirmationModal.jsx';
 import { ImageUploadField } from '../common/fields/UploadFields.jsx';
 import { FIELD_INPUT } from '../../utils/formFieldStyles.js';
+import { previewUrlOf } from '../../utils/imagePreview.js';
 
 function EmotionCard({ emotion, onReplaceImage, onDelete }) {
 	const inputRef = useRef(null);
@@ -42,7 +43,7 @@ function NewEmotionForm({ onAdd, onClose }) {
 
 	return (
 		<div className="border border-line-1 bg-bg-1 p-3 space-y-2 col-span-2">
-			<ImageUploadField label="Image" previewUrl={image?.previewUrl} onUpload={(file) => setImage({ file, previewUrl: URL.createObjectURL(file) })} />
+			<ImageUploadField label="Image" previewUrl={image?.previewUrl} onUpload={(file) => setImage({ file, previewUrl: previewUrlOf(file) })} />
 			<input type="text" value={name} onChange={(event) => setName(event.target.value)} aria-label="Name" className={FIELD_INPUT} placeholder="e.g. annoyed" autoFocus />
 			<div className="flex justify-end gap-2">
 				<button type="button" onClick={onClose} className="px-3 py-1 text-[0.65rem] tracking-[0.1em] border border-line-1 text-fg-3 cursor-pointer hover:text-fg-1 transition-colors">CANCEL</button>

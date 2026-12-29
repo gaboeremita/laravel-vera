@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { route } from 'ziggy-js';
 import { api, ensureOk, readJson, toFormData } from '../utils/api.js';
+import { previewUrlOf } from '../utils/imagePreview.js';
 import { reportChange } from '../utils/reportChange.js';
 
 const isDefault = ({ name }) => name === 'default';
@@ -40,14 +41,14 @@ export function useStagedEmotions() {
 	const [emotions, setEmotions] = useState([]);
 
 	const add = (name, image, restricted = false) => {
-		const added = { id: crypto.randomUUID(), name, restricted, image, image_url: URL.createObjectURL(image) };
+		const added = { id: crypto.randomUUID(), name, restricted, image, image_url: previewUrlOf(image) };
 		setEmotions((current) => [...current, added]);
 		return added;
 	};
 
 	const replaceImage = (emotion, image) => {
 		URL.revokeObjectURL(emotion.image_url);
-		setEmotions((current) => withChanges(current, emotion, { image, image_url: URL.createObjectURL(image) }));
+		setEmotions((current) => withChanges(current, emotion, { image, image_url: previewUrlOf(image) }));
 	};
 
 	const remove = (emotion) => {

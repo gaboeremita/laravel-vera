@@ -1,5 +1,6 @@
 import { route } from 'ziggy-js';
 import { api, readJson, toFormData } from './api.js';
+import { previewUrlOf } from './imagePreview.js';
 
 export const LOGO_TYPES = [
 	{ type: 'logo', darkType: 'logoDark', label: 'Logo', hint: 'The symbol with the name.' },
@@ -24,7 +25,7 @@ export function toBrandingForm(saved = {}) {
 export function withLogo(form, type, file) {
 	return {
 		...form,
-		logos: { ...form.logos, [type]: file && URL.createObjectURL(file) },
+		logos: { ...form.logos, [type]: file && previewUrlOf(file) },
 		files: { ...form.files, [type]: file ?? '' },
 	};
 }

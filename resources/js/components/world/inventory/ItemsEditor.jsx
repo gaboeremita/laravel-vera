@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { route } from 'ziggy-js';
 import { api, ensureOk, readJson, toFormData } from '../../../utils/api.js';
+import { previewUrlOf } from '../../../utils/imagePreview.js';
 import { reportChange } from '../../../utils/reportChange.js';
 import Accordion from '../../common/Accordion.jsx';
 import { DeleteConfirmation } from '../../common/ConfirmationModal.jsx';
@@ -186,7 +187,7 @@ function NewItem({ worldId, items, facts, archiveEntries, residents, onCreated, 
 			<p className="text-accent text-[0.65rem] tracking-[0.15em]">NEW ITEM</p>
 			<div className="flex gap-5 items-start">
 				<div className="space-y-4">
-					<ImageUploadField label="Image" hint="optional" previewUrl={image?.previewUrl ?? null} onUpload={(file) => setImage({ file, previewUrl: URL.createObjectURL(file) })} />
+					<ImageUploadField label="Image" hint="optional" previewUrl={image?.previewUrl ?? null} onUpload={(file) => setImage({ file, previewUrl: previewUrlOf(file) })} />
 					<SoundUploadField sound={sound} isUploading={false} onPick={(file) => setSound({ file, previewUrl: URL.createObjectURL(file) })} onRemove={() => setSound(null)} onError={(message) => addToast(message, 'error')} />
 				</div>
 				<div className="flex-1 min-w-0">
