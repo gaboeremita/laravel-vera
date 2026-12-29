@@ -19,6 +19,7 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Database\Eloquent\Relations\HasManyThrough;
 use Illuminate\Database\Eloquent\Relations\MorphTo;
+use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\LazyCollection;
 
@@ -215,31 +216,42 @@ class Conversation extends Model implements RecordsAgentRun
     }
 
     /**
-     * The tool the assistant is calling right now, for the chat to show.
+     * The tools called for the reply being written, for the chat to show, ending with
+     * the one that is running. Results stay out, because they can be large.
+     *
+     * @return list<array{name: string, error: ?string, isRunning: bool}>
      */
-    public function agentProgress(): ?string
+    public function toolCallsSoFar(): array
     {
-        return Cache::get($this->agentProgressKey());
+        $running = Cache::get($this->runningToolKey());
+
+        return $this->toolCallsSinceLastReply()
+            ->toBase()
+            ->get(['tool_calls->0->name as name', 'tool_calls->0->error as error', 'tool_calls->0->result->error as resultError'])
+            ->map(fn (object $call): array => ['name' => $call->name, 'error' => $call->error ?? $call->resultError, 'isRunning' => false])
+            ->when($running !== null, fn (Collection $calls): Collection => $calls->push(['name' => $running, 'error' => null, 'isRunning' => true]))
+            ->all();
     }
 
     public function beginToolCall(string $toolName): void
     {
-        Cache::put($this->agentProgressKey(), "Calling tool: {$toolName}", config('agent.progress_cache_ttl'));
+        Cache::put($this->runningToolKey(), $toolName, config('agent.progress_cache_ttl'));
     }
 
     public function recordToolCall(array $toolCall): void
     {
         $this->messages()->create(['role' => 'tool_call', 'tool_calls' => [$toolCall]]);
+        Cache::forget($this->runningToolKey());
     }
 
     public function endAgentRun(): void
     {
-        Cache::forget($this->agentProgressKey());
+        Cache::forget($this->runningToolKey());
     }
 
-    private function agentProgressKey(): string
+    private function runningToolKey(): string
     {
-        return "agent-progress:{$this->id}";
+        return "running-tool:{$this->id}";
     }
 
     /**
@@ -294,16 +306,24 @@ class Conversation extends Model implements RecordsAgentRun
      */
     public function chartsDrawnSinceLastReply(): array
     {
-        return $this->messages()
-            ->where('role', 'tool_call')
-            ->where('id', '>', $this->messages()->where('role', '!=', 'tool_call')->max('id') ?? 0)
-            ->oldest('id')
+        return $this->toolCallsSinceLastReply()
             ->pluck('tool_calls')
             ->flatten(1)
             ->pluck('result.chart.id')
             ->filter()
             ->values()
             ->all();
+    }
+
+    /**
+     * One row for each tool call since the last message, in order.
+     */
+    private function toolCallsSinceLastReply(): HasMany
+    {
+        return $this->messages()
+            ->where('role', 'tool_call')
+            ->where('id', '>', $this->messages()->where('role', '!=', 'tool_call')->max('id') ?? 0)
+            ->oldest('id');
     }
 
     /**

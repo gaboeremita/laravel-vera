@@ -11,11 +11,6 @@ class AgentProgressController extends Controller
 {
     public function show(AssistantUser $assistantUser, Conversation $conversation): JsonResponse
     {
-        $status = $conversation->agentProgress();
-
-        return response()->json([
-            'in_progress' => $status !== null,
-            'status' => $status,
-        ]);
+        return response()->json(['toolCalls' => $conversation->toolCallsSoFar()]);
     }
 }

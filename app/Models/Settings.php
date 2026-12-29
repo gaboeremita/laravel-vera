@@ -42,6 +42,21 @@ class Settings extends Model
     }
 
     /**
+     * What the user sees while the assistant writes it, which is everything until they choose.
+     *
+     * @return array{thinking: bool, replies: bool}
+     */
+    public function streaming(): array
+    {
+        $streaming = $this->data['streaming'] ?? [];
+
+        return [
+            'thinking' => (bool) ($streaming['thinking'] ?? true),
+            'replies' => (bool) ($streaming['replies'] ?? true),
+        ];
+    }
+
+    /**
      * The company the assistant works for, with null for whatever isn't set.
      *
      * @return array{name: ?string, mainColor: ?string, secondColor: ?string, thirdColor: ?string, logos: array<value-of<BrandLogo>, ?string>}

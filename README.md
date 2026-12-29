@@ -290,6 +290,12 @@ It runs every waiting subagent at the same time, each in a process of its own. R
 
 Live updates need Reverb. See [ARCHITECTURE.md → Subagents](./ARCHITECTURE.md#subagents).
 
+### Live Replies
+
+The web chat shows an assistant's thinking and reply while they write them. "Stream thinking" and "Stream replies" on the Settings page (`/assistants/:id/settings`) turn each one off. A full report appears once it has passed its checks.
+
+This needs Reverb. Without it, replies arrive complete.
+
 ### Theming
 
 Each assistant has a theme, chosen on the Settings page (`/assistants/:id/settings`):

@@ -2,17 +2,17 @@
 
 namespace App\Services\LlmProviders;
 
+use App\Contracts\AnswerBuilder;
+use App\Contracts\HearsAnswer;
 use App\Contracts\LlmProvider;
 use App\DTOs\LlmResponse;
 use App\DTOs\ToolCallRequest;
-use App\Exceptions\ProviderFailed;
 use App\Models\Ai\AiModel;
-use Illuminate\Http\Client\ConnectionException;
-use Illuminate\Support\Facades\Http;
-use Illuminate\Support\Facades\Log;
 
 class GenericProvider implements LlmProvider
 {
+    use StreamsToListener;
+
     public function __construct(
         private readonly string $url,
         private readonly ?string $apiKey,
@@ -50,25 +50,12 @@ class GenericProvider implements LlmProvider
             ], $tools);
         }
 
-        try {
-            $response = Http::timeout($this->settings->timeout)
-                ->withHeaders($this->apiKey ? ['Authorization' => "Bearer {$this->apiKey}"] : [])
-                ->post($this->url, $payload);
-        } catch (ConnectionException $e) {
-            throw new ProviderFailed('Failed to connect to LLM provider: '.$e->getMessage(), previous: $e);
-        }
-
-        if ($response->failed()) {
-            Log::error('[GenericProvider] LLM request failed', ['status' => $response->status(), 'body' => $response->body()]);
-            throw new ProviderFailed('LLM request failed: '.$response->body());
-        }
-
-        $data = $response->json();
-
-        if (isset($data['error'])) {
-            Log::error('[GenericProvider] LLM error', ['error' => $data['error']]);
-            throw new ProviderFailed('LLM error: '.($data['error']['message'] ?? 'Unknown error'));
-        }
+        $data = $this->answerTo(new LlmRequest(
+            $this->url,
+            $this->apiKey ? ['Authorization' => "Bearer {$this->apiKey}"] : [],
+            [...$payload, ...($this->listener !== null ? ['stream_options' => ['include_usage' => true]] : [])],
+            $this->settings->timeout,
+        ));
 
         $choice = $data['choices'][0]['message'] ?? [];
 
@@ -96,6 +83,11 @@ class GenericProvider implements LlmProvider
             toolCalls: $toolCalls,
             usage: $data['usage'] ?? null,
         );
+    }
+
+    private function answerBuilder(HearsAnswer $listener): AnswerBuilder
+    {
+        return new GenericAnswerBuilder($this->thinkingKey, $listener);
     }
 
     private function formatMessage(array $message): array

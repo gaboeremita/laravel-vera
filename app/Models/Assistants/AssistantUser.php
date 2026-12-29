@@ -2,6 +2,7 @@
 
 namespace App\Models\Assistants;
 
+use App\Enums\LiveText;
 use App\Models\Conversations\Conversation;
 use App\Models\Discord\AssistantDiscordChannel;
 use App\Models\Discord\AssistantDiscordServer;
@@ -76,6 +77,18 @@ class AssistantUser extends Pivot
     public function setting(string $key, mixed $default = null): mixed
     {
         return $this->settings()->first()?->data[$key] ?? $default;
+    }
+
+    /**
+     * What the user chose to see while the assistant writes it.
+     *
+     * @return list<LiveText>
+     */
+    public function liveTexts(): array
+    {
+        ['thinking' => $thinking, 'replies' => $replies] = ($this->settings()->first() ?? new Settings)->streaming();
+
+        return [...($thinking ? [LiveText::Thinking] : []), ...($replies ? [LiveText::Reply] : [])];
     }
 
     /**

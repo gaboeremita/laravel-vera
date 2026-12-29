@@ -103,6 +103,11 @@ class WebChat implements ChatChannel
         return true;
     }
 
+    public function streamsReplies(): bool
+    {
+        return true;
+    }
+
     public function namesConversations(): bool
     {
         return false;

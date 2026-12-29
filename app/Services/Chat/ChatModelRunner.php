@@ -4,6 +4,7 @@ namespace App\Services\Chat;
 
 use App\Contracts\AgentTool;
 use App\Contracts\GivenByProvider;
+use App\Contracts\HearsAnswer;
 use App\Contracts\RecordsAgentRun;
 use App\DTOs\ModelRunResult;
 use App\DTOs\RunAllowance;
@@ -24,12 +25,14 @@ class ChatModelRunner
      *
      * @param  array<int, array<string, mixed>>  $messages
      * @param  AgentTool[]  $tools
+     * @param  ?HearsAnswer  $listener  hears every answer of the model as it is written
      *
      * @throws ProviderFailed
      */
-    public function run(Assistant $assistant, ?AiModel $aiModel, array $messages, RecordsAgentRun $recorder, array $tools = [], RunAllowance $allowance = new RunAllowance, ?ToolCallRequest $openingCall = null): ModelRunResult
+    public function run(Assistant $assistant, ?AiModel $aiModel, array $messages, RecordsAgentRun $recorder, array $tools = [], RunAllowance $allowance = new RunAllowance, ?ToolCallRequest $openingCall = null, ?HearsAnswer $listener = null): ModelRunResult
     {
         $llm = $this->llmManager->forModel($aiModel);
+        $llm = $listener === null ? $llm : $llm->streamingTo($listener);
         $tools = $this->pickedFor($assistant, $tools);
 
         if ($tools !== []) {

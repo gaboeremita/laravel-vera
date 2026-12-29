@@ -59,7 +59,7 @@ function ChatMessage({ msg, assistantName = 'ASSISTANT', charts }) {
             </span>
 
             {isAssistant && msg.thinking && (
-                <ThinkingBlock content={msg.thinking} label={msg.video ? 'Video Prompt' : msg.image ? 'Image Prompt' : 'Thinking Process'} />
+                <ThinkingBlock content={msg.thinking} label={msg.video ? 'Video Prompt' : msg.image ? 'Image Prompt' : 'Thinking Process'} isWriting={msg.loading} />
             )}
             {isAssistant && msg.systemPrompt && (
                 <ThinkingBlock content={msg.systemPrompt} label={`Prompt sent · ${msg.systemPrompt.length.toLocaleString()} characters · ~${Math.round(msg.systemPrompt.length / 4).toLocaleString()} tokens`} plain />

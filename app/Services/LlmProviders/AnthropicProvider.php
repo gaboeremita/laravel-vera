@@ -2,16 +2,17 @@
 
 namespace App\Services\LlmProviders;
 
+use App\Contracts\AnswerBuilder;
+use App\Contracts\HearsAnswer;
 use App\Contracts\LlmProvider;
 use App\DTOs\LlmResponse;
 use App\DTOs\ToolCallRequest;
-use App\Exceptions\ProviderFailed;
 use App\Models\Ai\AiModel;
-use Illuminate\Http\Client\ConnectionException;
-use Illuminate\Support\Facades\Http;
 
 class AnthropicProvider implements LlmProvider
 {
+    use StreamsToListener;
+
     private const string DEFAULT_VERSION = '2023-06-01';
 
     public function __construct(
@@ -64,22 +65,12 @@ class AnthropicProvider implements LlmProvider
             ], $tools);
         }
 
-        try {
-            $response = Http::timeout($this->settings->timeout)
-                ->withHeaders([
-                    'anthropic-version' => $this->version,
-                    ...($this->apiKey ? ['x-api-key' => $this->apiKey] : []),
-                ])
-                ->post("{$this->url}/messages", $body);
-        } catch (ConnectionException $e) {
-            throw new ProviderFailed('Failed to connect to LLM provider: '.$e->getMessage(), previous: $e);
-        }
-
-        if ($response->failed()) {
-            throw new ProviderFailed($response->body());
-        }
-
-        $data = $response->json();
+        $data = $this->answerTo(new LlmRequest(
+            "{$this->url}/messages",
+            ['anthropic-version' => $this->version, ...($this->apiKey ? ['x-api-key' => $this->apiKey] : [])],
+            $body,
+            $this->settings->timeout,
+        ));
 
         $content = '';
         $thinking = null;
@@ -105,6 +96,11 @@ class AnthropicProvider implements LlmProvider
             toolCalls: $toolCalls,
             usage: $data['usage'] ?? null,
         );
+    }
+
+    private function answerBuilder(HearsAnswer $listener): AnswerBuilder
+    {
+        return new AnthropicAnswerBuilder($listener);
     }
 
     private function formatMessage(array $message): array

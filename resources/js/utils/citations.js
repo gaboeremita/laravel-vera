@@ -60,10 +60,20 @@ export function citationOptions(idPrefix) {
 	};
 }
 
+const idsWithoutDescription = (text) => {
+	const described = idsIn(text, DESCRIPTION);
+	return [...idsIn(text, MARK)].filter((id) => !described.has(id));
+};
+
+/** A text that is still being written, without the marks whose descriptions haven't come yet. */
+export function withoutOpenMarks(text) {
+	const open = new Set(idsWithoutDescription(text));
+	return text.replace(MARK, (mark, id) => (open.has(id) ? '' : mark));
+}
+
 /** The text with a description for each mark that has none, since Markdown shows a mark without one as it was written. */
 export function withEveryDescription(text) {
-	const described = idsIn(text, DESCRIPTION);
-	const missing = [...idsIn(text, MARK)].filter((id) => !described.has(id));
+	const missing = idsWithoutDescription(text);
 	return [text, ...missing.map((id) => `[^${id}]: No description was written for this source.`)].join('\n\n');
 }
 

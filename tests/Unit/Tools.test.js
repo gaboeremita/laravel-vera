@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { calledToolNames, startingToolNames, toolsIn, withPickedTools } from '../../resources/js/utils/tools.js';
+import { calledToolNames, hasFailed, startingToolNames, toolsIn, withPickedTools } from '../../resources/js/utils/tools.js';
 
 const tool = (name) => ({ name });
 const items = { key: 'items', tools: [tool('give')], groups: [] };
@@ -31,4 +31,8 @@ test('ticking a skill of a server leaves its tools as they were', () => {
 
 test('a tool called several times is named once with its count', () => {
 	assert.deepEqual(calledToolNames([tool('open_skill'), tool('run_program'), tool('open_skill')]), ['open_skill ×2', 'run_program']);
+});
+
+test('a call failed when it or its result says so', () => {
+	assert.deepEqual([{ error: 'Timed out', result: null }, { error: null, result: { error: 'No such table' } }, { error: null, result: { rows: [] } }, { error: null }].map(hasFailed), [true, true, false, false]);
 });

@@ -62,6 +62,7 @@ class ChatTurnRunner
             $toolset->tools,
             new RunAllowance(isLongTask: $message->continuation !== null, deadline: $message->continuation?->deadline),
             $message->openingCall,
+            LiveReply::for($turn, $toolset->tools, $marked),
         );
 
         $content = $marked?->restore($result->content) ?? $result->content;

@@ -2,8 +2,6 @@
 
 return [
 
-    'stream' => (bool) env('AI_STREAM', false),
-
     'default' => [
         'url' => env('AI_DEFAULT_URL'),
         'key' => env('AI_DEFAULT_API_KEY', ''),

@@ -42,6 +42,7 @@ class SettingsController extends Controller
             'tts_voice' => $settings['tts_voice'] ?? null,
             'discordVoiceResponseMode' => $settings['discordVoiceResponseMode'] ?? 'both',
             'discord_channels' => $discordChannels,
+            'streaming' => ($assistantUser->settings ?? new Settings)->streaming(),
             'branding' => ($assistantUser->settings ?? new Settings)->branding(),
         ]);
     }
@@ -55,6 +56,6 @@ class SettingsController extends Controller
         }
         $settings = $assistantUser->saveSettings(Arr::except($validated, 'branding'));
 
-        return response()->json([...$settings->data, 'branding' => $settings->branding()]);
+        return response()->json([...$settings->data, 'streaming' => $settings->streaming(), 'branding' => $settings->branding()]);
     }
 }

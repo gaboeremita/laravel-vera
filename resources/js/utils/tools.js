@@ -70,3 +70,8 @@ export function calledToolNames(toolCalls) {
 	return Object.entries(Object.groupBy(toolCalls, ({ name }) => name))
 		.map(([name, calls]) => (calls.length > 1 ? `${name} ×${calls.length}` : name));
 }
+
+/** Whether a tool call failed. A tool that can say what went wrong puts it in its result. */
+export function hasFailed({ error, result }) {
+	return Boolean(error ?? result?.error);
+}

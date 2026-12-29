@@ -29,7 +29,7 @@ final readonly class LlmRequestSettings
         unset($params['timeout']);
 
         return new self(
-            fields: ['model' => $aiModel->endpoint, 'stream' => config('ai.stream', false), ...$params],
+            fields: ['model' => $aiModel->endpoint, ...$params],
             conversationKeyField: $aiModel->conversation_key_field,
             timeout: (int) $timeout,
         );

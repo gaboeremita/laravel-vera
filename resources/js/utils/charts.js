@@ -20,6 +20,11 @@ export function onOwnLines(content) {
 	return content.replace(PLACE, '\n\n[chart:$1]\n\n');
 }
 
+/** A reply without the places of its charts, for while it's being written and they aren't there yet. */
+export function withoutChartPlaces(content) {
+	return content.replace(PLACE, '\n\n');
+}
+
 /** The charts of a reply that it leaves for the app to place. A delivered report leaves none: it shows the ones it chose. */
 export function unplacedCharts(content, toolCalls) {
 	if (toolCalls?.some(({ name, result }) => name === 'deliver_report' && result)) return [];

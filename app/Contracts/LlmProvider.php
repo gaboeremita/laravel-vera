@@ -25,5 +25,10 @@ interface LlmProvider
      */
     public function chat(array $messages, array $tools = [], ?string $conversationKey = null): LlmResponse;
 
+    /**
+     * The same client, with its answers heard while the model writes them.
+     */
+    public function streamingTo(HearsAnswer $listener): static;
+
     public static function fromModel(AiModel $aiModel): static;
 }

@@ -4,22 +4,30 @@ import { useTheme } from '../hooks/useTheme.js';
 import { hasBrandingChanges, saveBranding, toBrandingForm } from '../utils/branding.js';
 import { reportChange } from '../utils/reportChange.js';
 import BrandingFields from '../components/assistants/BrandingFields.jsx';
+import CheckboxField from '../components/common/fields/CheckboxField.jsx';
 import SelectField from '../components/common/fields/SelectField.jsx';
 import Header from '../components/Header.jsx';
 import { getAssistantMenuItems } from '../utils/assistantMenu.jsx';
 
-function SettingsForm({ assistantId, branding, onBrandingSaved, addToast }) {
+function SettingsForm({ assistantId, branding, streaming, onSaved, addToast }) {
 	const { theme, setTheme, availableThemes } = useTheme();
 	const [selectedTheme, setSelectedTheme] = useState(theme);
+	const [streamsThinking, setStreamsThinking] = useState(streaming.thinking);
+	const [streamsReplies, setStreamsReplies] = useState(streaming.replies);
 	const [brandingForm, setBrandingForm] = useState(() => toBrandingForm(branding));
 	const [isSaving, setIsSaving] = useState(false);
 
-	const hasChanges = selectedTheme !== theme || hasBrandingChanges(brandingForm, branding);
+	const hasStreamingChanges = streamsThinking !== streaming.thinking || streamsReplies !== streaming.replies;
+	const hasChanges = selectedTheme !== theme || hasStreamingChanges || hasBrandingChanges(brandingForm, branding);
 
 	const save = () => reportChange(addToast, { failure: 'Failed to save the settings', setIsBusy: setIsSaving }, async () => {
-		const saved = await saveBranding(assistantId, brandingForm, { theme: selectedTheme });
+		const saved = await saveBranding(assistantId, brandingForm, {
+			theme: selectedTheme,
+			'streaming[thinking]': Number(streamsThinking),
+			'streaming[replies]': Number(streamsReplies),
+		});
 		setTheme(selectedTheme);
-		onBrandingSaved(saved.branding);
+		onSaved(saved);
 		setBrandingForm(toBrandingForm(saved.branding));
 	});
 
@@ -31,6 +39,11 @@ function SettingsForm({ assistantId, branding, onBrandingSaved, addToast }) {
 						<SelectField label="Theme" value={selectedTheme} onChange={setSelectedTheme}>
 							{availableThemes.map((name) => <option key={name} value={name}>{name.toUpperCase()}</option>)}
 						</SelectField>
+					</div>
+
+					<div className="space-y-2">
+						<CheckboxField label="Stream thinking" checked={streamsThinking} onChange={setStreamsThinking} />
+						<CheckboxField label="Stream replies" checked={streamsReplies} onChange={setStreamsReplies} />
 					</div>
 
 					<BrandingFields branding={brandingForm} onChange={setBrandingForm} />
@@ -55,7 +68,7 @@ function SettingsForm({ assistantId, branding, onBrandingSaved, addToast }) {
 }
 
 export default function SettingsPage() {
-	const { assistantId, branding, setBranding, addToast } = useOutletContext();
+	const { assistantId, branding, streaming, setSettings, addToast } = useOutletContext();
 	const navigate = useNavigate();
 
 	return (
@@ -68,7 +81,7 @@ export default function SettingsPage() {
 			</Header>
 
 			{branding ? (
-				<SettingsForm key={assistantId} assistantId={assistantId} branding={branding} onBrandingSaved={setBranding} addToast={addToast} />
+				<SettingsForm key={assistantId} assistantId={assistantId} branding={branding} streaming={streaming} onSaved={setSettings} addToast={addToast} />
 			) : (
 				<div className="flex-1 p-5">
 					<span className="text-fg-3 text-sm cursor-effect">Loading...</span>

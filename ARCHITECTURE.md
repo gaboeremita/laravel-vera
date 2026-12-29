@@ -116,7 +116,7 @@ A controller receives checked input, calls an action or a model, and returns the
 These controllers do something their name doesn't tell:
 
 - **`Ai\ProviderController`** and **`Ai\ProviderModelController`** are the abstract base of the eight controllers for LLM, image, video and voice providers and their models. Each of the eight gives the user's providers of its type, its format enum and the rules of the fields only that type has.
-- **`SettingsController`** has two methods. `show` returns the settings of one assistant, and `update` saves any of them: the theme, the selected models, the voice, the Discord voice reply mode and the branding. `SaveBranding` keeps the company name and colors in the settings and the logos in the `images` table, one per `BrandLogo` case, with SVG files cleaned by `CleanSvg`. `UpdateSettingsRequest` accepts only models of the user's own providers and, for an assistant in agent mode, only an LLM that supports tools.
+- **`SettingsController`** has two methods. `show` returns the settings of one assistant, and `update` saves any of them: the theme, the selected models, the voice, the Discord voice reply mode, what is streamed and the branding. `SaveBranding` keeps the company name and colors in the settings and the logos in the `images` table, one per `BrandLogo` case, with SVG files cleaned by `CleanSvg`. `UpdateSettingsRequest` accepts only models of the user's own providers and, for an assistant in agent mode, only an LLM that supports tools.
 - **`AssistantPromptController`** saves the prompt, checked by the `ValidPromptStructure` rule: every value is a string, a list of strings, or an object with the same structure.
 - **`ArchiveController`** saves an archive through `SaveArchive`, which deletes the entries listed in `removedEntryIds` and saves the ones it receives with `SaveEntry`. That action queues `EmbedArchiveEntry` for a new entry or a changed text. `export` streams the archive as a Markdown file. `search` returns ranked `{id, score}` pairs, because the page already has the entries.
 - **`DocumentController`** adds Markdown files to an archive. `ReadMarkdownFiles` takes them from the uploads, opening zip and rar files with `bsdtar`, and `SaveDocuments` saves them in one transaction, next to the archive's documents or in place of them all. If any file can't be read, nothing changes. PHP drops the files past `max_file_uploads` without an error, so the client sends how many there are and `AddDocumentsRequest` checks that they all arrived.
@@ -150,7 +150,7 @@ Each channel hands its message to the pipeline as an `IncomingChatMessage`: `Cha
 2. It resolves a `ChatTurnContext`: the model, the turn mode, the sentiment, and for spoken replies the voice model and TTS provider.
 3. `Prompt\ChatPromptBuilder` removes the profile's sections and runs each prompt contributor (`App\Contracts\PromptContributor`) in the profile's order.
 4. `Tools\ChatToolset` gathers the tools of each tool provider (`App\Contracts\ToolProvider`), made fresh for the turn.
-5. `ChatModelRunner` keeps the tools the user picked for the assistant (see [Picked Tools](#picked-tools)) and calls the model: a single `chat()` without tools, `AgentLoopRunner` with them.
+5. `ChatModelRunner` keeps the tools the user picked for the assistant (see [Picked Tools](#picked-tools)) and calls the model: a single `chat()` without tools, `AgentLoopRunner` with them. In the web chat, `LiveReply` listens to the model and shows the reply while it is written (see [Live Replies](#live-replies)).
 6. The reply is parsed for tags, and the TTS provider reads its speaking instructions from it. `StoreAssistantReply` saves the reply and queues a summary when enough messages have built up (see [Conversation Memory](#conversation-memory)).
 7. Tool providers that implement `ReportsTurnOutcome` or `ChoosesReplyAction` add what the turn changed (inventory, learned facts, quest offers, the resident's chosen action).
 8. For a voice message, `SynthesizeSpeech` turns the reply into audio.
@@ -172,7 +172,11 @@ Every LLM client implements `App\Contracts\LlmProvider`: `chat(messages, tools, 
 - **`GenericProvider`** (`generic`) calls any OpenAI-compatible chat completions API. It reads the model's reasoning from the response field named by `AiModel.thinking_key`.
 - **`AnthropicProvider`** (`anthropic`) calls the Anthropic Messages API, with extended thinking. That API takes system text apart from the messages, so the client joins every system message there.
 
-Both use `LlmRequestSettings`, which turns a model's saved settings into the request: the fields built from the provider's `config_schema` and the model's `config` (`ParameterBuilder`), the model's `additional_config` merged on top, the conversation key and the timeout. Both throw `ProviderFailed` when the connection or the request fails.
+`streamingTo(HearsAnswer)` returns the same client with a listener, which hears the thinking and the reply as the model writes them. `chat()` still returns the complete answer.
+
+Both use `LlmRequestSettings`, which turns a model's saved settings into the request: the fields built from the provider's `config_schema` and the model's `config` (`ParameterBuilder`), the model's `additional_config` merged on top, the conversation key and the timeout. `LlmRequest` sends it and throws `ProviderFailed` when the connection or the request fails, or when the provider reports an error.
+
+With a listener, `LlmRequest` asks for a stream. `StreamedAnswer` reads its events until the model's timeout, and the client's `AnswerBuilder` (`GenericAnswerBuilder` or `AnthropicAnswerBuilder`) puts them together in the format of an answer that comes whole, so both kinds are parsed by the same code. An answer cut off before its end fails.
 
 **`App\Services\Ai\ProviderManager`** is the abstract base of `LlmManager`, `TtsManager`, `ImageGenManager` and `VideoGenManager`. Each manager states its model class, its settings key and its block of `config/ai.php`. The base finds the model an assistant uses and builds its client:
 
@@ -244,7 +248,7 @@ The [data model page](./docs/architecture/03-data-model.md) has the tables and t
 `app.jsx` defines the routes, one page component each. Two layouts wrap them:
 
 - **`AuthenticatedLayout`** checks the session, and sends the user to `/login` without one. It keeps the state the pages share through the outlet context: the toasts, the portrait's emotion and pose, and the active assistant. It also listens for finished videos, so the notice reaches any page.
-- **`AssistantLayout`** wraps everything under `/assistants/:assistantId`. It loads the assistant, their conversations and their theme.
+- **`AssistantLayout`** wraps everything under `/assistants/:assistantId`. It loads the assistant, their conversations and their settings.
 
 ### State
 
@@ -296,11 +300,19 @@ A prompt is a tree of sections. `promptTree.js` holds the functions that change 
 
 | Channel | What arrives |
 |---|---|
-| `conversation.{id}` | Progress of generated videos and avatar backgrounds |
+| `conversation.{id}` | The reply being written, and progress of subagents, generated videos and avatar backgrounds |
 | `user.{id}` | The notice that a video is ready or failed |
 | `world-session.{id}` | Quest progress and endings |
 
 Hooks on the same channel remove only their own listener when they unmount, because leaving the channel would also stop the other hook.
+
+### Live Replies
+
+The web chat shows the assistant's thinking and reply while the model writes them. Each has a checkbox on the Settings page, both on by default and saved under `streaming` in the assistant's settings. Discord, Telegram and worlds get complete replies (`ChatTurnContext::liveTexts()`).
+
+- **`LiveReply`** groups what the model writes and broadcasts a `ReplyStreamed` piece about every 150 ms. It holds an unfinished tag, source mark or term placeholder until its closing bracket arrives. A reply that starts as a report is held back, because `deliver_report` checks it first.
+- **`useLiveReply`** adds the pieces up in the order of their numbers. After a lost piece it adds nothing more.
+- The answer to the POST request replaces the live text, and it is the one that is saved. When a broadcast fails, `LiveReply` reports it once and stops, and the reply still arrives complete.
 
 ---
 
@@ -317,6 +329,7 @@ Hooks on the same channel remove only their own listener when they unmount, beca
     contributors: expression tags, archive entries, memory, world, sentiments.
 7.  ComposeChatRequest joins the prompt, the history and the new message.
 8.  ChatModelRunner calls the LLM, through AgentLoopRunner when the turn has tools.
+    LiveReply broadcasts what the model writes, and useLiveReply shows it.
 9.  StoreAssistantReply saves the reply. ChatReplyResource returns it.
 10. The hook reads the emotion or pose tag, updates the portrait and shows the text.
 ```
@@ -732,7 +745,7 @@ sequenceDiagram
             AL->>LLM: chat(messages, tools)
             LLM-->>AL: reply, or tool calls
             opt for each tool call
-                AL->>AL: save the progress for the browser
+                AL->>AL: keep the tool's name while it runs
                 AL->>T: handle(arguments)
                 T-->>AL: result or error
                 AL->>AL: save the call as a message
@@ -746,7 +759,7 @@ sequenceDiagram
     C-->>B: reply
 ```
 
-While the turn runs, `AgentProgressIndicator` asks for the current status every 2 seconds and shows which tool is being called.
+While the turn runs, `useToolCallsSoFar` asks for its tool calls every 2 seconds. `Conversation::toolCallsSoFar()` reads them from the saved messages and adds the one that is running, whose name is in the cache. `AgentToolCallsTrace` shows each in a line of its own, in the live reply and in the finished one, where a line opens what the tool returned.
 
 ### Built-in Tools
 

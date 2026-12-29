@@ -35,6 +35,7 @@ return [
     'shown_table' => (int) env('AGENT_SHOWN_TABLE', 6000),
     'docker_binary' => env('AGENT_DOCKER_BINARY', 'docker'),
 
-    'progress_cache_ttl' => (int) env('AGENT_PROGRESS_CACHE_TTL', 10),
+    // Only matters when a process dies during a tool call, so it is longer than any call takes.
+    'progress_cache_ttl' => (int) env('AGENT_PROGRESS_CACHE_TTL', 3600),
 
 ];

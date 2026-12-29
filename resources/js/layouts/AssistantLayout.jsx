@@ -13,8 +13,8 @@ export default function AssistantLayout() {
 	const { chats, create, rename, remove } = useSavedChats(CONVERSATIONS, assistantId, addToast);
 	const [assistantName, setAssistantName] = useState('');
 	const [archiveId, setArchiveId] = useState(null);
-	const [loadedBranding, setLoadedBranding] = useState(null);
-	const branding = loadedBranding?.assistantId === assistantId ? loadedBranding.branding : null;
+	const [loadedSettings, setLoadedSettings] = useState(null);
+	const settings = loadedSettings?.assistantId === assistantId ? loadedSettings : null;
 	const loadEmotions = useEffectEvent((id) => parentContext.fetchEmotions(id));
 
 	useEffect(() => {
@@ -34,10 +34,10 @@ export default function AssistantLayout() {
 			setAssistantName(assistant.name);
 			setArchiveId(assistant.archive_id ?? null);
 		});
-		void load(route('settings.show', { assistant: assistantId }), 'Failed to load the settings', (settings) => {
-			setAvailableThemes(settings.available_themes ?? []);
-			setTheme(settings.selected_theme);
-			setLoadedBranding({ assistantId, branding: settings.branding });
+		void load(route('settings.show', { assistant: assistantId }), 'Failed to load the settings', ({ available_themes: themes, selected_theme: theme, branding, streaming }) => {
+			setAvailableThemes(themes ?? []);
+			setTheme(theme);
+			setLoadedSettings({ assistantId, branding, streaming });
 		});
 
 		return () => {
@@ -54,8 +54,9 @@ export default function AssistantLayout() {
 				assistantId,
 				assistantName,
 				archiveId,
-				branding,
-				setBranding: (saved) => setLoadedBranding({ assistantId, branding: saved }),
+				branding: settings?.branding ?? null,
+				streaming: settings?.streaming ?? null,
+				setSettings: ({ branding, streaming }) => setLoadedSettings({ assistantId, branding, streaming }),
 				conversations: chats,
 				createConversation: create,
 				renameConversation: rename,
