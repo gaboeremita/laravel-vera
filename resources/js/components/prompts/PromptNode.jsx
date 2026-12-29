@@ -1,7 +1,8 @@
 import { useState } from 'react';
 import { AnimatePresence } from 'framer-motion';
 import Accordion from '../common/Accordion.jsx';
-import { TextAreaField, TextField } from '../common/FormFields.jsx';
+import TextAreaField from '../common/fields/TextAreaField.jsx';
+import TextField from '../common/fields/TextField.jsx';
 import { FIELD_INPUT, FIELD_LABEL } from '../../utils/formFieldStyles.js';
 import { addKey, addListItem, removeKey, removeListItem, renameKey, setValue, updateListItem } from '../../utils/promptTree.js';
 import AddKeyForm from './AddKeyForm.jsx';

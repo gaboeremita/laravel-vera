@@ -21,7 +21,7 @@ export async function playRecording(recording) {
 /** The words said in a recording, empty when it only holds sounds. */
 export async function transcribeSpeech(assistantId, recording) {
 	const formData = new FormData();
-	formData.append('audio', recording, 'speech.wav');
+	formData.append('audio', recording);
 	const { text } = await readJson(await api.postForm(route('voice.transcribe', { assistant: assistantId }), formData));
 	return spokenWords(text);
 }

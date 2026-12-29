@@ -2,13 +2,20 @@
 
 namespace App\Models\Conversations;
 
+use App\Enums\MessageSource;
+use App\Enums\ReportExportStatus;
+use App\Enums\RunLimit;
 use App\Models\Media\Image;
 use App\Models\Media\Video;
+use App\Services\AgentLoop\Tools\DeliverReportTool;
 use Database\Factories\Conversations\MessageFactory;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Casts\Attribute;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
+use Illuminate\Database\Eloquent\Relations\HasMany;
+use Illuminate\Database\Eloquent\Relations\HasOne;
 use Illuminate\Database\Eloquent\Relations\MorphOne;
 use Illuminate\Database\Eloquent\Relations\MorphTo;
 
@@ -29,7 +36,16 @@ class Message extends Model
         'speaker_type',
         'speaker_id',
         'source',
+        'limit_reached',
+        'retrieved_entries',
+        'usage',
+        'request_id',
     ];
+
+    /**
+     * @var list<string>
+     */
+    protected $hidden = ['retrieved_entries', 'request_id'];
 
     /**
      * @var list<string>
@@ -41,6 +57,10 @@ class Message extends Model
         return [
             'tool_calls' => 'array',
             'expression' => 'array',
+            'retrieved_entries' => 'array',
+            'usage' => 'array',
+            'source' => MessageSource::class,
+            'limit_reached' => RunLimit::class,
         ];
     }
 
@@ -79,6 +99,30 @@ class Message extends Model
         return $expression === [] ? null : $expression;
     }
 
+    public function reportExport(): HasOne
+    {
+        return $this->hasOne(ReportExport::class, 'request_message_id');
+    }
+
+    public function reportPdf(): HasOne
+    {
+        return $this->hasOne(ReportExport::class, 'report_message_id')
+            ->orderByRaw('case when status = ? then 0 when status = ? then 1 else 2 end', [ReportExportStatus::Ready->value, ReportExportStatus::Queued->value])
+            ->latest('id');
+    }
+
+    public function isDeliveredReport(): bool
+    {
+        return $this->role === 'assistant' && $this->limit_reached === null
+            && collect($this->tool_calls)->contains(fn (array $call): bool => $call['name'] === DeliverReportTool::NAME && ($call['result']['status'] ?? null) === 'delivered');
+    }
+
+    public function scopeDeliveredReports(Builder $query): void
+    {
+        $query->where('role', 'assistant')->whereNull('limit_reached')
+            ->whereJsonContains('tool_calls', [['name' => DeliverReportTool::NAME, 'result' => ['status' => 'delivered']]]);
+    }
+
     public function conversation(): BelongsTo
     {
         return $this->belongsTo(Conversation::class);
@@ -90,6 +134,25 @@ class Message extends Model
     public function speaker(): MorphTo
     {
         return $this->morphTo();
+    }
+
+    /**
+     * The messages the user sees, without what tools and subagents returned to the assistant.
+     *
+     * @param  Builder<self>  $query
+     */
+    public function scopeShownToUser(Builder $query): void
+    {
+        $query->where('role', '!=', 'tool_call')
+            ->where(fn (Builder $query) => $query->whereNull('source')->orWhere('source', '!=', MessageSource::Subagents));
+    }
+
+    /**
+     * The subagents started to answer this message.
+     */
+    public function subagents(): HasMany
+    {
+        return $this->hasMany(Subagent::class);
     }
 
     public function image(): MorphOne

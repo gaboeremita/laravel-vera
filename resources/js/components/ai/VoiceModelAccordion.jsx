@@ -2,7 +2,9 @@ import { useState } from 'react';
 import { route } from 'ziggy-js';
 import { voiceNames } from '../../utils/providerPayloads.js';
 import CollapsibleSection from '../common/CollapsibleSection.jsx';
-import { JsonField, TextAreaField, TextField } from '../common/FormFields.jsx';
+import JsonField from '../common/fields/JsonField.jsx';
+import TextAreaField from '../common/fields/TextAreaField.jsx';
+import TextField from '../common/fields/TextField.jsx';
 import ModelFrame, { SaveModelButton } from './ModelFrame.jsx';
 import VoicePromptEditor from './VoicePromptEditor.jsx';
 

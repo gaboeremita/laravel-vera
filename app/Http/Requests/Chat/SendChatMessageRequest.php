@@ -17,6 +17,7 @@ class SendChatMessageRequest extends FormRequest
             'message.content' => ['nullable', 'string'],
             'message.images' => ['sometimes', 'array'],
             'voice_mode' => ['sometimes', 'boolean'],
+            'requestId' => ['sometimes', 'uuid'],
         ];
     }
 
@@ -31,6 +32,14 @@ class SendChatMessageRequest extends FormRequest
     public function images(): array
     {
         return $this->validated('message.images') ?? [];
+    }
+
+    /**
+     * The same for every attempt to send one message.
+     */
+    public function requestId(): ?string
+    {
+        return $this->validated('requestId');
     }
 
     public function delivery(): ReplyDelivery

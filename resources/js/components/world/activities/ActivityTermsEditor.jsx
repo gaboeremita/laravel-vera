@@ -4,7 +4,7 @@ import { route } from 'ziggy-js';
 import { api, ensureOk } from '../../../utils/api.js';
 import { reportChange } from '../../../utils/reportChange.js';
 import Accordion from '../../common/Accordion.jsx';
-import { FormActions } from '../../common/FormFields.jsx';
+import { FormActions } from '../../common/FormButtons.jsx';
 import ConditionBuilder from '../quests/ConditionBuilder.jsx';
 import FactSelect from '../facts/FactSelect.jsx';
 import ItemListField from '../inventory/ItemListField.jsx';

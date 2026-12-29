@@ -2,9 +2,11 @@
 
 namespace Database\Factories\Assistants;
 
+use App\Actions\Assistants\SavePickedNames;
 use App\Enums\AssistantBody;
 use App\Enums\AssistantKind;
 use App\Models\Assistants\Assistant;
+use App\Services\AgentLoop\ToolCatalog;
 use Illuminate\Database\Eloquent\Factories\Factory;
 
 /**
@@ -29,6 +31,22 @@ class AssistantFactory extends Factory
             'opening_message' => fake()->sentence(),
             'kind' => AssistantKind::Assistant,
         ];
+    }
+
+    /**
+     * Gives them all of VERA's tools, so a test only picks tools when it is about them.
+     */
+    public function configure(): static
+    {
+        return $this->withTools(ToolCatalog::names());
+    }
+
+    /**
+     * @param  list<string>  $names
+     */
+    public function withTools(array $names): static
+    {
+        return $this->afterCreating(fn (Assistant $assistant) => app(SavePickedNames::class)->handle($assistant->tools(), $names));
     }
 
     /**

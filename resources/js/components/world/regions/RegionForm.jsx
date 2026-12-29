@@ -1,7 +1,9 @@
 import { useState } from 'react';
 import Accordion from '../../common/Accordion.jsx';
 import { FIELD_LABEL } from '../../../utils/formFieldStyles.js';
-import { SelectField, TextAreaField, TextField } from '../../common/FormFields.jsx';
+import SelectField from '../../common/fields/SelectField.jsx';
+import TextAreaField from '../../common/fields/TextAreaField.jsx';
+import TextField from '../../common/fields/TextField.jsx';
 
 export default function RegionForm({ value, onChange, environmentFile, onEnvironmentChange, isSaving, onSubmit, imagesEditor, trackEditor, children }) {
 	const set = (field) => (fieldValue) => onChange({ ...value, [field]: fieldValue });

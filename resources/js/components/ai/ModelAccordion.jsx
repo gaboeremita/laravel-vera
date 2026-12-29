@@ -1,5 +1,7 @@
 import { FIELD_LABEL } from '../../utils/formFieldStyles.js';
-import { JsonField, TextAreaField, TextField } from '../common/FormFields.jsx';
+import JsonField from '../common/fields/JsonField.jsx';
+import TextAreaField from '../common/fields/TextAreaField.jsx';
+import TextField from '../common/fields/TextField.jsx';
 import ModelFrame, { SaveModelButton } from './ModelFrame.jsx';
 import SchemaForm from './SchemaForm.jsx';
 

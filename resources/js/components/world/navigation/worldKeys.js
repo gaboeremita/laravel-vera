@@ -23,6 +23,7 @@ export const WORLD_KEYS = {
 	aboutPlace: ['KeyG'],
 	chat: ['KeyC'],
 	speak: ['KeyV'],
+	dictate: ['KeyB'],
 	follow: ['KeyF'],
 	stop: ['KeyX'],
 	listenIn: ['KeyL'],

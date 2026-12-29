@@ -11,6 +11,7 @@ use App\Models\Assistants\Assistant;
 use App\Models\Conversations\Conversation;
 use App\Models\World\Regions\Region;
 use App\Models\World\Sessions\WorldSession;
+use App\Prompts\World\ResidentToolsPrompt;
 use Illuminate\Auth\Access\AuthorizationException;
 
 class AppendWorldConversationContext
@@ -64,6 +65,11 @@ class AppendWorldConversationContext
             if (! $atPost) {
                 $director->append('world_places', ['title' => 'Places in this world', ...$this->describeSurroundings->availablePlaces($region)]);
             }
+        }
+
+        $toolsPrompt = (new ResidentToolsPrompt($assistant->toolNames()))->text();
+        if ($toolsPrompt !== '') {
+            $director->append('your world tools', $toolsPrompt);
         }
 
         if (! $assistant->body->speaks()) {

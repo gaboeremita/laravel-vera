@@ -1,4 +1,5 @@
 import veraAvatar from '../../../images/vera-avatar.png';
+import CardActions from '../common/CardActions.jsx';
 
 /** An assistant or NPC in a list. `children` goes under their description, and `action` beside the buttons. */
 export default function AssistantCard({ assistant, onEdit, onDelete, action = null, children }) {
@@ -21,13 +22,7 @@ export default function AssistantCard({ assistant, onEdit, onDelete, action = nu
 
 			{children}
 
-			<div className="border-t border-line-1 px-4 py-3 flex items-center justify-between mt-auto">
-				<div className="flex gap-2">
-					<button type="button" onClick={onEdit} className="text-fg-3 text-[0.7rem] tracking-[0.1em] cursor-pointer hover:text-fg-1 transition-colors">EDIT</button>
-					<button type="button" onClick={onDelete} className="text-danger text-[0.7rem] tracking-[0.1em] cursor-pointer">DELETE</button>
-				</div>
-				{action}
-			</div>
+			<CardActions onEdit={onEdit} onDelete={onDelete}>{action}</CardActions>
 		</div>
 	);
 }

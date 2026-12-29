@@ -199,5 +199,14 @@ class VoiceProviderSeeder extends Seeder
                 'config' => ['timeout' => 30],
             ]
         );
+
+        $elevenLabs->models()->updateOrCreate(
+            ['endpoint' => 'eleven_v4'],
+            [
+                'name' => 'v4',
+                'voices' => ['21m00Tcm4TlvDq8ikWAM', 'pNInz6obpgDQGcFmaJgB'],
+                'config' => ['timeout' => 30],
+            ]
+        );
     }
 }

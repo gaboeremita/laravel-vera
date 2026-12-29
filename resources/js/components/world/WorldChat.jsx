@@ -1,18 +1,23 @@
-import { useCallback, useEffect, useEffectEvent, useRef, useState } from 'react';
-import { Gift, Mic, MicOff } from 'lucide-react';
+import { Fragment, useCallback, useEffect, useEffectEvent, useRef, useState } from 'react';
+import { Gift } from 'lucide-react';
 import { route } from 'ziggy-js';
 import { api, readJson } from '../../utils/api.js';
 import { speaks } from '../../utils/assistantBody.js';
-import { stripForSpeech } from '../../utils/parsers.js';
+import { addWords, stripForSpeech } from '../../utils/parsers.js';
 import { synthesizeSpeech } from '../../utils/speech.js';
 import { useConversationChat } from '../../hooks/useConversationChat.js';
+import { useDictationField } from '../../hooks/useDictation.js';
 import useDraft from '../../hooks/useDraft.js';
+import useMcpActions from '../../hooks/useMcpActions.js';
 import useServerData from '../../hooks/useServerData.js';
+import { useSpeechInput } from '../../hooks/useSpeechInput.js';
 import { useTheme } from '../../hooks/useTheme.js';
-import { useVoiceMode } from '../../hooks/useVoiceMode.js';
 import { useKeyShortcuts } from '../../hooks/world/useWorldKeys.js';
 import ChatMessage from '../chat/ChatMessage.jsx';
-import { AttachImageButton, AttachedImage } from '../chat/ImageAttachment.jsx';
+import MessageBar from '../chat/MessageBar.jsx';
+import { VoiceModeButton } from '../chat/SpeechButtons.jsx';
+import IconButton from '../common/IconButton.jsx';
+import McpActionRequests from '../mcp/McpActionRequests.jsx';
 import GivePanel from './inventory/GivePanel.jsx';
 import GoodsStrip from './inventory/GoodsStrip.jsx';
 import { askForLine } from './inventory/inventoryChanges.js';
@@ -160,17 +165,23 @@ export default function WorldChat({ world, sessionId, live, chat, inventory, onI
 		onLoadError: () => closeAfter('Unable to load this conversation'),
 		addToast,
 	});
-	const isReady = isLoaded && !isLoading;
-	const canSend = isReady && (input.trim() !== '' || image !== null);
+	// What the user does in the world is said in the chat as well, once the reply before it has arrived.
+	const queueLine = useCallback((line) => setQueuedLines((current) => [...current, line]), []);
+	const mcpActions = useMcpActions({ assistantId: assistant.id, messages, onAnswered: queueLine, addToast });
+	const isReady = isLoaded && !isLoading && !mcpActions.isAnswering;
 
 	useEffect(() => {
 		scrollRef.current.scrollTop = scrollRef.current.scrollHeight;
-	}, [messages]);
+	}, [messages, mcpActions.isLatestLoaded]);
 
-	const voice = useVoiceMode({ assistantId: assistant.id, onWords: (words) => void sendMessage(words, { voiceMode: true }), addToast });
+	const { voice, dictation } = useSpeechInput({
+		assistantId: assistant.id,
+		onSpoken: (words) => void sendMessage(words, { voiceMode: true }),
+		addToast,
+	});
+	const messageDictation = useDictationField(dictation, (words) => setInput(addWords(input, words)));
+	const canSend = isReady && !messageDictation.isActive && (input.trim() !== '' || image !== null);
 
-	// What the user does in the world is said in the chat as well, once the reply before it has arrived.
-	const queueLine = useCallback((line) => setQueuedLines((current) => [...current, line]), []);
 	if (openingLine && openingLine.key !== queuedOpeningKey) {
 		setQueuedOpeningKey(openingLine.key);
 		queueLine(openingLine.text);
@@ -205,12 +216,12 @@ export default function WorldChat({ world, sessionId, live, chat, inventory, onI
 	};
 
 	useKeyShortcuts({
-		confirm: () => inputRef.current.focus(),
-		speak: () => void voice.toggle(),
+		confirm: () => inputRef.current?.focus(),
+		speak: voice.toggle,
+		dictate: messageDictation.toggle,
 	});
 
-	const handleSubmit = (event) => {
-		event.preventDefault();
+	const sendInput = () => {
 		if (!canSend) return;
 		void sendMessage(input, { image });
 		setInput('');
@@ -229,18 +240,21 @@ export default function WorldChat({ world, sessionId, live, chat, inventory, onI
 				</div>
 				<div className="flex items-center gap-3">
 					{status && <span className="text-accent text-[0.6rem] hud-text tracking-[calc(var(--hud-label-tracking)*0.75)]">{status}</span>}
-					<button type="button" onClick={() => setIsGiveOpen((open) => !open)} title={`Give ${assistant.name} credits or items`} aria-pressed={isGiveOpen} className={`cursor-pointer transition-colors ${isGiveOpen ? 'text-accent' : 'text-fg-3 hover:text-fg-1'}`}>
+					<IconButton label={`Give ${assistant.name} credits or items`} color={isGiveOpen ? 'on' : 'plain'} aria-pressed={isGiveOpen} tooltipSide="bottom" onClick={() => setIsGiveOpen((open) => !open)}>
 						<Gift size={16} />
-					</button>
-					<button type="button" onClick={() => void voice.toggle()} title={voice.isListening ? 'Turn voice mode off (V)' : 'Turn voice mode on (V)'} className={`cursor-pointer ${voice.isListening ? 'text-accent' : 'text-fg-3 hover:text-fg-1'}`}>
-						{voice.isListening ? <Mic size={16} /> : <MicOff size={16} />}
-					</button>
+					</IconButton>
+					<VoiceModeButton voice={voice} shortcut="V" tooltipSide="bottom" />
 					<button type="button" onClick={close} className="text-fg-3 text-xs hover:text-fg-1 cursor-pointer">END (ESC)</button>
 				</div>
 			</header>
 			<GoodsStrip goods={goods} onPick={(item) => queueLine(askForLine(item))} />
 			<div ref={scrollRef} className="flex-1 space-y-3 overflow-y-auto p-4 custom-scrollbar">
-				{messages.map((message) => <ChatMessage key={message.id} msg={message} assistantName={assistant.name} />)}
+				{messages.map((message) => (
+					<Fragment key={message.id}>
+						<ChatMessage msg={message} assistantName={assistant.name} />
+						<McpActionRequests toolCalls={message.toolCalls} mcpActions={mcpActions} disabled={!isReady} />
+					</Fragment>
+				))}
 				{questOffer && (
 					<button type="button" onClick={chat.openQuestOffer} className="hud-enter-rise flex w-full items-center gap-3 border border-accent/50 bg-accent/10 px-3 py-2 text-left cursor-pointer transition-colors hover:bg-accent/20">
 						<span className="h-2 w-2 shrink-0 rotate-45 border border-accent hud-glow-sm" />
@@ -252,20 +266,23 @@ export default function WorldChat({ world, sessionId, live, chat, inventory, onI
 				)}
 			</div>
 			{isGiveOpen && <GivePanel inventory={inventory} recipientName={assistant.name} isGiving={isGiving} onGive={give} onClose={() => setIsGiveOpen(false)} />}
-			{image && <AttachedImage image={image} onRemove={() => setImage(null)} className="px-3" />}
-			<form onSubmit={handleSubmit} className="flex items-center gap-2 border-t border-line-1 p-3">
-				<AttachImageButton onAttach={setImage} disabled={!isReady} />
-				<input
-					ref={inputRef}
-					value={input}
-					onKeyDown={(event) => { if (event.key === 'Escape') event.currentTarget.blur(); }}
-					onChange={(event) => setInput(event.target.value)}
-					placeholder="Enter to type, Esc to keep walking"
-					disabled={!isReady}
-					className="min-w-0 flex-1 bg-bg-1 px-3 py-2 text-sm text-fg-1 outline-none"
-				/>
-				<button disabled={!canSend} className="button-primary text-[0.7rem]">{isLoading ? '...' : 'SEND'}</button>
-			</form>
+			<MessageBar
+				image={image}
+				onImage={setImage}
+				canAttach={isReady}
+				ref={inputRef}
+				value={input}
+				onChange={setInput}
+				onEscape={(event) => event.currentTarget.blur()}
+				canSend={canSend}
+				onSend={sendInput}
+				isSending={isLoading}
+				dictation={messageDictation}
+				dictationShortcut="B"
+				disabled={!isReady}
+				placeholder="Enter to type, Esc to keep walking"
+				className="px-3"
+			/>
 		</div>
 	);
 }

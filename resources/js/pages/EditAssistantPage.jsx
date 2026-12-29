@@ -5,7 +5,8 @@ import AssistantFields from '../components/assistants/AssistantFields.jsx';
 import AssistantModelFiles from '../components/assistants/AssistantModelFiles.jsx';
 import EmotionSections from '../components/assistants/EmotionSections.jsx';
 import PosturePoseSections from '../components/assistants/PosturePoseSections.jsx';
-import { CheckboxField, SaveButton } from '../components/common/FormFields.jsx';
+import { SaveButton } from '../components/common/FormButtons.jsx';
+import CheckboxField from '../components/common/fields/CheckboxField.jsx';
 import Header from '../components/Header.jsx';
 import PromptTreeEditor from '../components/prompts/PromptTreeEditor.jsx';
 import { useSavedEmotions } from '../hooks/useAssistantEmotions.js';
@@ -13,20 +14,22 @@ import { useSavedPoses } from '../hooks/useAssistantPoses.js';
 import usePrompt from '../hooks/usePrompt.js';
 import { api, readJson } from '../utils/api.js';
 import { carriesClips } from '../utils/assistantBody.js';
-import { assistantPayload, toAssistantDetails } from '../utils/assistantDetails.js';
+import { assistantPayload, toAssistantDetails, withChanges } from '../utils/assistantDetails.js';
 import { FIELD_LABEL } from '../utils/formFieldStyles.js';
+import { hasConnectionWithoutRoles, loadMcpConnections, syncMcpConnections } from '../utils/mcpConnections.js';
 import { modelVoiceSettings, toModelVoice } from '../utils/modelVoiceSettings.js';
 import { pageStatus } from '../utils/pageStatus.js';
 import { reportChange } from '../utils/reportChange.js';
 import { toSentimentRows } from '../utils/sentiments.js';
 
-/** An NPC's model and voice are part of its settings, which an assistant has a page for. */
+/** The models and voice are part of the settings. An assistant chooses most of them on pages of their own. */
 async function loadModelVoice(assistantId) {
 	return toModelVoice(await readJson(await api.get(route('settings.show', { assistant: assistantId }))));
 }
 
-function EditForm({ assistant, savedModelVoice, prompt, isNpc, onBack, addToast }) {
-	const [details, setDetails] = useState(() => toAssistantDetails(assistant));
+function EditForm({ assistant, savedModelVoice, savedMcpConnections, prompt, isNpc, onBack, addToast }) {
+	const [details, setDetails] = useState(() => toAssistantDetails(assistant, savedMcpConnections));
+	const [connectedMcpServerIds, setConnectedMcpServerIds] = useState(() => Object.keys(savedMcpConnections).map(Number));
 	const [modelVoice, setModelVoice] = useState(savedModelVoice);
 	const [isSaving, setIsSaving] = useState(false);
 	const emotions = useSavedEmotions(assistant, addToast);
@@ -34,9 +37,9 @@ function EditForm({ assistant, savedModelVoice, prompt, isNpc, onBack, addToast 
 
 	const hasAvatar = details.portraitType === 'avatar3d';
 	const bringsItsPoses = carriesClips(assistant.body);
-	const changeDetails = (changes) => setDetails((current) => ({ ...current, ...changes }));
+	const changeDetails = (changes) => setDetails((current) => withChanges(current, changes));
 
-	const saveModelVoice = (changes) => reportChange(addToast, { success: 'Saved', failure: 'Failed to save the model and voice' }, async () => {
+	const saveModelVoice = (changes) => reportChange(addToast, { success: 'Saved', failure: 'Failed to save the choice' }, async () => {
 		await readJson(await api.put(route('settings.update', { assistant: assistant.id }), modelVoiceSettings(changes)));
 		setModelVoice((current) => ({ ...current, ...changes }));
 	});
@@ -47,10 +50,20 @@ function EditForm({ assistant, savedModelVoice, prompt, isNpc, onBack, addToast 
 			addToast('Name and slug are required', 'error');
 			return;
 		}
+		if (hasConnectionWithoutRoles(details.mcpConnections, connectedMcpServerIds)) {
+			addToast('Pick at least one role for each MCP server you connect', 'error');
+			return;
+		}
 
 		await reportChange(addToast, { success: `${isNpc ? 'NPC' : 'Assistant'} saved`, failure: `Failed to save the ${isNpc ? 'NPC' : 'assistant'}`, setIsBusy: setIsSaving }, async () => {
 			await readJson(await api.patch(route('assistants.update', { assistant: assistant.id }), payload));
 			if (!isNpc) changeDetails({ sentiments: toSentimentRows(payload.sentimentDefinitions) });
+			const { ids, failure } = await syncMcpConnections(assistant.id, connectedMcpServerIds, details.mcpConnections);
+			setConnectedMcpServerIds(ids);
+			changeDetails((current) => ({
+				mcpConnections: Object.fromEntries(Object.entries(current.mcpConnections).map(([serverId, connection]) => [serverId, { ...connection, wanted: ids.includes(Number(serverId)) }])),
+			}));
+			if (failure) throw new Error(`Saved, but an MCP server connection failed: ${failure.message}`);
 		});
 	};
 
@@ -73,6 +86,8 @@ function EditForm({ assistant, savedModelVoice, prompt, isNpc, onBack, addToast 
 						modelVoice={modelVoice}
 						onModelVoiceChange={saveModelVoice}
 						promptSections={prompt.promptTree.sections}
+						assistantId={assistant.id}
+						connectedMcpServerIds={connectedMcpServerIds}
 						addToast={addToast}
 					/>
 
@@ -127,11 +142,12 @@ export default function EditAssistantPage({ kind = 'assistant' }) {
 		let isCurrent = true;
 		const load = async () => {
 			try {
-				const [assistant, modelVoice] = await Promise.all([
+				const [assistant, modelVoice, mcpConnections] = await Promise.all([
 					api.get(route('assistants.show', { assistant: assistantId })).then(readJson),
-					isNpc ? loadModelVoice(assistantId) : null,
+					loadModelVoice(assistantId),
+					loadMcpConnections(assistantId),
 				]);
-				if (isCurrent) setSaved({ assistant, modelVoice });
+				if (isCurrent) setSaved({ assistant, modelVoice, mcpConnections });
 			} catch (error) {
 				if (isCurrent) giveUp(error);
 			}
@@ -155,5 +171,5 @@ export default function EditAssistantPage({ kind = 'assistant' }) {
 		);
 	}
 
-	return <EditForm key={assistantId} assistant={saved.assistant} savedModelVoice={saved.modelVoice} prompt={prompt} isNpc={isNpc} onBack={leave} addToast={addToast} />;
+	return <EditForm key={assistantId} assistant={saved.assistant} savedModelVoice={saved.modelVoice} savedMcpConnections={saved.mcpConnections} prompt={prompt} isNpc={isNpc} onBack={leave} addToast={addToast} />;
 }

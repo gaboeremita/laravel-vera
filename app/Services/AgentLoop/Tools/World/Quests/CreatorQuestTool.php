@@ -2,7 +2,7 @@
 
 namespace App\Services\AgentLoop\Tools\World\Quests;
 
-use App\Contracts\AgentTool;
+use App\Contracts\GivenByProvider;
 use App\Models\World\Quests\Quest;
 use App\Models\World\Quests\WorldSessionQuest;
 use App\Models\World\Sessions\WorldSession;
@@ -13,7 +13,7 @@ use RuntimeException;
  * A quest tool the creator directs through a character. Every change it makes
  * is logged as the creator's, so endings know it didn't happen in the story.
  */
-abstract class CreatorQuestTool implements AgentTool
+abstract class CreatorQuestTool implements GivenByProvider
 {
     public function __construct(protected readonly WorldSession $session) {}
 

@@ -15,7 +15,8 @@ class VoiceController extends Controller
     public function transcribe(Request $request, AssistantUser $assistantUser, SttProvider $stt): JsonResponse
     {
         $validated = $request->validate([
-            'audio' => ['required', 'file', 'max:10480', 'mimetypes:audio/wav,audio/x-wav,audio/webm,audio/ogg,audio/mpeg,audio/mp4'],
+            // PHP reports a browser's webm and mp4 recordings as video, even with only sound in them.
+            'audio' => ['required', 'file', 'max:10480', 'mimetypes:audio/wav,audio/x-wav,audio/webm,audio/ogg,audio/mpeg,audio/mp4,video/webm,video/mp4'],
         ]);
 
         $audio = file_get_contents($validated['audio']->getRealPath());

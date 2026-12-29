@@ -39,6 +39,7 @@ class WorldNavigationTools implements ChoosesReplyAction, ToolProvider
             new ResidentPoses($turn->assistant->posturesByPoseName()),
             $turn->assistant->body,
             staysAtPost: ! $world->creatorTurn && $world->resident->staysAtPost(),
+            picked: $turn->assistant->toolNames(),
         );
 
         return $this->toolbox->tools();

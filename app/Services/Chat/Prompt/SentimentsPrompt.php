@@ -18,7 +18,7 @@ class SentimentsPrompt implements PromptContributor
             return;
         }
 
-        $prompt = $this->buildSentimentsPrompt->handle($turn->sentiment, $turn->turnMode, $turn->supportsTools());
+        $prompt = $this->buildSentimentsPrompt->handle($turn->sentiment, $turn->turnMode, $turn->supportsTools() && $turn->assistant->hasTool('adjust_sentiments'));
         if ($prompt !== null) {
             $director->addToTurn(TurnSection::RelationshipState, 'sentiments', $prompt);
         }

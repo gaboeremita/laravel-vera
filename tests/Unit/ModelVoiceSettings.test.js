@@ -5,6 +5,7 @@ import { modelVoiceSettings, toModelVoice } from '../../resources/js/utils/model
 test('reads the model and voice choices from the settings, with null for the ones never made', () => {
 	assert.deepEqual(toModelVoice({ ai_model_id: 3, tts_voice: 'ember', theme: 'amber' }), {
 		aiModelId: 3,
+		subagentsModelId: null,
 		imageGenModelId: null,
 		ttsModelId: null,
 		ttsVoice: 'ember',

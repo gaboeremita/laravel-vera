@@ -14,7 +14,7 @@ Behavior of the current code that can surprise, and what this repository doesn't
 ## Not in this repository
 
 - **`node-discord-api`**, the service that connects the Discord bots.
-- **Deployment configuration.** `composer run dev` starts the PHP server, the queue, the logs, Vite and Reverb. It doesn't start Telegram, Discord, PostgreSQL, Ollama or the speech services.
+- **Deployment configuration.** `composer run dev` starts the PHP server, the queues, the logs, Vite and Reverb. It doesn't start Telegram, Discord, PostgreSQL, Ollama or the speech services.
 - **The voice detection files.** They come with the npm packages and have to be copied (see the [README](../../README.md#voice-mode)).
 
 ---

@@ -4,7 +4,9 @@ import { api, ensureOk, readJson } from '../../../utils/api.js';
 import { reportChange } from '../../../utils/reportChange.js';
 import Accordion from '../../common/Accordion.jsx';
 import { DeleteConfirmation } from '../../common/ConfirmationModal.jsx';
-import { FormActions, TextAreaField, TextField } from '../../common/FormFields.jsx';
+import { FormActions } from '../../common/FormButtons.jsx';
+import TextAreaField from '../../common/fields/TextAreaField.jsx';
+import TextField from '../../common/fields/TextField.jsx';
 import { FIELD_LABEL } from '../../../utils/formFieldStyles.js';
 import useServerData from '../../../hooks/useServerData.js';
 

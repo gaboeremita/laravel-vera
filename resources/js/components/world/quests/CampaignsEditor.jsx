@@ -4,7 +4,7 @@ import { api, ensureOk, readJson } from '../../../utils/api.js';
 import { reportChange } from '../../../utils/reportChange.js';
 import Accordion from '../../common/Accordion.jsx';
 import { DeleteConfirmation } from '../../common/ConfirmationModal.jsx';
-import { FormActions } from '../../common/FormFields.jsx';
+import { FormActions } from '../../common/FormButtons.jsx';
 import RubricEditor, { FieldErrors } from './RubricEditor.jsx';
 import { FIELD_INPUT, FIELD_LABEL } from '../../../utils/formFieldStyles.js';
 

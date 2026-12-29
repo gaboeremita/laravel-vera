@@ -16,7 +16,7 @@ class StoreAssistantRequest extends AssistantRequest
      */
     protected function prepareForValidation(): void
     {
-        foreach (['prompt', 'agent_config', 'sentimentDefinitions'] as $field) {
+        foreach (['prompt', 'agent_config', 'sentimentDefinitions', 'tools'] as $field) {
             if (is_string($this->input($field))) {
                 $this->merge([$field => json_decode($this->input($field), true)]);
             }

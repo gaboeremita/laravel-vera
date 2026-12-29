@@ -2,7 +2,7 @@ import { useId, useState } from 'react';
 import { route } from 'ziggy-js';
 import useServerData from '../../hooks/useServerData.js';
 import { api, readJson } from '../../utils/api.js';
-import { TextField } from '../common/FormFields.jsx';
+import TextField from '../common/fields/TextField.jsx';
 import ModelSelect from './ModelSelect.jsx';
 
 const NO_PROVIDERS = { ai: [], imageGen: [], voice: [] };

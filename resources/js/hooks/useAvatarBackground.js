@@ -14,6 +14,13 @@ export default function useAvatarBackground(assistantId, conversationId, active)
 		if (!active) setInProgress(false);
 	}
 
+	const [shownConversationId, setShownConversationId] = useState(conversationId);
+	if (conversationId && conversationId !== shownConversationId) {
+		setShownConversationId(conversationId);
+		setBackground(null);
+		setInProgress(false);
+	}
+
 	useEffect(() => {
 		if (!active || !assistantId || !conversationId) return;
 

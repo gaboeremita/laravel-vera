@@ -30,7 +30,7 @@ class AppendExpressionTags
 
             if ($poses['regular'] !== [] || $poses['restricted'] !== []) {
                 $director->append('pose tags', [
-                    'format' => 'Use [pose: <exact pose name>] to select a pose. Use only a name from the available poses list. Control tags may appear in any order and are removed before the reply is shown.',
+                    'format' => 'Your pose is how your reaction is seen, so start every reply with the one that fits what you are about to say. Use [pose: <exact pose name>] to select a pose. Use only a name from the available poses list. Control tags may appear in any order and are removed before the reply is shown.',
                 ]);
                 $director->addToTurn(TurnSection::CurrentState, 'pose tags', [
                     'posture' => "You are {$posture->value}. The available poses are the ones that fit how you are right now, and a pose keeps you {$posture->value}. Anything else you do goes in your narration.",

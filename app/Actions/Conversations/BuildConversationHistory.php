@@ -2,11 +2,18 @@
 
 namespace App\Actions\Conversations;
 
+use App\Enums\MessageSource;
 use App\Models\Assistants\Assistant;
 use App\Models\Conversations\Conversation;
 use App\Models\Conversations\Message;
 use App\Models\User;
+use App\Prompts\AgentLoop\LeftOutResultPrompt;
+use App\Services\AgentLoop\ToolResultText;
+use App\Services\AgentLoop\Tools\Archives\SearchDocumentsTool;
+use App\Services\AgentLoop\Tools\DeliverReportTool;
+use App\Services\AgentLoop\Tools\OpenSkillTool;
 use App\Services\LlmResponseTagParser;
+use Illuminate\Support\Arr;
 use Illuminate\Support\Collection;
 
 /**
@@ -19,6 +26,13 @@ class BuildConversationHistory
 
     public const RESIDENT_JUMP = 30;
 
+    private const int CHARACTERS_PER_TOKEN = 3;
+
+    /**
+     * Tools without a result id whose calls only read, so they can be repeated.
+     */
+    private const array REPEATABLE_TOOLS = [OpenSkillTool::NAME, SearchDocumentsTool::NAME];
+
     private const COLUMNS = ['id', 'role', 'content', 'discord_message_id', 'created_at', 'speaker_type', 'speaker_id'];
 
     public function __construct(private readonly LlmResponseTagParser $tagParser) {}
@@ -28,11 +42,35 @@ class BuildConversationHistory
      */
     public function handle(Conversation $conversation, Assistant $assistant, ?int $excludeMessageId = null): array
     {
-        $messages = $this->stored($conversation, $excludeMessageId)
-            ->map(fn (Message $message) => $this->forChat($message, $assistant))
-            ->all();
+        return array_map(fn (Message $message) => $this->forChat($message, $assistant), $this->chatMessages($conversation, $excludeMessageId));
+    }
 
-        return $this->window($messages, self::CHAT_JUMP);
+    /**
+     * The same messages, with the tools the assistant called between them and
+     * what each one returned.
+     *
+     * @param  ?int  $contextSize  the tokens the model can read; old results make room for the rest once the history takes half of them
+     * @return list<array<string, mixed>>
+     */
+    public function withToolCalls(Conversation $conversation, Assistant $assistant, ?int $excludeMessageId = null, ?int $contextSize = null): array
+    {
+        $messages = $this->chatMessages($conversation, $excludeMessageId);
+        if ($messages === []) {
+            return [];
+        }
+
+        $toolCalls = $conversation->messages()
+            ->where('role', 'tool_call')
+            ->where('id', '>', $messages[0]->id)
+            ->get(['id', 'role', 'tool_calls']);
+
+        $entries = collect($messages)
+            ->concat($toolCalls)
+            ->sortBy('id')
+            ->flatMap(fn (Message $message) => $message->role === 'tool_call' ? $this->forToolCalls($message) : [$this->forChat($message, $assistant)])
+            ->values();
+
+        return $this->withOldResultsLeftOut($entries, $contextSize)->all();
     }
 
     /**
@@ -106,9 +144,46 @@ class BuildConversationHistory
      */
     public function window(array $items, int $jump): array
     {
-        $start = intdiv(max(0, count($items) - $jump), $jump) * $jump;
+        return array_slice($items, $this->startAfterJumps(count($items), $jump));
+    }
 
-        return array_slice($items, $start);
+    private function startAfterJumps(int $length, int $jump): int
+    {
+        return intdiv(max(0, $length - $jump), $jump) * $jump;
+    }
+
+    /**
+     * Puts a note in place of each old result that has one. Like the start of
+     * the window, the point they are left out up to moves forward in jumps, so
+     * between jumps every turn begins the same.
+     *
+     * @param  Collection<int, array<string, mixed>>  $entries
+     * @return Collection<int, array<string, mixed>>
+     */
+    private function withOldResultsLeftOut(Collection $entries, ?int $contextSize): Collection
+    {
+        $length = fn (array $entry): int => mb_strlen((string) $entry['content']) + (isset($entry['tool_calls']) ? mb_strlen(json_encode($entry['tool_calls'], JSON_THROW_ON_ERROR)) : 0);
+        $keptFrom = $contextSize === null ? 0 : $this->startAfterJumps($entries->sum($length), intdiv($contextSize * self::CHARACTERS_PER_TOKEN, 4));
+        $read = 0;
+
+        return $entries->map(function (array $entry) use ($length, $keptFrom, &$read): array {
+            $isOld = $read < $keptFrom;
+            $read += $length($entry);
+            $note = $entry['note'] ?? null;
+
+            return [
+                ...Arr::except($entry, 'note'),
+                ...($isOld && $note !== null && mb_strlen($note) < mb_strlen($entry['content']) ? ['content' => $note] : []),
+            ];
+        });
+    }
+
+    /**
+     * @return list<Message>
+     */
+    private function chatMessages(Conversation $conversation, ?int $excludeMessageId): array
+    {
+        return $this->window($this->stored($conversation, $excludeMessageId)->all(), self::CHAT_JUMP);
     }
 
     /**
@@ -121,7 +196,7 @@ class BuildConversationHistory
     {
         return $conversation->messages()
             ->whereIn('role', ['user', 'assistant'])
-            ->whereNull('source')
+            ->where(fn ($query) => $query->whereNull('source')->orWhere('source', MessageSource::Subagents))
             ->where(fn ($query) => $query
                 ->where(fn ($withText) => $withText->whereNotNull('content')->where('content', '!=', ''))
                 ->orWhereHas('video'))
@@ -137,7 +212,7 @@ class BuildConversationHistory
      */
     private function forChat(Message $message, Assistant $assistant): array
     {
-        $content = $message->role === 'assistant' ? $this->tagParser->parse($message->content ?? '', $assistant)['content'] : $message->content;
+        $content = $message->role === 'assistant' ? $this->tagParser->parse($message->content ?? '', $assistant, keepsCharts: true)['content'] : $message->content;
 
         if ($message->video !== null) {
             $content = trim("{$content}\n{$message->video->historyNote()}");
@@ -147,5 +222,32 @@ class BuildConversationHistory
             'role' => $message->role,
             'content' => $content,
         ];
+    }
+
+    /**
+     * Leaves out the calls that handed in a report, whose text is the reply that follows them.
+     * A result the assistant can get again comes with the note that can stand in its place.
+     *
+     * @return list<array<string, mixed>>
+     */
+    private function forToolCalls(Message $message): array
+    {
+        return collect($message->tool_calls)->where('name', '!=', DeliverReportTool::NAME)->flatMap(fn (array $call) => [
+            ['role' => 'assistant', 'content' => null, 'tool_calls' => [Arr::only($call, ['id', 'name', 'arguments'])]],
+            ['role' => 'tool', 'tool_call_id' => $call['id'], 'content' => ToolResultText::of($call['error'] !== null ? ['error' => $call['error']] : $call['result']), 'note' => $this->noteInPlaceOf($call)],
+        ])->all();
+    }
+
+    /**
+     * @param  array{name: string, result: ?array<string, mixed>, error: ?string}  $call
+     */
+    private function noteInPlaceOf(array $call): ?string
+    {
+        $resultId = $call['result']['resultId'] ?? null;
+        if ($resultId === null && ! in_array($call['name'], self::REPEATABLE_TOOLS, true)) {
+            return null;
+        }
+
+        return ToolResultText::of([...($resultId === null ? [] : ['resultId' => $resultId]), 'note' => (new LeftOutResultPrompt($resultId))->text()]);
     }
 }

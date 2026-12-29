@@ -5,6 +5,7 @@ namespace App\DTOs;
 use App\Contracts\ChatChannel;
 use App\Contracts\TtsProvider;
 use App\DTOs\World\WorldTurnContext;
+use App\Enums\LiveText;
 use App\Enums\TurnMode;
 use App\Models\Ai\AiModel;
 use App\Models\Ai\VoiceModel;
@@ -37,6 +38,11 @@ class ChatTurnContext
         $this->assistant = $message->assistantUser->assistant;
     }
 
+    public function reportQuestion(): Message
+    {
+        return $this->message->continuation?->question ?? $this->userMessage;
+    }
+
     public function channel(): ChatChannel
     {
         return $this->message->channel;
@@ -50,6 +56,24 @@ class ChatTurnContext
     public function world(): ?WorldTurnContext
     {
         return $this->message->world;
+    }
+
+    /**
+     * Whether the reply shows where its statements come from. Characters in a world just know things.
+     */
+    public function showsSources(): bool
+    {
+        return $this->assistant->shows_sources && $this->channel()->showsSources() && $this->world() === null;
+    }
+
+    /**
+     * What the user sees while the assistant writes it. Characters in a world just talk.
+     *
+     * @return list<LiveText>
+     */
+    public function liveTexts(): array
+    {
+        return $this->channel()->streamsReplies() && $this->world() === null ? $this->message->assistantUser->liveTexts() : [];
     }
 
     public function supportsTools(): bool

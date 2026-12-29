@@ -1,8 +1,8 @@
 import { useCallback, useEffect, useEffectEvent, useState } from 'react';
 import { route } from 'ziggy-js';
 import { api, readJson } from '../utils/api.js';
-import { readReply, sentMessage, storedMessage } from '../utils/chatMessages.js';
-import useConversationVideos from './useConversationVideos.js';
+import { attachReportExport, readReply, sentMessage, storedMessage } from '../utils/chatMessages.js';
+import useConversationEvent from './useConversationEvent.js';
 
 const MAX_ATTEMPTS = 3;
 const RETRY_AFTER_MS = 2000;
@@ -38,18 +38,22 @@ export function useConversationChat({
 	addToast,
 }) {
 	const [messages, setMessages] = useState([]);
-	const [isLoading, setIsLoading] = useState(false);
+	const [requestedReportExport, setRequestedReportExport] = useState(null);
+	const [isSending, setIsSending] = useState(false);
+	const [isContinuing, setIsContinuing] = useState(false);
+	const [startedAt, setStartedAt] = useState(null);
 	const [hasError, setHasError] = useState(false);
 	const [hasMore, setHasMore] = useState(false);
 	const [isLoaded, setIsLoaded] = useState(false);
 	const [isLoadingMore, setIsLoadingMore] = useState(false);
 	const portrait = { portraitType, poseNames, emotionNames };
 	const isAvatar = portraitType === 'avatar3d';
+	const isLoading = isSending || isContinuing;
 
-	const applyVideoUpdate = useCallback((data) => {
+	const applyVideoUpdate = (data) => {
 		setMessages((current) => current.map((message) => (message.video?.id === data.video.id ? { ...message, video: data.video } : message)));
-	}, []);
-	useConversationVideos(conversationId, applyVideoUpdate);
+	};
+	useConversationEvent(conversationId, '.video-generation.updated', applyVideoUpdate);
 
 	// The last emotion goes on until the next one, so it is shown again; a pose is struck once, so it isn't.
 	const showLoadedMessages = useEffectEvent((data) => {
@@ -60,6 +64,36 @@ export function useConversationChat({
 		const lastEmotion = loaded.findLast((message) => message.role === 'assistant')?.emotion;
 		if (lastEmotion) onEmotion?.(lastEmotion);
 	});
+	const loadLatest = useCallback(
+		async () => readJson(await api.get(route('conversations.show', { assistant: assistantId, conversation: conversationId }))),
+		[assistantId, conversationId],
+	);
+
+	/** The assistant goes on by themself when their subagents finish, and the answer is loaded once it's written. */
+	const followContinuation = async ({ status, afterMessageId, failureReason }) => {
+		if (status === 'writing') {
+			setStartedAt(Date.now());
+			setIsContinuing(true);
+			return;
+		}
+		try {
+			if (status === 'failed') throw new Error(failureReason);
+			const data = await loadLatest();
+			const added = data.messages.filter(({ id }) => id > afterMessageId).map((message) => storedMessage(message, portrait));
+			setMessages((current) => [...current.filter(({ id }) => !added.some((message) => message.id === id)), ...added]);
+			const { emotion, pose } = added.at(-1) ?? {};
+			if (emotion) onEmotion?.(emotion);
+			if (pose) onPose?.(pose);
+			setHasError(false);
+		} catch (error) {
+			setHasError(true);
+			addToast(error.message || 'The answer could not be finished', 'error');
+		} finally {
+			setIsContinuing(false);
+		}
+	};
+	useConversationEvent(conversationId, '.conversation.continued', (data) => void followContinuation(data));
+
 	const reportLoadError = useEffectEvent((error) => onLoadError(error));
 
 	useEffect(() => {
@@ -67,7 +101,7 @@ export function useConversationChat({
 		let cancelled = false;
 		const load = async () => {
 			try {
-				const data = await readJson(await api.get(route('conversations.show', { assistant: assistantId, conversation: conversationId })));
+				const data = await loadLatest();
 				if (!cancelled) showLoadedMessages(data);
 			} catch (error) {
 				if (!cancelled) reportLoadError(error);
@@ -77,7 +111,7 @@ export function useConversationChat({
 		return () => {
 			cancelled = true;
 		};
-	}, [assistantId, conversationId, portraitType]);
+	}, [assistantId, conversationId, portraitType, loadLatest]);
 
 	const loadOlderMessages = async (scrollElement) => {
 		if (isLoadingMore || !hasMore || messages.length === 0) return;
@@ -95,11 +129,12 @@ export function useConversationChat({
 		}
 	};
 
-	/** Posts a message, again when the server takes too long to answer. */
+	/** Posts a message, again when the server takes too long to answer. Every attempt has the same id, so the server answers it once. */
 	const post = async (message, voiceMode) => {
+		const requestId = crypto.randomUUID();
 		for (let attempt = 1; ; attempt++) {
 			try {
-				return await readJson(await api.post(sendUrl, { message, ...(voiceMode && { voice_mode: true }), ...getContext?.() }));
+				return await readJson(await api.post(sendUrl, { requestId, message, ...(voiceMode && { voice_mode: true }), ...getContext?.() }));
 			} catch (error) {
 				setHasError(true);
 				if (!isTimeout(error) || attempt === MAX_ATTEMPTS) throw error;
@@ -110,15 +145,19 @@ export function useConversationChat({
 	};
 
 	/** Puts the sent message as it was kept, and what came back, in the place of the one that was waiting. */
-	const settle = (sent, settled) => setMessages((current) => [...current.filter(({ id }) => id !== sent.id && id !== pendingIdOf(sent)), ...settled]);
+	const settle = (sent, settled, reportExport) => setMessages((current) => attachReportExport([
+		...current.filter(({ id }) => id !== sent.id && id !== pendingIdOf(sent)), ...settled,
+	], reportExport));
 
 	const showReply = (data, sent, voiceMode) => {
 		const { creatorMode } = data;
 		if (creatorMode?.notice) addToast(creatorMode.notice, creatorMode.active ? 'success' : 'error');
 
 		const kept = sentMessage(sent, data);
+		const selectedExport = !data.assistantMessageId && data.reportExport?.reportMessageId ? data.reportExport : null;
+		setRequestedReportExport(selectedExport);
 		if (data.content === null) {
-			settle(sent, data.userContent ? [kept] : []);
+			settle(sent, data.userContent ? [kept] : [], selectedExport);
 			onResponse?.(data);
 			return;
 		}
@@ -128,7 +167,7 @@ export function useConversationChat({
 		else if (reply.pose) onPose?.(reply.pose);
 		if (data.audioError) addToast(data.audioError, 'error');
 		setHasError(false);
-		settle(sent, [kept, ...reply.messages]);
+		settle(sent, [kept, ...reply.messages], selectedExport);
 		onReply?.(reply.text, { voiceMode, ttsInstructions: data.tts_instructions ?? null });
 		if (data.action) onAction?.(data.action, reply.text);
 		onResponse?.(data);
@@ -137,10 +176,12 @@ export function useConversationChat({
 	const sendMessage = async (text, { voiceMode = false, image = null } = {}) => {
 		const content = text.trim();
 		if ((!content && !image) || !isLoaded || isLoading) return;
-		const sent = { id: `temp-${Date.now()}`, role: 'user', content, image };
+		const sentAt = Date.now();
+		const sent = { id: `temp-${sentAt}`, role: 'user', content, image };
 		const isGeneratingImage = content.toLowerCase().startsWith('/create-image ');
-		setMessages((current) => [...current, sent, { id: pendingIdOf(sent), role: 'assistant', content: '', loading: true, generatingImage: isGeneratingImage }]);
-		setIsLoading(true);
+		setMessages((current) => [...current, sent, { id: pendingIdOf(sent), role: 'assistant', content: '', loading: true, startedAt: sentAt, generatingImage: isGeneratingImage }]);
+		setStartedAt(sentAt);
+		setIsSending(true);
 		try {
 			// The server reads the earlier messages from storage, so only the new one is sent.
 			showReply(await post({ content, ...(image && { images: [image.replace(/^data:image\/[^;]+;base64,/, '')] }) }, voiceMode), sent, voiceMode);
@@ -148,9 +189,9 @@ export function useConversationChat({
 			addToast(error.message || 'Connection to The Bridge failed', 'error');
 			settle(sent, [sent]);
 		} finally {
-			setIsLoading(false);
+			setIsSending(false);
 		}
 	};
 
-	return { messages, isLoaded, isLoading, hasError, isLoadingMore, sendMessage, loadOlderMessages };
+	return { messages, requestedReportExport, isLoaded, isLoading, startedAt, hasError, isLoadingMore, sendMessage, loadOlderMessages };
 }

@@ -49,6 +49,16 @@ interface ChatChannel
     public function showsExpressions(): bool;
 
     /**
+     * Whether replies can show where their statements come from.
+     */
+    public function showsSources(): bool;
+
+    /**
+     * Whether replies can be shown while they are written.
+     */
+    public function streamsReplies(): bool;
+
+    /**
      * Whether a new conversation takes its title from its first message.
      */
     public function namesConversations(): bool;

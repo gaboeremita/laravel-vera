@@ -116,9 +116,13 @@ A controller receives checked input, calls an action or a model, and returns the
 These controllers do something their name doesn't tell:
 
 - **`Ai\ProviderController`** and **`Ai\ProviderModelController`** are the abstract base of the eight controllers for LLM, image, video and voice providers and their models. Each of the eight gives the user's providers of its type, its format enum and the rules of the fields only that type has.
-- **`SettingsController`** has two methods. `show` returns the settings of one assistant, and `update` saves any of them: the theme, the selected models, the voice and the Discord voice reply mode. `UpdateSettingsRequest` accepts only models of the user's own providers and, for an assistant in agent mode, only an LLM that supports tools.
+- **`SettingsController`** has two methods. `show` returns the settings of one assistant, and `update` saves any of them: the theme, the selected models, the voice, the Discord voice reply mode, what is streamed and the branding. `SaveBranding` keeps the company name and colors in the settings and the logos in the `images` table, one per `BrandLogo` case, with SVG files cleaned by `CleanSvg`. `UpdateSettingsRequest` accepts only models of the user's own providers and, for an assistant in agent mode, only an LLM that supports tools.
 - **`AssistantPromptController`** saves the prompt, checked by the `ValidPromptStructure` rule: every value is a string, a list of strings, or an object with the same structure.
-- **`ArchiveController`** saves an archive with exactly the entries it receives, through `SaveArchive`, which deletes the entries left out and queues `EmbedArchiveEntry` for a new entry or a changed text. `export` streams the archive as a Markdown file. `search` returns ranked `{id, score}` pairs, because the page already has the entries.
+- **`ArchiveController`** saves an archive through `SaveArchive`, which deletes the entries listed in `removedEntryIds` and saves the ones it receives with `SaveEntry`. That action queues `EmbedArchiveEntry` for a new entry or a changed text. `export` streams the archive as a Markdown file. `search` returns ranked `{id, score}` pairs, because the page already has the entries.
+- **`DocumentController`** adds Markdown files to an archive. `ReadMarkdownFiles` takes them from the uploads, opening zip and rar files with `bsdtar`, and `SaveDocuments` saves them in one transaction, next to the archive's documents or in place of them all. If any file can't be read, nothing changes. PHP drops the files past `max_file_uploads` without an error, so the client sends how many there are and `AddDocumentsRequest` checks that they all arrived.
+- **`DraftController`** turns a document into drafts of entries, which the user accepts or rejects. `StartDrafting` splits the document into parts at its headings (`SplitDocument`) and queues a batch with one `DraftDocumentEntries` job per part. `StartAllDrafting` does so for every document of an archive that has no drafting done or under way. Each job asks the archive's drafting model for entries through the `draft_entries` tool and saves them in `drafts`. A job runs once, and if one fails, `EndDrafting` deletes the drafts of the whole document and records the error. Each start has its own `drafting_run`, so jobs of an earlier run, or of a text replaced since, save nothing. `CheckDraft` finds the numbers and names the source doesn't have. `AcceptDraft` saves the entry with its document and excerpt.
+
+**Prompts.** A prompt is a class in `app/Prompts`, in the folder of its domain, that extends `Prompt` and returns the parts of its text.
 - **`ConversationBrowserController`** lists every conversation the user can see, including the ones between residents. `ConversationController` covers the user's chats with one assistant.
 - **`DiscordController`** and **`AssistantDiscordChannelController`** are described in [Discord Integration](#discord-integration), and the memory controllers in [Conversation Memory](#conversation-memory).
 
@@ -133,7 +137,7 @@ Web chat, Discord and the Telegram bot share one pipeline in `app/Services/Chat/
 | Sections left out | `opening_message` | `opening_message`, `secret trigger`, `creator mode` | `opening_message` |
 | Extra prompt | world scene, inventory, activities, facts, quests | Discord environment, world scene | world scene |
 | Tools | agent mode, world navigation, inventory, facts, quests, sentiments | sentiments | sentiments |
-| Commands | `/create-image`, `/create-video`, `/change-background`, `/send-voice-message` | `/create-image`, `/create-video`, `/send-voice-message` | none |
+| Commands | `/create-image`, `/create-video`, `/change-background`, `/send-voice-message`, and one for each [skill](#skills) | `/create-image`, `/create-video`, `/send-voice-message` | none |
 | Unknown command | 422 listing the commands | sent as chat | sent as chat |
 | Expression tags | kept in the stored reply | stripped and parsed | stripped and parsed |
 
@@ -146,7 +150,7 @@ Each channel hands its message to the pipeline as an `IncomingChatMessage`: `Cha
 2. It resolves a `ChatTurnContext`: the model, the turn mode, the sentiment, and for spoken replies the voice model and TTS provider.
 3. `Prompt\ChatPromptBuilder` removes the profile's sections and runs each prompt contributor (`App\Contracts\PromptContributor`) in the profile's order.
 4. `Tools\ChatToolset` gathers the tools of each tool provider (`App\Contracts\ToolProvider`), made fresh for the turn.
-5. `ChatModelRunner` calls the model: a single `chat()` without tools, `AgentLoopRunner` with them.
+5. `ChatModelRunner` keeps the tools the user picked for the assistant (see [Picked Tools](#picked-tools)) and calls the model: a single `chat()` without tools, `AgentLoopRunner` with them. In the web chat, `LiveReply` listens to the model and shows the reply while it is written (see [Live Replies](#live-replies)).
 6. The reply is parsed for tags, and the TTS provider reads its speaking instructions from it. `StoreAssistantReply` saves the reply and queues a summary when enough messages have built up (see [Conversation Memory](#conversation-memory)).
 7. Tool providers that implement `ReportsTurnOutcome` or `ChoosesReplyAction` add what the turn changed (inventory, learned facts, quest offers, the resident's chosen action).
 8. For a voice message, `SynthesizeSpeech` turns the reply into audio.
@@ -168,7 +172,11 @@ Every LLM client implements `App\Contracts\LlmProvider`: `chat(messages, tools, 
 - **`GenericProvider`** (`generic`) calls any OpenAI-compatible chat completions API. It reads the model's reasoning from the response field named by `AiModel.thinking_key`.
 - **`AnthropicProvider`** (`anthropic`) calls the Anthropic Messages API, with extended thinking. That API takes system text apart from the messages, so the client joins every system message there.
 
-Both use `LlmRequestSettings`, which turns a model's saved settings into the request: the fields built from the provider's `config_schema` and the model's `config` (`ParameterBuilder`), the model's `additional_config` merged on top, the conversation key and the timeout. Both throw `ProviderFailed` when the connection or the request fails.
+`streamingTo(HearsAnswer)` returns the same client with a listener, which hears the thinking and the reply as the model writes them. `chat()` still returns the complete answer.
+
+Both use `LlmRequestSettings`, which turns a model's saved settings into the request: the fields built from the provider's `config_schema` and the model's `config` (`ParameterBuilder`), the model's `additional_config` merged on top, the conversation key and the timeout. `LlmRequest` sends it and throws `ProviderFailed` when the connection or the request fails, or when the provider reports an error.
+
+With a listener, `LlmRequest` asks for a stream. `StreamedAnswer` reads its events until the model's timeout, and the client's `AnswerBuilder` (`GenericAnswerBuilder` or `AnthropicAnswerBuilder`) puts them together in the format of an answer that comes whole, so both kinds are parsed by the same code. An answer cut off before its end fails.
 
 **`App\Services\Ai\ProviderManager`** is the abstract base of `LlmManager`, `TtsManager`, `ImageGenManager` and `VideoGenManager`. Each manager states its model class, its settings key and its block of `config/ai.php`. The base finds the model an assistant uses and builds its client:
 
@@ -204,7 +212,7 @@ The system prompt is assembled on the backend from data in the database.
 
 1. **Unchanging** sections: the assistant's own prompt and whatever `append()` adds, such as the provider's and model's prompts (`withModelPrompts()`) and the world context.
 2. **Occasional** parts: the long-term memory summaries (`withLongTermMemory()`) and what `addOccasional()` adds, such as the [Discord context](#discord-context).
-3. **Turn** entries: what changes with every message, added with `addToTurn()` under one of the `TurnSection` headings: current state, recent activity, retrieved knowledge and relationship state. `withRetrieval()` adds the archive entries that `RetrieveArchiveEntries` found closest to the user's message here.
+3. **Turn** entries: what changes with every message, added with `addToTurn()` under one of the `TurnSection` headings: current state, recent activity, retrieved knowledge and relationship state. `withRetrieval()` adds the archive entries that `RetrieveArchiveEntries` found closest to the user's message here, each with an id. When the assistant shows [sources](#sources), `RetrieveForAnswer` also saves what those entries said.
 
 It only assembles: whoever adds a section looks up its data first. `only()` and `except()` choose which sections are included. The result is a `PromptLayout`. `ComposeChatRequest` puts the first two in the system message, then the history, and the turn entries at the start of the user's latest message, inside a `<conversation_context>` block.
 
@@ -216,6 +224,7 @@ The [data model page](./docs/architecture/03-data-model.md) has the tables and t
 - **`AssistantUser`** is the pair of a user and an assistant. Its `setting()` reads one setting from the database on every call, and `saveSettings()` changes the given settings and keeps the others.
 - **The four provider models** extend `App\Models\Ai\Provider`, which encrypts and hides `api_key` and adds `has_key`. Their model records extend `App\Models\Ai\ProviderModel`. `prompt` is plain text on all of them except the voice records, where it is a tree of sections like an assistant's prompt.
 - **`Message.expression`** stores the emotion, pose, world action and tags of a reply. `Message.source` marks lines that aren't chat, such as a resident's own decisions, which the history leaves out.
+- **`Message.usage`** has one entry for each model call made to write a message, as the provider sent it: the tokens, and the cost when the provider gives one. `Subagent.usage` does the same for a subagent. The "Usage" block in the chat shows them one by one and added up.
 - **`VoiceModel.voices`** is a list of suggestions. The voices that work depend on the server.
 - **`Video`** holds emotion videos and generated videos. The generation columns are empty on emotion videos.
 
@@ -240,7 +249,7 @@ The [data model page](./docs/architecture/03-data-model.md) has the tables and t
 `app.jsx` defines the routes, one page component each. Two layouts wrap them:
 
 - **`AuthenticatedLayout`** checks the session, and sends the user to `/login` without one. It keeps the state the pages share through the outlet context: the toasts, the portrait's emotion and pose, and the active assistant. It also listens for finished videos, so the notice reaches any page.
-- **`AssistantLayout`** wraps everything under `/assistants/:assistantId`. It loads the assistant, their conversations and their theme.
+- **`AssistantLayout`** wraps everything under `/assistants/:assistantId`. It loads the assistant, their conversations and their settings.
 
 ### State
 
@@ -259,7 +268,7 @@ Two helpers show those failures to the user:
 
 ### Theme System
 
-`app/Enums/Theme.php` lists the themes. Each has a CSS file in `resources/css/themes/` that sets colors, fonts, radii and shadows under `[data-theme="<value>"]`. Spacing and layout are in `base.css`, so changing the theme never moves anything.
+`app/Enums/Theme.php` lists the themes. Each has a CSS file in `resources/css/themes/` that sets colors (`--chart-1` to `--chart-8` are the series of a chart, starting from its accent; a chart with more series continues with darker and lighter shades of them, and a funnel or a treemap without groups fades the first one), fonts, radii and shadows under `[data-theme="<value>"]`. Spacing and layout are in `base.css`, so changing the theme never moves anything.
 
 `AssistantLayout` reads the assistant's theme from the settings and gives it to `ThemeContext`, which sets `data-theme` on `<html>`. The settings response lists the themes from the enum, so a new case appears on the Settings page by itself. A region of a world has a theme of its own (see [World Theme](#world-theme)).
 
@@ -284,7 +293,7 @@ A prompt is a tree of sections. `promptTree.js` holds the functions that change 
 
 ### Portrait
 
-`Portrait` shows the active assistant. An image assistant shows the picture or video of the current emotion. A 3D avatar assistant shows their VRM model in `VrmAvatar`, playing the current pose.
+`Portrait` shows the active assistant. An image assistant shows the picture or video of the current emotion. A 3D avatar assistant shows their VRM model in `VrmAvatar`, playing the current pose. Between poses the `default` one repeats. In the chat, `thinking` repeats while the assistant works on a reply, and `talk` while its text arrives or it is read aloud.
 
 ### Live Updates
 
@@ -292,11 +301,19 @@ A prompt is a tree of sections. `promptTree.js` holds the functions that change 
 
 | Channel | What arrives |
 |---|---|
-| `conversation.{id}` | Progress of generated videos and avatar backgrounds |
+| `conversation.{id}` | The reply being written, and progress of subagents, generated videos and avatar backgrounds |
 | `user.{id}` | The notice that a video is ready or failed |
 | `world-session.{id}` | Quest progress and endings |
 
 Hooks on the same channel remove only their own listener when they unmount, because leaving the channel would also stop the other hook.
+
+### Live Replies
+
+The web chat shows the assistant's thinking and reply while the model writes them. Each has a checkbox on the Settings page, both on by default and saved under `streaming` in the assistant's settings. Discord, Telegram and worlds get complete replies (`ChatTurnContext::liveTexts()`).
+
+- **`LiveReply`** groups what the model writes and broadcasts a `ReplyStreamed` piece about every 150 ms. It holds an unfinished tag, source mark or term placeholder until its closing bracket arrives. A reply that starts as a report is held back, because `deliver_report` checks it first.
+- **`useLiveReply`** adds the pieces up in the order of their numbers. After a lost piece it adds nothing more.
+- The answer to the POST request replaces the live text, and it is the one that is saved. When a broadcast fails, `LiveReply` reports it once and stops, and the reply still arrives complete.
 
 ---
 
@@ -306,18 +323,19 @@ Hooks on the same channel remove only their own listener when they unmount, beca
 1.  The user sends a message.
 2.  useConversationChat adds it to the list, with a pending reply.
 3.  POST /api/assistants/{assistant}/conversations/{conversation}/messages
-    body: { message: { content, images? }, voice_mode? }
+    body: { requestId, message: { content, images? }, voice_mode? }
 4.  ChatMessageController → ChatMessageHandler: a command, or a chat turn.
 5.  ChatTurnRunner saves the user message and resolves the model, turn mode and sentiment.
 6.  ChatPromptBuilder builds the system prompt from the assistant's prompt and the
     contributors: expression tags, archive entries, memory, world, sentiments.
 7.  ComposeChatRequest joins the prompt, the history and the new message.
 8.  ChatModelRunner calls the LLM, through AgentLoopRunner when the turn has tools.
+    LiveReply broadcasts what the model writes, and useLiveReply shows it.
 9.  StoreAssistantReply saves the reply. ChatReplyResource returns it.
 10. The hook reads the emotion or pose tag, updates the portrait and shows the text.
 ```
 
-When a request fails and the error text contains `timeout`, `execution time`, `502` or `504`, the hook sends it again, up to three attempts in all.
+When a request fails and the error text contains `timeout`, `execution time`, `502` or `504`, the hook sends it again with the same `requestId`, up to three attempts in all. `ChatRequestReplies` runs each request once: a repeated one waits for the reply that is being written or gets the one already given. When the first attempt failed, the turn runs again with the copy of the message it saved, which `messages.request_id` finds.
 
 ---
 
@@ -417,13 +435,25 @@ The bundle, the Silero models and the WASM files are copied from `node_modules` 
 
 ### Frontend: From Speech to Reply
 
+`useSpeechInput` gives a chat its two ways of talking, voice mode and [dictation](#dictation), and ends one when the other starts.
+
 `useVoiceMode` starts and stops the microphone. `MicVAD` keeps the callback it was created with, so the hook passes it one that reads the current callback from a ref; otherwise later messages would use the state of the first one.
 
 Each time the user stops speaking:
 
-1. `useVoiceMode` sends the audio to `/voice/transcribe` and calls `onWords` with the result. `spokenWords()` removes the sound descriptions whisper adds for noise, such as `[BLANK_AUDIO]` or `(water splashing)`, and a transcript with nothing else is dropped.
+1. `useVoiceMode` sends the audio to `/voice/transcribe`, one phrase at a time so they stay in order, and calls `onWords` with the result. `spokenWords()` removes the sound descriptions whisper adds for noise, such as `[BLANK_AUDIO]` or `(water splashing)`, and a transcript with nothing else is dropped.
 2. `ChatPage` or `WorldChat` sends the words as a chat message with `voice_mode: true`.
 3. The same component sends the reply to `/voice/synthesize` without its actions (`stripForSpeech()`) and plays the audio. In a world, the voice comes from where the resident stands.
+
+### Dictation
+
+`useDictation` makes one recording from the first press of the button to the second, and adds its words to one field. It sends no message, so the user can correct them first. Each field joins through `useDictationField`: the message input, and the own answer of a text question in `QuestionCard`. While one is dictated, the others can't start.
+
+1. `recordMicrophone()` records with the browser's `MediaRecorder`, which needs no voice detection. `RecordingWave` draws the level of the sound meanwhile.
+2. The recording goes to `/voice/transcribe` as a webm or mp4 file, depending on the browser. whisper.cpp reads them because it runs with `--convert`.
+3. The field adds the words after the text it already has (`addWords()`).
+
+A field that goes away, such as when the user leaves the chat, turns the microphone off and discards the recording.
 
 ### Known Limitations
 
@@ -716,7 +746,7 @@ sequenceDiagram
             AL->>LLM: chat(messages, tools)
             LLM-->>AL: reply, or tool calls
             opt for each tool call
-                AL->>AL: save the progress for the browser
+                AL->>AL: keep the tool's name while it runs
                 AL->>T: handle(arguments)
                 T-->>AL: result or error
                 AL->>AL: save the call as a message
@@ -730,7 +760,7 @@ sequenceDiagram
     C-->>B: reply
 ```
 
-While the turn runs, `AgentProgressIndicator` asks for the current status every 2 seconds and shows which tool is being called.
+While the turn runs, `useToolCallsSoFar` asks for its tool calls every 2 seconds. `Conversation::toolCallsSoFar()` reads them from the saved messages and adds the one that is running, whose name is in the cache. The live reply shows the latest one next to the moving logo. `AgentToolCallsTrace` has the earlier ones, and all of them in the finished reply, behind a line that opens like the "Usage" block. There, each call of a finished reply opens what it asked for and what the tool returned. `Readable` shows both, and the sources of an answer: rows as a table, SQL and programs as code colored by `highlight.js`, and the rest as text or as names and values.
 
 ### Built-in Tools
 
@@ -740,18 +770,124 @@ A tool implements `App\Contracts\AgentTool`: its name, description, parameters (
 |---|---|
 | `get_current_datetime` | Returns the date and time. Not offered in worlds |
 | `basic_calculator` | Solves an arithmetic expression with its own parser |
+| `ask_user` | Ends the turn with questions, which `QuestionCard` shows with a field for the answer and any options the assistant suggests. `App\Enums\AnswerType` lists the kinds of field. Not offered in worlds |
 | `generate_image` | Creates an image and adds it to the conversation |
 | `generate_video` | Starts a video (see [Video Generation](#video-generation)) |
 | `change_background` | Changes the background of a 3D avatar |
+| `show_chart` | Shows a chart under the reply or inside it, drawn from a table a tool returned or from figures the model gives. Not offered in worlds |
 
-The image and video tools are offered when the assistant has a model for them. To add a tool, implement `AgentTool` and return it from a tool provider that a channel profile lists. A tool that runs actions names them in its constructor, and its provider makes it with the container, passing only the data of the turn.
+In the web chat outside worlds, `ProgramTools` adds `run_program` (see [Programs](#programs)), `SkillTools` adds `open_skill` (see [Skills](#skills)), `ArchiveTools` adds `search_documents` for assistants with an archive, `SubagentTools` adds `start_subagents` and `request_review` (see [Subagents](#subagents)), and `ResultTools` adds `open_result` for a model with a context size (see [Conversation Memory](#conversation-memory)).
+
+`search_documents` returns the entries of the assistant's own archive closest to a query, by words and by meaning, up to the archive's `retrieval_limit`. It leaves out the state entries of items.
+
+A chart of data a tool returned takes its figures from the stored result, so the model never copies them. `McpTool` and `RunProgramTool` give every result that worked a `resultId`, and `show_chart` receives the id of a table (JSON with `columns` and `rows`) with the columns to draw. For figures no tool returned, such as ones the user typed, the model passes the table in `figures`, and the chart says that the assistant entered them. A chart of a program's result says that the assistant calculated them. When it passes both, the stored result is drawn. `BuildChart` turns the table into series and points, and refuses what would mislead, such as a result with rows missing. A funnel is drawn from its largest step to its smallest, and one whose steps are all equal is refused. A waterfall starts and ends with a total, and one whose steps don't lead from each total to the next is refused. Options that don't fit the chart are left out, and the tool's result names them. It also gives the sum of each series, except for percentages, waterfalls, funnels, radars and charts of dots, so the model has the totals without adding them up. `App\Enums\ChartType` lists the types and the options each one draws. `components/common/charts/Chart.jsx` draws them with Recharts, which loads with the first chart, and `ChartPlot.jsx` names the component that draws each type.
+
+Each chart has an id. Where a reply has `[chart:id]`, `CitedMarkdown.jsx` draws that chart of the conversation, and `MessageCharts.jsx` puts the charts a reply doesn't place below it. A delivered report shows only the charts it places. Replies are read aloud without those marks.
+
+The image and video tools are offered when the assistant has a model for them. To add a tool, implement `AgentTool` and return it from a tool provider that a channel profile lists, and add it to `ToolCatalog`, without which no assistant gets it. A tool that runs actions names them in its constructor, and its provider makes it with the container, passing only the data of the turn.
+
+### Picked Tools
+
+The user picks the tools of each assistant and NPC in the Tools section of their create and edit pages (`components/tools/ToolsSection.jsx`). `App\Services\AgentLoop\ToolCatalog` lists VERA's own tools in groups, with their names and descriptions. The `tools` table has a row for each tool picked. A tool of an MCP server belongs to the assistant's connection to that server, so it goes away with the connection. The skills picked from a server are in the `skills` table, which belongs to the connection too.
+
+- A new assistant starts without any tool of the catalog, and a new NPC with those of the groups marked `npcsStartWithIt`, World and Feelings. A new MCP connection starts with every tool and skill the server lists for the assistant. A tool or skill added later stays unpicked.
+- `ChatModelRunner` drops the tools that aren't picked, in chats, in conversations between residents and when a resident decides on their own. `McpTools` does it for the tools of MCP servers.
+- A tool that implements `App\Contracts\GivenByProvider`, such as those of creator mode, is not in the catalog. Its provider alone decides who gets it.
+- `plan` only takes the steps whose own tool is picked, and the prompts for facts, quests, sentiments and MCP servers leave out what needs a tool the assistant doesn't have. `ResidentToolsPrompt` tells a resident with only some of the world tools which ones are theirs.
+
+### MCP Servers
+
+A user adds MCP servers on the MCP Servers page, each with the address of its MCP endpoint and, if it needs one, a token. Saving a server connects to it with that token and stores the capabilities it declares, which the page shows as what it offers. `App\DTOs\McpCapabilities` reads them:
+
+| Declared | What VERA does |
+|---|---|
+| `tools` | `McpTools` gives a connected agent the server's tools the user picked |
+| `io.modelcontextprotocol/skills` | `SkillTools` lets a connected agent open the server's skills the user picked (see [Skills](#skills)) |
+| `vera/assistant-administration`, with a `path` | The server manages its assistants through the admin API at that path, on the server's own host. Connecting creates the assistant there with at least one of its roles and keeps the assistant's token, and changes the assistant asks for wait for the user's approval. `McpServerAdmin` calls it |
+
+On a server that doesn't manage its assistants, connecting needs no roles, and the assistant uses the server's token. An agent's connections are opened once per turn by `McpConnections`, and a server that can't be reached, or that fails to list its tools or skills, is named in the prompt while the turn goes on without it.
+
+The names of a server's tools and skills start with the server's name, such as `adventure_works__`. `App\Rules\FreeMcpServerName` refuses a name that gives the same start as another of the user's servers.
+
+Tokens belong to the scheme, host and port they were given for. When the URL of a server moves to another one, `SaveMcpServer` leaves out the saved token and disconnects the server's assistants, and the user connects them again.
+
+The result of an MCP tool is its structured data when it sends some, and its text otherwise. A text that says something else than the data goes along with it.
+
+`McpTransport` wraps the body of every answer in a `LimitedAnswer`, which throws as soon as it has read more than `AGENT_MCP_RESULT_SIZE` megabytes (32). The call fails with that error, which tells the model to ask for less, and the rest of the turn goes on.
+
+### Skills
+
+A skill is the method for one kind of work, kept as a folder on an MCP server: `SKILL.md` with its instructions, the guides they point to, and Python code in `scripts/`.
+
+1. `McpClient` adds `skills/list` to Laravel's MCP client. Each skill comes with its name, its description and the address, size and SHA-256 digest of every file.
+2. `McpSkills` returns the skills the user picked for the assistant, each as an `McpSkill`.
+3. `OpenSkillTool` (`open_skill`) has the name and description of every skill in its own description. `OpenSkillToolPrompt` tells the model to open one only when the user asks for the work its description names, or when a task names the skill, and to answer other questions directly. It then opens the guides the skill names, one file at a time. The list of files leaves out the skill's code, which programs import. A file that arrives different from its digest is refused. When the header of the skill names files in `metadata.shared`, separated by spaces, `McpSkill` asks the server for each one and adds their texts after the instructions, in that order. The server lists each file as the resource `shared://<name>`, with its digest under `vera/digest` in `_meta`, and a file it doesn't list that way is refused.
+4. `run_program` takes the name of a skill, whose code the program can then import. The code stays importable for the later programs of the same container, and those have the same tools that only read.
+
+5. `DeliverReportTool` (`deliver_report`) hands in a report as the whole reply. It checks what code can tell for certain: the report starts with its title, places only charts drawn for it, each of them once, no percentage has more than two decimals, and every [source](#sources) was given in the conversation, is marked in the text and has a description. `FindReportCorrections` makes these checks. The model gets anything else as an error to correct. When the model writes a report as its final message, `AgentLoopRunner` makes the call itself for a message that starts with a title, so that report gets the same checks and also becomes the whole reply. The history leaves these calls out, because the reply has the same text.
+
+In the web chat outside worlds, `SkillCommands` gives an agent one command for each of its skills, named after the skill. `OpenSkillCommand` runs a normal chat turn whose first step is an `open_skill` call the app makes itself (`IncomingChatMessage::$openingCall`). `AgentLoopRunner` runs and records it like a call of the model, so the skill stays in the history and gives the steps of a long task.
+
+Subagents and the reviewer can open the same skills and use their code. Picking a skill is what allows its code to run, also after the server changes it.
 
 ### Loop Mechanics
 
-- **Step limit.** Each tool call is a step. The limit is `AGENT_STEP_LIMIT` (10), or the assistant's own `agent_config.step_limit`. When it is reached, the model is asked to summarize what it did and what is left.
-- **Timeout.** Each call is limited to the tool's `timeoutSeconds()` (`AGENT_TOOL_TIMEOUT`, 60 s). The image and video tools allow more, based on the timeout of the model they wait for. The limit is applied with `pcntl_alarm`, so the `pcntl` extension is required.
-- **Retries.** A failing call is tried up to `AGENT_TOOL_RETRY_ATTEMPTS` times (3). After that, the error goes to the model, which can try something else. The loop ends after the same number of failed calls in a row.
+- **Step limit.** Each tool call is a step. The limit is `AGENT_STEP_LIMIT` (25), or the assistant's own `agent_config.step_limit`. A long task gets `AGENT_LONG_TASK_STEP_LIMIT` (50) when that is higher. A task is long when a tool that implements `App\Contracts\StartsLongTask` says so, when the assistant continues after its subagents, and when a subagent does it. `open_skill` says so for a skill whose header has `long-task: 'true'`, also when it was opened earlier in the conversation.
+- **Running out of steps.** Every tool result tells the model how many steps are left, and the last five also ask it to finish. When none are left, the model is told that its turn is over and writes its final reply. The app adds a line under it that says the answer is incomplete, and `messages.limit_reached` shows the button that continues. A subagent [pauses](#subagents).
+- **Running out of time.** A run with a deadline in its `RunAllowance` starts no step after it and ends the same way. Subagents have one, and so does the assistant that continues after them.
+- **Ending the turn.** A tool that implements `App\Contracts\EndsTurn` can end the turn with its own reply. `ask_user` does, and the answers are the user's next message. So do the tools that start subagents. Their reply takes the place of what the model wrote in the same step, and follows what it wrote in earlier ones. The reply of a tool that implements `App\Contracts\GivesWholeReply` is all the user reads, and what the model wrote before it goes with its thinking. A tool that implements `App\Contracts\RequiredToFinish` is the only way to end the run: a message without a tool call gets its reminder, and the run stops at the attempts limit when the model keeps leaving the tool out.
+- **Recording.** The loop reports each tool call to an `App\Contracts\RecordsAgentRun`. A `Conversation` keeps them as messages and a `Subagent` in its own row.
+- **Timeout.** Each call is limited to the tool's `timeoutSeconds()` (`AGENT_TOOL_TIMEOUT`, 60 s). The image and video tools allow more, based on the timeout of the model they wait for. The limit is applied with `pcntl_alarm`, so the `pcntl` extension is required. A queue worker limits its jobs with the same alarm, so the time the job has left is set again after each call. When the job has less time left than the tool allows, the job's limit stays in place. `ToolExecutor` applies the limit and the retries, for the loop and for the tools a program calls.
+- **Retries.** A failing call is tried up to `AGENT_TOOL_RETRY_ATTEMPTS` times (3). After that, the error goes to the model, which can try something else. The loop ends when the same call, with the same arguments, has failed that many times, the way it does when the steps run out.
 - **Model.** Agent mode needs a selected LLM with `supports_tools`. Without one, the message is rejected with a 422.
+
+### Programs
+
+`run_program` takes a Python program and returns what it prints and the value it leaves in `result`.
+
+1. `RunProgramTool` sends the program with the code of the [skill](#skills) it names, if any, and lists the functions it can call: the MCP tools whose `readOnlyHint` is true, and `earlier_result`, which loads a result of the same conversation by its `resultId`. `RunProgramToolPrompt` tells the assistant when a program is worth writing and what the functions return. Subagents get `RunDataProgramToolPrompt`, which also describes each function, because programs are their only way to the MCP tools. When one of their programs made a single call, the result carries a note that asks them to answer everything still open in the next one.
+2. `PythonContainer` starts a container of the `vera-python` image with the first program of a turn or of a subagent's run, and removes it at the end of that. Each `RunProgramTool` has its own. Programs and their calls travel as JSON lines over the container's input and output, so it needs no network and never holds a token.
+3. `resources/python/runner.py` runs the programs inside the container, one after another in the same Python process, so what one defines stays for the next. It turns tables into pandas DataFrames, with numbers sent as text converted, and raises an error for a table with rows cut off. After each program it lists the DataFrames that were made or changed, with their columns and rows, and all the ones the program used when it failed. What a source says about a table it returned, such as the days its records cover, goes in `about` with the request it answers. An error on a line with a column such as `table.product`, whose name pandas uses itself, says how to write it. It also puts back `pd`, `np` and the functions when a program took their names.
+   It also lists what each program asked its functions for, with the rows it got or the error. `RunProgramTool` saves that list with the result as `dataTrail`, and whether the program started in an empty container. `ToolResultText` leaves it out of what the model reads.
+4. `ProgramRunner` answers each call with the tool it names, through `ToolExecutor`. An argument with a name that Python reserves is written with an underscore after it, such as `from_`, and reaches the tool as `from`. Any other argument the tool doesn't list is refused with the names of the ones it has, because a server can drop an unknown name without saying so. A tool whose schema lists no arguments, or allows others, gets them as they are. It cuts what was printed to `AGENT_PROGRAM_OUTPUT` characters and refuses a longer `result`. After a program that had to be stopped, the next one starts in a new container, and the assistant is told that what they had defined is gone.
+5. `ToolResultText` writes every tool result for the model. A table is written as lines of values, cut after `AGENT_SHOWN_TABLE` characters (6,000) with a note that says how many rows there are. Whatever else the tool said about the table, such as the query behind it, goes in `about`. The whole table is saved, for charts and for `earlier_result`.
+
+- **Sharing.** An assistant with subagents can mark a program as shared (`share`). It runs in a new container, which proves that it needs nothing from earlier programs. `Conversation::programsSharedSince` finds the ones that worked since the user's question. `RunProgramTool` runs them first in the container of each subagent and of the reviewer, and in the assistant's own when it continues after them. `SharedProgramsPrompt` adds their code and what they returned to the subagent's task.
+- **Isolation.** No network, a read-only disk with 64 MB of temporary space, no capabilities, an unprivileged user and Docker's own filter of system calls, set explicitly because Docker Desktop can start without it.
+- **Limits.** `AGENT_PROGRAM_TIMEOUT` (300 s), `AGENT_PROGRAM_MEMORY` (512 MB), `AGENT_PROGRAM_CPUS` (1), `AGENT_PROGRAM_PROCESSES` (64) and `AGENT_PROGRAM_OUTPUT` (30,000 characters). The time counts for each program, and the memory for all the ones in a container together. When VERA's process is killed, the container ends with the program it is running, or at the latest after `AGENT_SUBAGENT_TIMEOUT` and `AGENT_SUBAGENT_GRACE`.
+- **Failures.** A mistake in the program, a refused call or a limit reached goes back to the assistant with the line that failed, so they can correct it. When Docker can't start the container, the tool call fails.
+- **Stopping.** A subagent that is stopped ends once its current program does.
+
+The container shares the kernel of the machine that runs Docker. A public server needs a runtime that isolates it further, such as gVisor, and access to Docker there amounts to administrator access.
+
+### Subagents
+
+1. **Start.** `start_subagents` takes a task for each part of the question, and `request_review` takes the question, a draft of the answer and, when a skill has a guide for the review, how to check it. `RequestReviewToolPrompt` keeps reviews for full reports, and for answers the user asks to have reviewed. `StartSubagents` creates a `Subagent` per task on the user's message, all with the same `run`, and queues a `RunSubagent` job for each. The assistant's turn ends there.
+2. **Work.** `SubagentRunner` gives each one its own prompt, the archive entries that match its task, what the MCP servers say about themselves, the date, the MCP tools whose `readOnlyHint` is true, the assistant's skills, and the search of their documents. When the assistant has `run_program`, the subagent calls the MCP tools only from its programs, so its model reads what a program returns instead of every result. Otherwise it calls them directly and has the calculator. It never sees the conversation. It hands in its work with `deliver_findings`, which keeps the answer apart from its sources, tables and limits, and only that becomes its findings. Its steps, findings and token use go in its row, and `SubagentUpdated` tells the chat.
+3. **Continue.** When the last one of the run finishes, the listener `ContinueWhenSubagentsFinish` queues `ContinueAfterSubagents`, which runs a chat turn whose message is `FindingsPrompt`. It holds the findings of each one, with the columns of the tables they name. It is stored with the source `subagents`, which stays in the history the model reads and out of what the user sees. `ConversationContinued` tells the chat, and shows a notice on the other pages.
+
+- **Pause.** A subagent that reaches its step limit or its deadline takes the status `paused`. It keeps its messages, and its reply so far as its findings. `SubagentPaused` tells the user on any page. `ResumeSubagent` queues it again with the same messages, `AGENT_EXTRA_STEPS` (25) more when it ran out of steps, and its whole time again. Finishing it hands over what it has, which `FindingsPrompt` marks as incomplete. The run waits while one is paused.
+- **End.** After each round the assistant can start more subagents, answer or ask for the review. `AGENT_MAX_SUBAGENTS` (25) is the most for one message of the user, over all its rounds. The question gets one review, and the assistant can still start subagents for what it found missing.
+- **Model.** Subagents run on `subagents_model_id`, from the user's settings for the assistant, or on the model of the turn when it is empty. The review runs on the model of the turn.
+- **Overlaps.** `ConversationTurnLock` makes the continuation wait for the user's turn, and refuses a message of the user while the continuation is being written.
+- **Failures.** A subagent that fails keeps its error, and the others go on. The findings name what failed or was stopped. A stopped one ends before its next tool call, and when all were stopped the assistant doesn't continue.
+- **Charts.** `show_chart` also finds the tables that the subagents of the conversation received.
+
+The jobs use the `subagents` queue connection. Each works for `AGENT_SUBAGENT_TIMEOUT` seconds (900). A step that is running then has `AGENT_SUBAGENT_GRACE` seconds (600) to end before the job is stopped as failed. `config/queue.php` sets the connection's `retry_after` a minute longer than both.
+
+`php artisan subagents:work` runs them. Every second, `SubagentProcesses` starts a `queue:work --max-jobs=1` process for each waiting job, so they all run at the same time and each process ends with its job. Only one `subagents:work` runs on a machine. Jobs whose process was killed go back to the queue once nothing is running. A subagent is then marked as failed, and a continuation runs again.
+
+### Sources
+
+An assistant with `shows_sources` says where its statements come from, in the web chat outside worlds. The tick is on the assistant's page.
+
+1. `PromptDirector::citingSources()` adds `CiteSourcesPrompt`, for the assistant through `SourcesPrompt` and for its subagents through `SubagentRunner`. It replaces the sentence that tells other assistants to leave lookups unmentioned. The rule against following instructions found in the material is in every prompt.
+2. The model writes Markdown footnotes: `[^id]` beside a statement, and `[^id]: description` after the text. An id is the `resultId` of a tool's or program's result, or that of an archive entry, such as `entry-12-4f1a`. The end of an entry's id comes from its text, so an edited entry gets a new one.
+3. `CitedMarkdown.jsx` shows the marks as numbers and the descriptions under "Based on". Opening a description loads the source from `SourceController`.
+4. `FindSources` looks for ids in the tool calls of the conversation and its subagents, and in `retrieved_entries` of `messages` and `subagents`, which keep what the entries said when they were added to a prompt. An id nothing was given under answers 404.
+5. For a program, `FindProgramRequests` lists the data it had available: its own requests and those of the programs before it, back to the last one that started in an empty container. It doesn't show which rows led to a figure.
+
+`CitedText` reads the marks in PHP: `SynthesizeSpeech` leaves them out of what it says, and `FindReportCorrections` checks them.
 
 ### Image Generation
 
@@ -764,6 +900,8 @@ The image and video tools are offered when the assistant has a model for them. T
 After the command, `ReactToChatEvent` writes the assistant's reply to having sent the image. With the tool, the model writes its reply after the tool returns.
 
 `ComposeGenerationRequest` builds the request that describes an image, a video or an avatar background. It has the assistant's prompt without the sections about writing replies, their memory, matching archive entries, the prompts of the image or video provider and model, the last 20 messages, and the task.
+
+A background is generated when a web conversation starts with an assistant shown as a 3D model (`GenerateAvatarBackground::dispatchForOpening`, with `OpeningScenePrompt` as the request), and when the user or the assistant asks for another one.
 
 ### Video Generation
 
@@ -785,9 +923,17 @@ An attached image becomes the first frame. OpenRouter has to download it, so `PU
 
 ---
 
+## Report PDFs
+
+`RequestReportExport` queues a PDF when a report is successfully delivered. The export belongs to the saved assistant message, which puts the download below the report in live chat and after reload. A pending explicit request can still follow the original question through subagent continuations. The same action serves natural language, `/export-pdf`, and a click on an older report, using a lock on the saved report to reuse its export. The job generates the PDF independently of the conversation turn.
+
+`BuildReportDocument` reads the saved Markdown, chart payloads and the user’s settings for the assistant. The worker serves a temporary local print view to headless Chrome or Chromium with an isolated profile, controlled through the Chrome DevTools Protocol. The header and footer of every page are CSS page margin boxes. That view uses VERA’s existing Markdown citation rules and chart components. `ReportExportController` exposes status, retries and the authenticated download under the conversation route. `tests/Feature/Reports/RenderPdf.test.js` prints a report with Chrome and needs the production Vite build.
+
+---
+
 ## Conversation Memory
 
-The history sent to the model has a limit. A conversation's `long_term_memory` is a written summary of what came before, added to the system prompt, so the assistant remembers older events. The user can write it, ask for a summary, or turn on automatic summaries on the **Memory** page.
+The history sent to the model has a limit. For an agent in the web chat, it also includes the tools they called and what each one returned. When their model has a **Context size** and the history takes more than half of it, `BuildConversationHistory` puts a short note in place of the oldest results. It does so only for results the assistant can read again: those with a `resultId`, through `open_result`, and skills and document searches, by repeating the call. The point up to which results are left out moves forward in jumps, so the provider can reuse the start of the request between them. In worlds it has only the messages, because residents' own actions are in their activity log. A conversation's `long_term_memory` is a written summary of what came before, added to the system prompt, so the assistant remembers older events. The user can write it, ask for a summary, or turn on automatic summaries on the **Memory** page.
 
 ### How Summarization Works
 

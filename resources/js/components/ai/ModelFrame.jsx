@@ -1,5 +1,6 @@
 import Accordion from '../common/Accordion.jsx';
-import { SaveButton } from '../common/FormFields.jsx';
+import { SaveButton } from '../common/FormButtons.jsx';
+import StatusBadge from '../common/StatusBadge.jsx';
 
 /** The accordion around a model's form, with the badge that deselects the active one. */
 export default function ModelFrame({ model, isActive, onUpdate, onDelete, onDeselect, actions = null, children }) {
@@ -12,9 +13,9 @@ export default function ModelFrame({ model, isActive, onUpdate, onDelete, onDese
 				<button
 					type="button"
 					onClick={(event) => { event.stopPropagation(); onDeselect(); }}
-					className="text-success text-[0.6rem] tracking-[0.15em] cursor-pointer hover:text-danger transition-colors"
+					className="text-success cursor-pointer hover:text-danger transition-colors"
 				>
-					● ACTIVE
+					<StatusBadge color="text-inherit">active</StatusBadge>
 				</button>
 			) : null}
 			actions={actions}

@@ -11,6 +11,7 @@ use App\Helpers\SentimentDefinitions;
 use App\Models\Assistants\Assistant;
 use App\Models\Assistants\Pose;
 use App\Models\User;
+use App\Services\AgentLoop\ToolCatalog;
 use Illuminate\Support\Arr;
 use Illuminate\Support\Facades\DB;
 
@@ -20,11 +21,12 @@ class CreateAssistant
         private readonly StoreUploadedFile $storeUploadedFile,
         private readonly StorePoseAnimation $storePoseAnimation,
         private readonly SyncBodyClipPoses $syncBodyClipPoses,
+        private readonly SavePickedNames $savePickedNames,
     ) {}
 
     /**
      * Creates an assistant or an NPC of the user with their 3D model,
-     * emotions and poses.
+     * emotions and poses. Without picked tools, they get the ones their kind starts with.
      *
      * @param  array<string, mixed>  $validated  from StoreAssistantRequest
      */
@@ -39,13 +41,15 @@ class CreateAssistant
                 'portrait_type' => AssistantPortraitType::Image,
                 'hovers' => false,
                 'shimmers' => false,
-                ...Arr::only($validated, ['name', 'slug', 'description', 'opening_message', 'archive_id', 'mode', 'portrait_type', 'hovers', 'shimmers', 'agent_config']),
+                'shows_sources' => false,
+                ...Arr::only($validated, ['name', 'slug', 'description', 'opening_message', 'archive_id', 'mode', 'portrait_type', 'hovers', 'shimmers', 'shows_sources', 'agent_config']),
                 'prompt' => $validated['prompt'] ?? [],
                 'body' => $body,
                 'kind' => $kind,
                 'sentiment_definitions' => SentimentDefinitions::toStore($validated['sentimentDefinitions'] ?? []),
             ]);
             $user->assistants()->attach($assistant->id);
+            $this->savePickedNames->handle($assistant->tools(), $validated['tools'] ?? ToolCatalog::startingNames($kind));
 
             if (isset($validated['vrm'])) {
                 $this->storeUploadedFile->handle($assistant->vrm(), $validated['vrm'], "vrm/{$assistant->id}", ['mime_type' => 'application/octet-stream']);

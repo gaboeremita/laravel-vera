@@ -146,14 +146,14 @@ class GenerateResidentConversationTurn
             $tools[] = $this->container->make(GiveTool::class, ['giver' => $speakerInventory, 'receiver' => $otherInventory, 'receiverName' => $other->name, 'withCredits' => false]);
             $offerable = Item::availableIn($session)->where('offered_by_assistant_id', $speaker->id)->whereNotNull('state_entry_id')->whereNotIn('id', $otherInventory->items()->select('item_id'))->get();
             $holdsFake = $otherInventory->items()->whereHas('item', fn ($query) => $query->where('offered_by_assistant_id', $speaker->id)->whereNull('state_entry_id'))->exists();
-            if ($offerable->isNotEmpty() && ! $holdsFake) {
+            if ($offerable->isNotEmpty() && ! $holdsFake && $speaker->hasTool('offer_item')) {
                 $offer = new OfferItemTool($offerable, $other->name);
                 $tools[] = $offer;
                 $director->addToTurn(TurnSection::CurrentState, 'winning them over', "You want {$other->name} on your side. Every reply works on winning them over: find what they want and what hurts, flatter, unsettle, invite. Answering their questions is a means, never the point. Once they are truly won, offer {$offerable->pluck('name')->implode(', ')} with offer_item.");
             }
         }
         $answer = null;
-        $offered = $speaker->body->trades() ? $this->pendingOffer($last, $other, $session, $speakerInventory) : null;
+        $offered = $speaker->body->trades() && $speaker->hasTool('answer_offer') ? $this->pendingOffer($last, $other, $session, $speakerInventory) : null;
         if ($offered !== null) {
             $answer = $this->container->make(AnswerOfferTool::class, ['item' => $offered, 'receiver' => $speakerInventory, 'offererName' => $other->name]);
             $tools[] = $answer;
@@ -175,6 +175,7 @@ class GenerateResidentConversationTurn
             'speaker_type' => $speaker->getMorphClass(),
             'speaker_id' => $speaker->id,
             'expression' => Message::expressionFrom($parsed, $this->action($stop, $offer, $answer), $this->tagParser->strayTags($parsed['content'])),
+            'usage' => $result->usage,
         ]);
 
         if ($stop->stopped) {

@@ -51,6 +51,13 @@ it('keeps the same first message on consecutive turns until the history jumps', 
         ->and($before[0]['content'])->toBe('line 51');
 });
 
+it('shows the assistant where their earlier replies placed a chart', function () {
+    [, $assistant, $conversation] = setUpAgentAssistant('assistant');
+    $conversation->messages()->create(['role' => 'assistant', 'content' => "[emotion: default]\nSales fell.\n\n[chart:abc123]"]);
+
+    expect(historyBuilder()->handle($conversation, $assistant))->toBe([['role' => 'assistant', 'content' => "Sales fell.\n\n[chart:abc123]"]]);
+});
+
 it('sends the assistant\'s earlier replies without their expression tags and the user\'s words as typed', function () {
     [, $assistant, $conversation] = setUpAgentAssistant('assistant', ['portrait_type' => 'avatar3d']);
     Pose::factory()->create(['assistant_id' => $assistant->id, 'name' => 'wave']);
@@ -94,4 +101,53 @@ it('gives a conversation between residents its own 60 and 30 history limit', fun
 
     expect($messages)->toHaveCount(40)
         ->and($messages[0]->content)->toBe('line 31');
+});
+
+it('places each tool call and its result before the reply they led to, from the first kept message on', function () {
+    [, $assistant, $conversation] = setUpAgentAssistant();
+    $callTool = fn (string $id, ?array $result, ?string $error) => $conversation->messages()->create([
+        'role' => 'tool_call',
+        'tool_calls' => [['id' => $id, 'name' => 'run_query', 'arguments' => ['sql' => 'select 1'], 'result' => $result, 'error' => $error]],
+    ]);
+    $asked = fn (string $id) => ['role' => 'assistant', 'content' => null, 'tool_calls' => [['id' => $id, 'name' => 'run_query', 'arguments' => ['sql' => 'select 1']]]];
+
+    $callTool('dropped', ['rows' => 0], null);
+    seedTurns($conversation, 99);
+    $callTool('worked', ['rows' => 1], null);
+    $callTool('failed', null, 'No such table');
+    $conversation->messages()->create(['role' => 'assistant', 'content' => 'line 100']);
+
+    $history = historyBuilder()->withToolCalls($conversation, $assistant);
+
+    expect($history)->toHaveCount(54)
+        ->and($history[0]['content'])->toBe('line 51')
+        ->and(array_slice($history, -5))->toBe([
+            $asked('worked'),
+            ['role' => 'tool', 'tool_call_id' => 'worked', 'content' => '{"rows":1}'],
+            $asked('failed'),
+            ['role' => 'tool', 'tool_call_id' => 'failed', 'content' => '{"error":"No such table"}'],
+            ['role' => 'assistant', 'content' => 'line 100'],
+        ]);
+});
+
+it('leaves out old results that can be read again once the history takes half of the context', function () {
+    [, $assistant, $conversation] = setUpAgentAssistant();
+    $callTool = fn (string $name, array $result) => $conversation->messages()->create([
+        'role' => 'tool_call',
+        'tool_calls' => [['id' => $name, 'name' => $name, 'arguments' => [], 'result' => $result, 'error' => null]],
+    ]);
+    $conversation->messages()->create(['role' => 'user', 'content' => 'How were sales?']);
+    $callTool('run_query', ['resultId' => 'old', 'result' => str_repeat('a', 1000)]);
+    $callTool('open_skill', ['text' => str_repeat('b', 1000)]);
+    $callTool('ask_user', ['answers' => str_repeat('c', 1000)]);
+    $callTool('run_query', ['resultId' => 'small', 'result' => '12']);
+    $callTool('run_query', ['resultId' => 'new', 'result' => str_repeat('d', 1000)]);
+    $results = fn (?int $contextSize) => collect(historyBuilder()->withToolCalls($conversation, $assistant, contextSize: $contextSize))->where('role', 'tool')->pluck('content')->values();
+    $whole = $results(null);
+
+    expect($results(1_000_000)->all())->toBe($whole->all())
+        ->and($shortened = $results(2_500))->toHaveCount(5)
+        ->and($shortened[0])->toContain('"resultId":"old"', 'open_result')->not->toContain('aaa')
+        ->and($shortened[1])->toContain('call this tool again')->not->toContain('bbb')
+        ->and($shortened->slice(2)->values()->all())->toBe($whole->slice(2)->values()->all());
 });

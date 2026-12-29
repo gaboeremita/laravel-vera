@@ -1,3 +1,5 @@
+const KEPT_IN_TEXT = ['ooc', 'chart'];
+
 function unquoteTagValue(value) {
     const trimmed = value.trim();
     if (trimmed.length < 2) return trimmed;
@@ -23,13 +25,14 @@ function cleanTaggedText(text) {
 
 /**
  * Extracts every identified metadata tag regardless of position. OOC is a
- * conversation protocol rather than response metadata, so it remains visible.
+ * conversation protocol and a chart tag marks where the reply places a chart,
+ * so both remain in the text.
  */
 export function extractResponseTags(text) {
     const tags = {};
     const remaining = text.replace(/\[([a-z][a-z0-9 _-]*):\s*([^\]\r\n]*)\]/giu, (match, rawIdentifier, rawValue) => {
         const identifier = rawIdentifier.trim().replace(/\s+/g, ' ').toLowerCase();
-        if (identifier === 'ooc') return match;
+        if (KEPT_IN_TEXT.includes(identifier)) return match;
 
         (tags[identifier] ||= []).push(unquoteTagValue(rawValue));
         return '';
@@ -108,12 +111,13 @@ export function parsePoseFromResponse(text, validPoseNames = []) {
 }
 
 /**
- * Strips asterisk-wrapped stage directions / action narration from text
- * before it's sent to TTS. Defense-in-depth alongside the voice-mode prompt
+ * Strips asterisk-wrapped stage directions / action narration, and the places
+ * of charts, from text before it's sent to TTS. Defense-in-depth alongside the voice-mode prompt
  * instructions — models don't always follow formatting instructions.
  */
 export function stripForSpeech(text) {
     return text
+        .replace(/\[chart:[a-z0-9]+\]/g, '')
         .replace(/\*[^*]+\*/g, ' ')
         .replace(/[ \t]+/g, ' ')
         .replace(/\n{2,}/g, '\n')
@@ -132,4 +136,9 @@ export function spokenWords(transcript) {
         .trim();
 
     return /[\p{L}\p{N}]/u.test(words) ? words : '';
+}
+
+/** A text with more words after it, kept apart by a space. */
+export function addWords(text, words) {
+    return text === '' || /\s$/u.test(text) ? text + words : `${text} ${words}`;
 }

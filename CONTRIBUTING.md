@@ -115,7 +115,7 @@ php artisan make:test --pest --unit SomeUnitTest
 
 ## Adding a New LLM Provider
 
-1. Create a class in `app/Services/LlmProviders/` that implements `App\Contracts\LlmProvider`.
+1. Create a class in `app/Services/LlmProviders/` that implements `App\Contracts\LlmProvider`. Send its requests with `LlmRequest`, and use `StreamsToListener` with an `App\Contracts\AnswerBuilder` of its own to stream its answers.
 2. Add a case to `app/Enums/AiProviderFormat.php` and map it to the class in `providerClass()`.
 3. Add the format to `ai.formats` in `resources/js/components/ai/providerTypes.js`, which lists the options of the form.
 

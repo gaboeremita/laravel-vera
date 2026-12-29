@@ -2,8 +2,9 @@ import { useState } from 'react';
 import { route } from 'ziggy-js';
 import { api, ensureOk, readJson, toFormData } from '../../utils/api.js';
 import { modelExtension } from '../../utils/assistantBody.js';
+import { previewUrlOf } from '../../utils/imagePreview.js';
 import { reportChange } from '../../utils/reportChange.js';
-import { FileUploadField, ImageUploadField } from '../common/UploadFields.jsx';
+import { FileUploadField, ImageUploadField } from '../common/fields/UploadFields.jsx';
 
 /**
  * The files of a saved assistant's 3D avatar: the model, its low-detail
@@ -42,7 +43,7 @@ export default function AssistantModelFiles({ assistant, onModelUploaded, addToa
 	});
 	const uploadCardImage = (image) => reportChange(addToast, { success: 'Card image updated', failure: 'Failed to upload card image', setIsBusy: setIsUploadingCard }, async () => {
 		await upload('assistants.image.store', { image });
-		setCardImageUrl(URL.createObjectURL(image));
+		setCardImageUrl(previewUrlOf(image));
 	});
 
 	return (

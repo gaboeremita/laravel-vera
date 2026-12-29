@@ -1,6 +1,7 @@
 import { route } from 'ziggy-js';
 import Accordion from '../common/Accordion.jsx';
-import { SelectField } from '../common/FormFields.jsx';
+import SelectField from '../common/fields/SelectField.jsx';
+import StatusBadge from '../common/StatusBadge.jsx';
 import PromptTreeEditor from '../prompts/PromptTreeEditor.jsx';
 import usePromptTree from '../../hooks/usePromptTree.js';
 import { api, readJson } from '../../utils/api.js';
@@ -34,7 +35,7 @@ export default function DiscordChannelAccordion({
 			collapsed={collapsed}
 			onToggle={onToggle}
 			badge={triggerMode !== 'off' ? (
-				<span className="text-success text-[0.6rem] tracking-[0.15em]">● {triggerMode.toUpperCase()}</span>
+				<StatusBadge>{triggerMode}</StatusBadge>
 			) : null}
 		>
 			<SelectField label="Respond" value={triggerMode} onChange={(mode) => onTriggerModeChange(guild, channel, mode)}>

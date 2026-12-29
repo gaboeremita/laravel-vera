@@ -1,15 +1,36 @@
 # VERA
 
-Multi-assistant AI platform with RAG-driven context, agentic capabilities, tool calling, pluggable LLM providers, voice I/O, image and video generation, external integration (Discord and Telegram), long term memory and themeable interfaces. Built with Laravel and React.
+A platform for AI assistants that can work with your data, talk, and live in 3D worlds. Agents use tools, connect to other systems through MCP servers, split work among subagents, and calculate with Python programs. It works with the LLM, voice, image and video providers you choose. Built with Laravel and React.
 
 ## Overview
 
-VERA lets you configure AI assistants and talk with them in the web app, Discord and Telegram. Each assistant has their own prompt, expressions and knowledge base, all stored in the database.
+VERA lets you configure AI assistants and talk with them in the web app, Discord and Telegram. Each assistant has their own prompt, expressions, knowledge base, tools and branding.
 
-- **Agent mode** lets an assistant call tools over several steps, such as generating an image.
-- **Voice mode** lets you speak to an assistant and hear the replies.
-- An **archive** adds relevant knowledge to each conversation, and **long-term memory** keeps what happened earlier.
-- **Worlds** are 3D places you explore, where assistants and NPCs live.
+**Work**
+
+- **Agent mode** lets an assistant call tools over several steps. You pick the tools each one can use.
+- **MCP servers** give agents the tools and data of other systems, such as a company's database.
+- **Skills** teach agents tested methods, with their own guides and code, such as reviewing a company's finances.
+- **Subagents** study the parts of a large question at the same time, in the background, and a **reviewer** checks a full report before you get it.
+- **Programs** let an agent calculate in Python, in an isolated container.
+- **Charts** show data from a tool or a program, or figures you type.
+
+**Knowledge**
+
+- An **archive** adds relevant knowledge to each conversation.
+- **Long-term memory** keeps what happened earlier.
+- **Sources** show where each statement of an answer comes from, with the query, program or document entry behind it. Tick "Show sources" on the assistant's page.
+
+**Voice, images and worlds**
+
+- **Voice mode** lets you speak to an assistant and hear the replies, and **dictation** writes what you say in the message input.
+- **Images and videos** can be created in the chat.
+- **3D avatars** give an assistant a body in the chat. Each new conversation gets a background generated from its opening scene.
+- **Worlds** are 3D places you explore, where assistants and NPCs live, with items and quests.
+
+**Appearance**
+
+- **Themes** change the look of the app, and **branding** gives each assistant a company name, colors and logos.
 
 LLM, voice, image and video providers are added and selected in the app.
 
@@ -40,6 +61,8 @@ More documentation:
 - PostgreSQL with [pgvector](https://github.com/pgvector/pgvector)
 - An LLM API (OpenRouter, Anthropic, a local server)
 - [Ollama](https://ollama.com), for the archive
+- `bsdtar`, to add zip and rar files to an archive. macOS includes it; on Debian and Ubuntu it's in the `libarchive-tools` package
+- Optional, for [programs](#programs): [Docker](https://www.docker.com)
 - Optional, for voice mode: whisper.cpp and a speech service (see [Voice Mode](#voice-mode))
 
 ## Installation
@@ -76,11 +99,11 @@ php artisan tinker --execute 'User::create(["name" => "YourName", "email" => "yo
 # Optional: add the preset voice providers to every existing user
 php artisan db:seed --class=VoiceProviderSeeder
 
-# Start the server, the queue worker, Vite and Reverb
+# Start the server, the queue workers, Vite and Reverb
 composer run dev
 ```
 
-With Laravel Herd the site is already served, so `npm run dev`, `php artisan queue:work` and `php artisan reverb:start` are enough.
+With Laravel Herd the site is already served, so `npm run dev`, `php artisan queue:work` and `php artisan reverb:start` are enough. [Subagents](#subagents) also need `php artisan subagents:work`.
 
 ### Queue Worker
 
@@ -136,6 +159,7 @@ An LLM also has:
 - **Thinking Key**: the field of the response with the model's reasoning, such as `reasoning`
 - **Supports Tool Calling**: required for agent mode and for assistants who live in a world
 - **Send cache marks** and **Conversation ID field**: for providers that reuse the start of a request when they are told where it ends or which conversation it belongs to
+- **Context size in tokens**: how much the model can read at once. With it, long conversations leave out old tool results to make room, and the assistant can open them again. Leave it empty to always send everything
 
 ### Voice Providers
 
@@ -164,14 +188,126 @@ ngrok http https://laravel-vera.test --url=<your-ngrok-domain> --traffic-policy-
 
 ### Agent Mode
 
-An assistant's mode is chosen on their edit page. In **assistant** mode they answer once per message. In **agent** mode they can call tools before answering in the web chat:
+An assistant's mode is chosen on their edit page. In **assistant** mode they answer once per message. In **agent** mode they can call tools before answering in the web chat, if you [picked them](#tools):
 
 - `get_current_datetime`: the date and time
 - `basic_calculator`: arithmetic
+- `search_documents`: entries of their [archive](#archive), beyond the ones each message brings
+- `ask_user`: questions for you, on a card with a field for your answer (text, a number, a date or a period) and, when there is something to suggest, options
 - `generate_image` and `generate_video`: images and videos
 - `change_background`: the background of a 3D avatar
+- `show_chart`: charts of your figures or of data a tool returned (line, area, bar, bars with lines, waterfall, scatter, bubble, pie, donut, funnel, treemap, sunburst, radar, radial bar and sankey), with the figures also in a table
+- `run_program`: [programs](#programs) for calculations
+- `open_skill`: the [skills](#skills) of their MCP servers
+- `open_result`: an old tool result that a long conversation leaves out, when the model has a context size
+- `deliver_report`: hands in a report, short or full, in web chat
+- `export_report_pdf`: prepares the [PDF of a report](#report-pdfs)
+- `start_subagents` and `request_review`: [subagents](#subagents)
 
 Agent mode needs a selected LLM with **Supports Tool Calling**; without one, a message returns an error. The `AGENT_*` settings control the number of steps, the timeout and the retries. See [ARCHITECTURE.md → Agent Mode](./ARCHITECTURE.md#agent-mode--image-generation).
+
+### Tools
+
+The Tools section of the create and edit pages has a checkbox for each tool an assistant or NPC can use, for each group of tools and for all of them. They are only offered the ticked ones.
+
+| Group | Tools for | Mode |
+|---|---|---|
+| General | The date, arithmetic, questions, charts, programs, subagents and reviews | Agent |
+| Images and video | Creating images and videos, and changing a 3D avatar's background | Agent |
+| Feelings | Changing how they feel about you | Any |
+| World | Moving around, talking to others, items, secrets and quests in a [world](#worlds) | Any |
+| MCP servers | Whatever each connected [server](#mcp-servers) offers | Agent |
+
+A new assistant starts with none of VERA's tools ticked, and a new NPC with Feelings and World. The form shows the ticks, so you can change them before saving.
+
+### MCP Servers
+
+An [MCP](https://modelcontextprotocol.io) server gives agents the tools of another system, such as a company's database.
+
+1. **Add the server** on the MCP Servers page, with a name, the full address of its MCP endpoint (such as `http://localhost:3000/mcp`) and a token if it needs one. Saving connects to it and shows what it offers. The names of its tools start with the server's name, so two servers can't have names that differ only in spaces, symbols or capitals.
+2. **Connect an assistant or NPC** in agent mode: tick "Connect to this server" under "MCP servers" in their [Tools](#tools) section. All the server's tools and [skills](#skills) start ticked.
+
+A server can manage its own assistants. Connecting to one also asks for the roles the assistant has there, and the changes they request on it wait for your approval on a card in the chat.
+
+When you change a server's address to another host or port, VERA leaves out the saved token and disconnects its assistants. Enter the token of the new address and connect them again.
+
+VERA stops reading an answer from a server that is larger than `AGENT_MCP_RESULT_SIZE` megabytes (32), and tells the assistant to ask for less.
+
+When a server can't be reached or fails to list its tools, the assistant is told, so they can say that its data is missing. See [ARCHITECTURE.md → MCP Servers](./ARCHITECTURE.md#mcp-servers).
+
+### Skills
+
+A skill is a tested method for one kind of work: instructions, guides and Python code that an MCP server provides. An assistant opens it when you ask for the work it is made for, such as a full report, and works the way it says. They answer other questions directly.
+
+In the web chat, each skill is also a command with its name, such as `/sales-report how did we do last year?` for a skill called `sales-report`. VERA opens that skill before the assistant starts, so the assistant works with the one you chose.
+
+1. [Add the server](#mcp-servers) and connect the assistant to it.
+2. Tick the skills under the server's name in the assistant's [Tools](#tools) section.
+3. Tick "Run programs" too, so the assistant can use the code of the skill, and "Subagents" and "Reviewer" for skills that share out the work.
+
+Ticking a skill lets its code run without asking you each time, including after the server changes it. The code runs like any other [program](#programs), in an isolated container that can only read data. See [ARCHITECTURE.md → Skills](./ARCHITECTURE.md#skills).
+
+### Programs
+
+An assistant in agent mode can write and run Python programs, for answers that take several calculations or combine several results. A program can call the MCP tools that their server marks as read-only and load results the assistant already has, so the figures reach the calculation without being copied. The chat shows each program under the reply's tools. Programs work in the web chat, outside worlds.
+
+1. Install Docker and build the image, again after each change in `resources/python`:
+
+   ```bash
+   docker build -t vera-python resources/python
+   ```
+
+2. Tick "Run programs" in the [Tools](#tools) section of the assistant's page.
+
+If several versions of Docker are installed, set `AGENT_DOCKER_BINARY` to the full path of the one to use, such as `/usr/local/bin/docker`.
+
+Programs run in a container without network, access to your files or administrator rights. What a program loads stays for the next ones, until the reply or the subagent ends. An assistant can also share a program that loads data, and then it runs for each of their subagents and for the reviewer before they start. The limits are in `.env`:
+
+| Setting | Limits | Default |
+|---|---|---|
+| `AGENT_PROGRAM_TIMEOUT` | Seconds | 300 |
+| `AGENT_PROGRAM_MEMORY` | Megabytes of memory | 512 |
+| `AGENT_PROGRAM_CPUS` | CPUs | 1 |
+| `AGENT_PROGRAM_PROCESSES` | Processes | 64 |
+| `AGENT_PROGRAM_OUTPUT` | Characters it can print, and characters of its result | 30000 |
+| `AGENT_SHOWN_TABLE` | Characters of a table the model reads. Charts and programs use the whole table | 6000 |
+
+On a public server, containers need stronger isolation, because they share the server's kernel and whoever can use Docker can control the server. See [ARCHITECTURE.md → Programs](./ARCHITECTURE.md#programs).
+
+### Report PDFs
+
+A card with a **Download PDF** button appears below each finished report in web chat. It shows the report's title and sections, the status of the PDF and, once it is ready, its file name, size and date. VERA prepares the file after delivery. For an older report with no PDF, clicking the button prepares it and starts the download when it is ready. You can also ask for a PDF in natural language or type `/export-pdf` for the latest finished report. Add a brief, such as `/export-pdf last quarter’s sales by region`, to request a new report.
+
+PDFs use the assistant’s configured branding. Every page has the logo, who the report was prepared for and its date at the top, and the title and page number at the bottom. They preserve the report’s charts, quotations, and linked **Based on** entries. Downloads require access to the conversation.
+
+The queue worker needs Node.js 24 or later, Chrome or Chromium, and the production Vite build from `npm run build`. Select a custom executable with `REPORT_PDF_CHROME_BINARY` or `REPORT_PDF_NODE_BINARY`. Keep PDFs on the private `local` disk by default, or set `REPORT_PDF_DISK` to a private disk shared by the worker and web server.
+
+### Subagents
+
+An assistant in agent mode can split a large question among subagents: separate workers that each investigate one part in the background while you keep chatting. When the last one finishes, the assistant continues on their own with what they found, and can start more when something is still open. They can also have a full report checked by a reviewer, which looks the figures up again, and any other answer when you ask for it. Both work in the web chat, outside worlds.
+
+- **Turning them on**: tick "Subagents" and "Reviewer" in the Tools section of the assistant's page.
+- **Model for subagents**: optional, on the same page. Every subagent runs on it, so a cheaper model can do the lookups. Without one, they run on the assistant's own model. The reviewer always does.
+- **What they can use**: the date, the archives, and the tools of the assistant's MCP servers that the server marks as read-only. If the assistant has [programs](#programs), subagents use those tools inside their programs, which takes fewer steps. Otherwise they call them directly and have the calculator.
+- **In the chat**: a card per subagent shows its task, model, steps, findings and token use, and a button stops it.
+
+An assistant can start up to `AGENT_MAX_SUBAGENTS` (25) for a message. A subagent that uses its `AGENT_LONG_TASK_STEP_LIMIT` steps (50) or its `AGENT_SUBAGENT_TIMEOUT` seconds (900) pauses, and its card shows what it has. You can let it go on, with `AGENT_EXTRA_STEPS` more steps (25) or the same time again, or finish with what it has. The assistant waits for your answer, and a notice asks for it on the other pages. When the assistant runs out, their reply says so and shows a button to continue.
+
+Each subagent makes its own model calls, so a question that uses them costs several times more. They need one command running, which `composer run dev` includes:
+
+```bash
+php artisan subagents:work
+```
+
+It runs every waiting subagent at the same time, each in a process of its own. Restart it after changing `.env`. Stopping it stops the subagents that are working, and they count as failed when it starts again.
+
+Live updates need Reverb. See [ARCHITECTURE.md → Subagents](./ARCHITECTURE.md#subagents).
+
+### Live Replies
+
+The web chat shows an assistant's thinking and reply while they write them. "Stream thinking" and "Stream replies" on the Settings page (`/assistants/:id/settings`) turn each one off. A full report appears once it has passed its checks.
+
+This needs Reverb. Without it, replies arrive complete.
 
 ### Theming
 
@@ -179,12 +315,22 @@ Each assistant has a theme, chosen on the Settings page (`/assistants/:id/settin
 
 | Value | Description |
 |---|---|
-| `default` | Clean, minimal, light/dark |
+| `default` | Light, clean, minimal |
 | `terminal` | Classic green-on-black CRT terminal |
-| `slate` | Cool blue-grey dark theme |
-| `grimoire` | Dark, arcane, warm-toned |
+| `slate` | Light, cool blue-grey, squared-off |
+| `grimoire` | Light parchment, warm-toned, with serif lettering |
 
 [CONTRIBUTING.md](./CONTRIBUTING.md#adding-a-new-theme) explains how to add one.
+
+### Branding
+
+An assistant can carry the brand of the company they work for. It is set on their Settings page or when they are created, and every part is optional:
+
+- **Company name**
+- **Three colors**: main, second and third. Report PDFs use them for headings, tables and charts.
+- **Logo** (the symbol with the name), **icon** (only the symbol) and **wordmark** (only the name), as SVG, PNG, JPG or WebP files. Each can have a version for dark backgrounds. Scripts and links to other sites are removed from SVG files.
+
+The header of the assistant's pages shows the icon, or else the logo, the wordmark or the company name, whichever is set first in that order.
 
 ### Prompt Configuration
 
@@ -196,9 +342,16 @@ Each assistant's prompt is a tree of sections, stored as JSON and edited on the 
 
 ### Archive
 
-An archive is a knowledge base: entries with a title, content, tags and keywords, edited on the assistant's Archive page. With each message, up to five entries whose meaning is close to it are sent to the assistant. Several assistants can share an archive.
+An archive is a knowledge base. The Archives page lists yours and creates and deletes them, and an assistant's edit page sets which one they use. Several assistants can share an archive. It holds two things:
 
-It needs Ollama, with the model set in `AI_EMBEDDING_MODEL`, and the [queue worker](#queue-worker):
+- **Entries**, with a title, content, tags and keywords. With each message, the entries closest to it in meaning are sent to the assistant, up to the archive's "Entries per message", which is 5 unless you change it.
+- **Documents**, which are Markdown files. You add `.md` files, or zip and rar files with them inside, when you create the archive or later, next to the documents already there or in place of all of them. A file with the same name as a document replaces it.
+
+Assistants don't read documents, but a model can draft entries from them. Choose the archive's drafting model, which has to support tools, then press "Draft all" for every document not drafted yet, or open one and press "Draft entries". It runs on the [queue worker](#queue-worker). Each draft appears next to the text it comes from and the closest entry of the archive, with a warning for numbers and names the document doesn't have. You can edit a draft, then accept it as a new entry, replace the closest entry with it, or reject it. Nothing enters the archive until you accept it. Replacing a document with a different text deletes its unreviewed drafts.
+
+PHP's `upload_max_filesize`, `post_max_size` and `max_file_uploads` settings limit how much can be added at once. A compressed file counts as one file.
+
+Entries need Ollama, with the model set in `AI_EMBEDDING_MODEL`, and the [queue worker](#queue-worker):
 
 ```bash
 ollama pull nomic-embed-text
@@ -236,6 +389,12 @@ Voice mode needs three things:
    | `node_modules/onnxruntime-web/dist/`: the `.mjs` files | `storage/app/vad/` |
 
 The app doesn't start or stop the speech services.
+
+### Dictation
+
+Press the microphone next to the message input, or next to a text answer on a question card, speak, and press it again to stop. What you said is added to that field, and nothing is sent until you send it. Dictation only needs the speech to text service. Voice mode and dictation use one microphone, so starting one ends the other.
+
+whisper.cpp expects English unless it is started with `--language`. `--language auto` detects the language.
 
 **Example setup: Orpheus (macOS, with Homebrew).** A large, expressive model with vocal tags such as `<laugh>`:
 
@@ -365,6 +524,7 @@ Walk with the keyboard and look with the mouse. Within 4 m of a resident, `C` st
 |---|---|
 | `C` | Talk to the nearest resident |
 | `V` | Voice mode, during a conversation |
+| `B` | Start or stop a dictation, during a conversation |
 | `F`, `X` | Ask the resident to follow you, or to stop |
 | `M` | Map |
 | `Tab` | Inventory |
@@ -419,7 +579,7 @@ A **quest** (WORLD tab) has steps, conditions to complete or fail it, and a desc
 Assistants with a portrait image express themselves with emotions, and those with a 3D avatar with poses. Both are managed on the assistant's page, in a regular set and a restricted one.
 
 - **Emotions** have an image and an optional video. An `[emotion: name]` tag in the reply picks the one to show.
-- **Poses** have a facial expression and an optional animation (VRMA or FBX), with one version per posture. A `[pose: name]` tag in the reply plays one.
+- **Poses** have a facial expression and an optional animation (VRMA or FBX), with one version per posture. A `[pose: name]` tag in the reply plays one, and the prompt asks for one in every reply. In the chat, a standing pose named `thinking` repeats while the assistant works on a reply, and one named `talk` while its text arrives or it is read aloud.
 
 The model receives both sets in every conversation, with the restricted one in its own group. The assistant's prompt decides when they use it.
 

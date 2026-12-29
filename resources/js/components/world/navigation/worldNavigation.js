@@ -16,7 +16,6 @@ const DROP_SEARCH_DEPTH = 3;
 const WALL_MARGIN = 0.2;
 const WALL_PENALTY = 0.8;
 const SMOOTHING_MARGIN = WALL_MARGIN;
-const MAX_EXPANSIONS = 40000;
 const SMOOTHING_LOOKAHEAD = 25;
 const SIGHT_SAMPLE_SPACING = 0.25;
 const DIRECTIONS = [[1, 0], [-1, 0], [0, 1], [0, -1], [1, 1], [1, -1], [-1, 1], [-1, -1]];
@@ -434,14 +433,12 @@ class NavigationGrid {
 	search(start, goal) {
 		const remaining = (node) => this.heuristic(node, goal);
 		this.startSearch(start, remaining(start));
-		let expansions = 0;
 
-		while (this.heapNodes.length > 0 && expansions < MAX_EXPANSIONS) {
+		while (this.heapNodes.length > 0) {
 			const node = this.heapPop();
 			if (this.closed[node]) continue;
 			if (node === goal) return true;
 			this.closed[node] = 1;
-			expansions++;
 
 			this.openNeighbours(node, remaining, (next) => this.penaltyAt(next));
 		}
@@ -465,13 +462,11 @@ class NavigationGrid {
 		this.startSearch(start, distance(start));
 		let best = -1;
 		let bestScore = Number.POSITIVE_INFINITY;
-		let expansions = 0;
 
-		while (this.heapNodes.length > 0 && expansions < MAX_EXPANSIONS && this.heapScores[0] < bestScore) {
+		while (this.heapNodes.length > 0 && this.heapScores[0] < bestScore) {
 			const node = this.heapPop();
 			if (this.closed[node]) continue;
 			this.closed[node] = 1;
-			expansions++;
 
 			const remaining = distance(node);
 			const height = this.heights[node];
@@ -490,13 +485,11 @@ class NavigationGrid {
 		const position = { x: 0, y: 0, z: 0 };
 		const none = () => 0;
 		this.startSearch(start, 0);
-		let expansions = 0;
 
-		while (this.heapNodes.length > 0 && expansions < MAX_EXPANSIONS) {
+		while (this.heapNodes.length > 0) {
 			const node = this.heapPop();
 			if (this.closed[node]) continue;
 			this.closed[node] = 1;
-			expansions++;
 			if (isGoal(this.nodePosition(node, position))) return node;
 
 			this.openNeighbours(node, none, none);

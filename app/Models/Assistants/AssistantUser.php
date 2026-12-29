@@ -2,9 +2,11 @@
 
 namespace App\Models\Assistants;
 
+use App\Enums\LiveText;
 use App\Models\Conversations\Conversation;
 use App\Models\Discord\AssistantDiscordChannel;
 use App\Models\Discord\AssistantDiscordServer;
+use App\Models\Mcp\AssistantMcpServer;
 use App\Models\Settings;
 use App\Models\User;
 use Database\Factories\Assistants\AssistantUserFactory;
@@ -78,6 +80,18 @@ class AssistantUser extends Pivot
     }
 
     /**
+     * What the user chose to see while the assistant writes it.
+     *
+     * @return list<LiveText>
+     */
+    public function liveTexts(): array
+    {
+        ['thinking' => $thinking, 'replies' => $replies] = ($this->settings()->first() ?? new Settings)->streaming();
+
+        return [...($thinking ? [LiveText::Thinking] : []), ...($replies ? [LiveText::Reply] : [])];
+    }
+
+    /**
      * Saves the given settings and leaves the others as they are.
      *
      * @param  array<string, mixed>  $values
@@ -89,6 +103,15 @@ class AssistantUser extends Pivot
         $settings->save();
 
         return $settings;
+    }
+
+    /**
+     * The assistant's connection to one of the user's MCP servers.
+     */
+    public function mcpServerConnection(int $mcpServerId): AssistantMcpServer
+    {
+        return $this->user->mcpServers()->findOrFail($mcpServerId)
+            ->assistantMcpServers()->where('assistant_id', $this->assistant_id)->firstOrFail();
     }
 
     public function discordServers(): HasMany

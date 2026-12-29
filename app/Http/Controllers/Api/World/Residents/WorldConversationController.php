@@ -15,6 +15,7 @@ use App\Models\World\Sessions\WorldSession;
 use App\Models\World\World;
 use App\Services\Chat\Channels\WebChat;
 use App\Services\Chat\ChatMessageHandler;
+use App\Services\Chat\ChatRequestReplies;
 use Illuminate\Http\JsonResponse;
 
 class WorldConversationController extends Controller
@@ -41,25 +42,30 @@ class WorldConversationController extends Controller
         ResolveWorldTurnContext $resolveWorldTurnContext,
         ChatMessageHandler $chatMessageHandler,
         WebChat $channel,
-    ): ChatReplyResource {
+        ChatRequestReplies $replies,
+    ): JsonResponse {
         $conversation = Conversation::withResident($session, $resident);
-        $images = $request->images();
-        $creatorMode = $applyCreatorMode->handle($world, $conversation, $request->messageContent());
 
-        if ($creatorMode->onlyActivation && empty($images[0])) {
-            return new ChatReplyResource(new ChatTurnReply($conversation, null, userContent: '', details: ['creatorMode' => $creatorMode->toPayload()]));
-        }
+        return $replies->once($conversation, $request->requestId(), function () use ($request, $world, $session, $resident, $conversation, $applyCreatorMode, $resolveWorldTurnContext, $chatMessageHandler, $channel): JsonResponse {
+            $images = $request->images();
+            $creatorMode = $applyCreatorMode->handle($world, $conversation, $request->messageContent());
 
-        $reply = $chatMessageHandler->handle(new IncomingChatMessage(
-            channel: $channel,
-            assistantUser: $session->assistantUserOf($resident),
-            conversation: $conversation,
-            content: $creatorMode->content,
-            images: $images,
-            delivery: $request->delivery(),
-            world: $resolveWorldTurnContext->handle($session, $resident, $request->validated(), $creatorMode->creatorTurn),
-        ));
+            if ($creatorMode->onlyActivation && empty($images[0])) {
+                $reply = new ChatTurnReply($conversation, null, userContent: '');
+            } else {
+                $reply = $chatMessageHandler->handle(new IncomingChatMessage(
+                    channel: $channel,
+                    assistantUser: $session->assistantUserOf($resident),
+                    conversation: $conversation,
+                    content: $creatorMode->content,
+                    images: $images,
+                    delivery: $request->delivery(),
+                    world: $resolveWorldTurnContext->handle($session, $resident, $request->validated(), $creatorMode->creatorTurn),
+                    requestId: $request->requestId(),
+                ));
+            }
 
-        return new ChatReplyResource($reply->withDetails(['creatorMode' => $creatorMode->toPayload()]));
+            return (new ChatReplyResource($reply->withDetails(['creatorMode' => $creatorMode->toPayload()])))->response($request);
+        });
     }
 }

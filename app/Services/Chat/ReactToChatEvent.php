@@ -69,6 +69,7 @@ class ReactToChatEvent
         $message = $this->storeAssistantReply->handle($conversation, [
             'content' => $parsed['content'],
             'expression' => Message::expressionFrom($parsed),
+            'usage' => $result->usage,
         ]);
 
         return new ChatReaction($message, ['emotion' => $parsed['emotion'], 'intimate' => $parsed['intimate'], 'pose' => $parsed['pose']]);

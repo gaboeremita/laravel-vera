@@ -18,12 +18,14 @@ use App\Models\Assistants\Assistant;
 use App\Models\Assistants\AssistantUser;
 use App\Models\Assistants\Emotion;
 use App\Models\Conversations\Message;
+use App\Models\Settings;
 use App\Models\User;
 use App\Models\World\Inventory\Item;
 use App\Models\World\Regions\Region;
 use App\Models\World\Sessions\WorldSession;
 use App\Models\World\World;
 use App\Services\EmbeddingProviders\OllamaEmbeddingProvider;
+use App\Services\Mcp\McpConnections;
 use App\Services\SttProviders\WhisperSttProvider;
 use Illuminate\Database\Eloquent\Relations\Relation;
 use Illuminate\Routing\Route as RoutingRoute;
@@ -38,6 +40,7 @@ class AppServiceProvider extends ServiceProvider
      */
     public function register(): void
     {
+        $this->app->scoped(McpConnections::class);
 
         $this->app->bind(EmbeddingProvider::class, function () {
             return new OllamaEmbeddingProvider(
@@ -77,6 +80,7 @@ class AppServiceProvider extends ServiceProvider
             'item' => Item::class,
             'message' => Message::class,
             'region' => Region::class,
+            'settings' => Settings::class,
             'user' => User::class,
             'world' => World::class,
         ]);

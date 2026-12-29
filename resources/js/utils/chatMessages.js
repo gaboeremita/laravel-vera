@@ -14,10 +14,10 @@ function readTags(content, { portraitType, poseNames, emotionNames }) {
 }
 
 /** A stored message as the chat shows it. */
-export function storedMessage({ id, role, content, thinking, image_url: image, video = null, tool_calls: toolCalls = null }, portrait) {
+export function storedMessage({ id, role, content, thinking, image_url: image, video = null, tool_calls: toolCalls = null, usage = null, limit_reached: limitReached = null, isReport, reportExport }, portrait) {
 	if (role !== 'assistant') return { id, role, content, thinking, image, video };
-	const { text, emotion } = readTags(content, portrait);
-	return { id, role, content: text, thinking, toolCalls, image, video, emotion };
+	const { text, emotion, pose } = readTags(content, portrait);
+	return { id, role, content: text, thinking, toolCalls, usage, limitReached, image, video, emotion, pose, ...(isReport && { isReport, reportExport }) };
 }
 
 /** The server sends the expression on its own, except with replies whose tags are still in the text. */
@@ -47,8 +47,9 @@ export function readReply(data, portrait, id) {
 			video: { id: videoId, status: 'queued', url: null, prompt: prompt || '', failure_reason: null },
 		}));
 	const reply = {
-		id: `${id}-reply`,
+		id: data.assistantMessageId ?? `${id}-reply`,
 		role: 'assistant',
+		...(data.assistantMessageId && { isReport: true, reportExport: data.reportExport }),
 		content: text,
 		thinking: data.thinking || null,
 		image: data.image_url ?? null,
@@ -57,6 +58,7 @@ export function readReply(data, portrait, id) {
 		usage: data.usage || null,
 		ttsInstructions: data.tts_instructions ?? null,
 		toolCalls: data.tool_calls || null,
+		limitReached: data.limit_reached ?? null,
 		audioBase64: data.audioBase64 || null,
 		audioContentType: data.audioContentType || null,
 		missingTerms: data.missingTerms?.length > 0 ? data.missingTerms : null,
@@ -68,10 +70,17 @@ export function readReply(data, portrait, id) {
  * The user's message as the server kept it: without a creator password typed
  * in it, and with the terms it found missing underlined.
  */
-export function sentMessage(message, { userContent, missingTerms }) {
+export function sentMessage(message, { userContent, missingTerms, userMessageId }) {
 	return {
 		...message,
 		content: userContent ?? message.content,
+		...(userMessageId && { id: userMessageId }),
 		...(missingTerms?.length > 0 && { underlines: missingTerms.flatMap((term) => term.ranges) }),
 	};
+}
+
+/** Updates the report a later PDF request selected, when that report is already loaded. */
+export function attachReportExport(messages, reportExport) {
+	if (!reportExport?.reportMessageId) return messages;
+	return messages.map((message) => (message.id === reportExport.reportMessageId ? { ...message, reportExport } : message));
 }

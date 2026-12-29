@@ -57,6 +57,16 @@ class TelegramChat implements ChatChannel
         return false;
     }
 
+    public function showsSources(): bool
+    {
+        return false;
+    }
+
+    public function streamsReplies(): bool
+    {
+        return false;
+    }
+
     public function namesConversations(): bool
     {
         return true;

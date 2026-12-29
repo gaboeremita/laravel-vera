@@ -4,7 +4,7 @@ import { route } from 'ziggy-js';
 import { api } from '../utils/api.js';
 import { useEmotions } from '../hooks/useEmotions.js';
 import { useToast } from '../hooks/useToast.js';
-import useVideoGenerationNotices from '../hooks/useVideoGenerationNotices.js';
+import useBackgroundNotices from '../hooks/useBackgroundNotices.js';
 import Portrait from '../components/assistants/Portrait.jsx';
 import Scanlines from '../components/Scanlines.jsx';
 import BootSequence from '../components/BootSequence.jsx';
@@ -19,6 +19,7 @@ export default function AuthenticatedLayout() {
 	});
 	const [currentEmotion, setCurrentEmotion] = useState('default');
 	const [currentPose, setCurrentPose] = useState(null);
+	const [loopingPose, setLoopingPose] = useState(null);
 	const [activeAssistantId, setActiveAssistantId] = useState(null);
 	const [activeConversationId, setActiveConversationId] = useState(null);
 	const [hidePortrait, setHidePortrait] = useState(false);
@@ -26,7 +27,7 @@ export default function AuthenticatedLayout() {
 
 	const { toasts, addToast, removeToast } = useToast();
 	const { emotionNames, poses, fetchEmotions, getImageUrl, getVideoUrl, getVrmBlendshapes, getPoseBlendshapes, getPoseAnimationUrl, portraitType, vrmUrl, hovers, shimmers } = useEmotions(addToast);
-	useVideoGenerationNotices(userId, addToast, navigate);
+	useBackgroundNotices(userId, addToast, navigate);
 
 	useEffect(() => {
 		api.get(route('user.show'))
@@ -54,6 +55,7 @@ export default function AuthenticatedLayout() {
 	if (authState === 'unauthenticated') return <Navigate to="/login" replace />;
 
 	const poseNames = poses.map((p) => p.name);
+	const restingPose = poseNames.includes(loopingPose) ? loopingPose : 'default';
 
 	return (
 		<div className="w-full h-screen bg-bg-0  flex relative overflow-hidden">
@@ -73,8 +75,8 @@ export default function AuthenticatedLayout() {
 						poseAnimationUrl={currentPose ? getPoseAnimationUrl(currentPose.name) : null}
 						poseTriggerId={currentPose?.triggerId ?? null}
 						poseName={currentPose?.name ?? null}
-						defaultPoseBlendshapes={getPoseBlendshapes('default')}
-						defaultPoseAnimationUrl={getPoseAnimationUrl('default')}
+						defaultPoseBlendshapes={getPoseBlendshapes(restingPose)}
+						defaultPoseAnimationUrl={getPoseAnimationUrl(restingPose) ?? getPoseAnimationUrl('default')}
 						portraitType={portraitType}
 						vrmUrl={vrmUrl}
 						hovers={hovers}
@@ -95,6 +97,7 @@ export default function AuthenticatedLayout() {
 						setCurrentEmotion,
 						currentPose,
 						setCurrentPose,
+						setLoopingPose,
 						emotionNames,
 						poseNames,
 						portraitType,

@@ -7,3 +7,11 @@ export function timeAgo(dateString, now = Date.now()) {
 	if (seconds < 86400) return `${Math.floor(seconds / 3600)}h ago`;
 	return `${Math.floor(seconds / 86400)}d ago`;
 }
+
+/** How long something has taken from `startedAt` until `now`, such as 7s or 1m 05s. */
+export function elapsedTime(startedAt, now) {
+	const seconds = Math.floor((now - startedAt) / 1000);
+
+	if (seconds < 60) return `${seconds}s`;
+	return `${Math.floor(seconds / 60)}m ${String(seconds % 60).padStart(2, '0')}s`;
+}

@@ -2,51 +2,35 @@
 
 namespace App\Actions\Archives;
 
-use App\Jobs\EmbedArchiveEntry;
 use App\Models\Archives\Archive;
-use App\Models\Archives\Tag;
 use Illuminate\Support\Arr;
 use Illuminate\Support\Facades\DB;
 
 class SaveArchive
 {
+    public function __construct(private readonly SaveEntry $saveEntry) {}
+
     /**
-     * Saves an archive with exactly the given entries: entries it had that
-     * are not among them are deleted.
+     * Saves an archive with the given entries and deletes the ones the user
+     * removed. Any other entry it has stays, such as one accepted from a
+     * document while the archive was open elsewhere.
      *
      * @param  array<string, mixed>  $validated  from SaveArchiveRequest
      */
     public function handle(Archive $archive, array $validated): Archive
     {
         return DB::transaction(function () use ($archive, $validated): Archive {
-            $archive->fill(Arr::only($validated, ['name', 'description']))->save();
-            $archive->entries()->whereNotIn('id', array_filter(array_column($validated['entries'], 'id')))->delete();
+            $archive->fill([
+                ...Arr::only($validated, ['name', 'description']),
+                ...(isset($validated['retrievalLimit']) ? ['retrieval_limit' => $validated['retrievalLimit']] : []),
+            ])->save();
+            $archive->entries()->whereKey($validated['removedEntryIds'] ?? [])->delete();
 
             foreach ($validated['entries'] as $entryData) {
-                $this->saveEntry($archive, $entryData);
+                $this->saveEntry->handle($archive, $entryData);
             }
 
             return $archive->fresh(['entries.tags']);
         });
-    }
-
-    /**
-     * @param  array<string, mixed>  $entryData
-     */
-    private function saveEntry(Archive $archive, array $entryData): void
-    {
-        $entry = $archive->entries()->updateOrCreate(['id' => $entryData['id'] ?? null], [
-            'title' => $entryData['title'],
-            'content' => $entryData['content'],
-            'keywords' => $entryData['keywords'] ?? [],
-        ]);
-        $entry->tags()->sync(array_map(
-            fn (string $name) => Tag::firstOrCreate(['name' => $name, 'user_id' => $archive->user_id])->id,
-            $entryData['tags'] ?? [],
-        ));
-
-        if ($entry->wasRecentlyCreated || $entry->wasChanged('content')) {
-            EmbedArchiveEntry::dispatch($entry)->afterCommit();
-        }
     }
 }

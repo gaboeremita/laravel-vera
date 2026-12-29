@@ -1,4 +1,4 @@
-import { SelectField } from '../common/FormFields.jsx';
+import SelectField from '../common/fields/SelectField.jsx';
 
 const CHECKBOXES = [
 	{ key: 'markTerms', label: 'Mark matched terms in my message' },

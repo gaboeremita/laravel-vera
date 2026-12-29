@@ -1,12 +1,9 @@
 import { useCallback } from 'react';
 import { route } from 'ziggy-js';
 import { api, readJson } from '../utils/api.js';
+import { changed, formState } from '../utils/editableRecords.js';
 import { savePayload } from '../utils/providerPayloads.js';
 import useServerData from './useServerData.js';
-
-const formState = (record, collapsed) => ({ ...record, uid: crypto.randomUUID(), collapsed, saving: false });
-
-const changed = (records, uid, changes) => records.map((record) => (record.uid === uid ? { ...record, ...changes } : record));
 
 /**
  * The user's providers of one type and their models, as the provider page edits them.

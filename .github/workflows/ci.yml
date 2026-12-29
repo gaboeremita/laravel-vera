@@ -44,6 +44,9 @@ jobs:
           extensions: pdo_pgsql, pgsql, gd, imagick, intl, zip
           coverage: none
 
+      - name: Install bsdtar, which opens zip and rar files
+        run: sudo apt-get update && sudo apt-get install -y --no-install-recommends libarchive-tools
+
       - name: Install Composer dependencies
         run: composer install --no-interaction --prefer-dist --no-progress
 
@@ -54,6 +57,9 @@ jobs:
 
       - name: Pint
         run: vendor/bin/pint --test
+
+      - name: Build the image that programs run in
+        run: docker build -t vera-python resources/python
 
       - name: Pest
         run: php artisan test --compact
@@ -77,3 +83,9 @@ jobs:
 
       - name: Node unit tests
         run: node --test 'tests/Unit/**/*.test.js'
+
+      - name: Build the frontend
+        run: npm run build
+
+      - name: Print a report to PDF in Chrome
+        run: node --test 'tests/Feature/**/*.test.js'

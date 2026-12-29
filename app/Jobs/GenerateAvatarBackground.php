@@ -2,9 +2,11 @@
 
 namespace App\Jobs;
 
+use App\Enums\AssistantPortraitType;
 use App\Events\AvatarBackgroundStatusUpdated;
 use App\Models\Assistants\AssistantUser;
 use App\Models\Conversations\Conversation;
+use App\Prompts\AvatarBackground\OpeningScenePrompt;
 use App\Services\AvatarBackground\AvatarBackgroundService;
 use Illuminate\Contracts\Queue\ShouldQueue;
 use Illuminate\Foundation\Bus\Dispatchable;
@@ -24,12 +26,28 @@ class GenerateAvatarBackground implements ShouldQueue
 
     public int $timeout = self::TIMEOUT_SECONDS;
 
+    public bool $deleteWhenMissingModels = true;
+
     public function __construct(
         public AssistantUser $assistantUser,
         public Conversation $conversation,
         public string $description,
         public ?string $requestId = null,
     ) {}
+
+    /**
+     * Gives a new conversation the place it opens in, when the assistant is shown as a 3D model.
+     */
+    public static function dispatchForOpening(AssistantUser $assistantUser, Conversation $conversation): void
+    {
+        $assistant = $assistantUser->assistant;
+
+        if ($assistant->portrait_type !== AssistantPortraitType::Avatar3D || $assistant->vrm === null) {
+            return;
+        }
+
+        self::dispatchFor($assistantUser, $conversation, (string) new OpeningScenePrompt((string) $assistant->opening_message));
+    }
 
     public static function dispatchFor(AssistantUser $assistantUser, Conversation $conversation, string $description): void
     {

@@ -6,6 +6,7 @@ use App\Enums\AssistantMode;
 use App\Enums\AssistantPortraitType;
 use App\Helpers\SentimentDefinitions;
 use App\Rules\ValidTermRuleSection;
+use App\Services\AgentLoop\ToolCatalog;
 use Illuminate\Foundation\Http\FormRequest;
 use Illuminate\Validation\Rule;
 
@@ -31,12 +32,15 @@ abstract class AssistantRequest extends FormRequest
             'portrait_type' => ['sometimes', Rule::enum(AssistantPortraitType::class)],
             'hovers' => ['sometimes', 'boolean'],
             'shimmers' => ['sometimes', 'boolean'],
+            'shows_sources' => ['sometimes', 'boolean'],
             'agent_config' => ['sometimes', 'array'],
             'agent_config.termRules' => ['sometimes', 'array'],
             'agent_config.termRules.section' => ['nullable', 'string', new ValidTermRuleSection(is_array($prompt) ? $prompt : [], is_string($section) ? $section : null)],
             'agent_config.termRules.markTerms' => ['sometimes', 'boolean'],
             'agent_config.termRules.swapInvariant' => ['sometimes', 'boolean'],
             'agent_config.termRules.highlightMissing' => ['sometimes', 'boolean'],
+            'tools' => ['sometimes', 'array'],
+            'tools.*' => ['string', 'distinct', Rule::in(ToolCatalog::names())],
             ...SentimentDefinitions::rules(),
         ];
     }

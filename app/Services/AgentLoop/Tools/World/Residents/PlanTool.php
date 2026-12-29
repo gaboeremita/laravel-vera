@@ -5,13 +5,27 @@ namespace App\Services\AgentLoop\Tools\World\Residents;
 use App\Helpers\Names;
 use App\Services\AgentLoop\Tools\World\WorldTool;
 use App\Services\AgentLoop\Tools\World\WorldToolbox;
+use Illuminate\Support\Arr;
 use RuntimeException;
 
 class PlanTool extends WorldTool
 {
-    private const STEP_ACTIONS = ['go_to', 'use', 'zone', 'pose', 'do', 'stay', 'swim_to_edge', 'wander'];
+    /** The steps a plan can have, and how the model fills in each one. */
+    private const array STEPS = [
+        'go_to' => 'go_to (target)',
+        'use' => 'use (spot and activity)',
+        'zone' => 'zone (activity of the place you are in by then)',
+        'pose' => 'pose (a pose of yours)',
+        'do' => 'do (anything else, described in a few words, such as %s; your narration carries it)',
+        'stay' => 'stay',
+        'swim_to_edge' => 'swim_to_edge (to the nearest side of the pool, while in the water)',
+        'wander' => 'wander (optionally a place as target; roam and explore for a while)',
+    ];
 
-    private const OBJECT_STEP_ACTIONS = ['use', 'zone', 'swim_to_edge'];
+    /** Steps that are always there; the others do what the tool of the same name does, and need it. */
+    private const array FREE_STEPS = ['pose', 'do', 'stay'];
+
+    private const array OBJECT_STEPS = ['use', 'zone', 'swim_to_edge'];
 
     public function name(): string
     {
@@ -20,11 +34,19 @@ class PlanTool extends WorldTool
 
     public function description(): string
     {
-        if (! $this->toolbox->body->usesObjects()) {
-            return 'Does something that takes several steps, in order, such as getting a drink of water: go_to the water bowl, then pose eating from it. Each step is go_to (target), pose (a pose of yours), do (anything else, described in a few words, such as sniffing around or scratching an ear; your narration carries it), wander (optionally a place as target; roam and explore for a while) or stay. Steps run one after another; if one fails, the rest stop and you decide again.';
-        }
+        $usesObjects = $this->toolbox->body->usesObjects();
+        $actions = $this->stepActions();
+        $example = match (true) {
+            ! $usesObjects && in_array('go_to', $actions, true) => ', such as getting a drink of water: go_to the water bowl, then pose eating from it',
+            $usesObjects && array_diff(['go_to', 'use'], $actions) === [] => ', such as getting a drink: go_to the bar, use the back bar to mix a drink, then use a stool to drink it',
+            default => '',
+        };
+        $steps = sprintf(
+            Arr::join(array_values(Arr::only(self::STEPS, $actions)), ', ', ' or '),
+            $usesObjects ? 'singing a song or making tea where you stand' : 'sniffing around or scratching an ear',
+        );
 
-        return 'Does something that takes several steps, in order, such as getting a drink: go_to the bar, use the back bar to mix a drink, then use a stool to drink it. Each step is go_to (target), use (spot and activity), zone (activity of the place you are in by then), pose (a pose of yours), do (anything else, described in a few words, such as singing a song or making tea where you stand; your narration carries it) swim_to_edge (to the nearest side of the pool, while in the water), wander (optionally a place as target; roam and explore for a while) or stay. Steps run one after another; if one fails, the rest stop and you decide again.';
+        return "Does something that takes several steps, in order{$example}. Each step is {$steps}. Steps run one after another; if one fails, the rest stop and you decide again.";
     }
 
     public function parameters(): array
@@ -82,7 +104,8 @@ class PlanTool extends WorldTool
      */
     private function stepActions(): array
     {
-        return $this->toolbox->body->usesObjects() ? self::STEP_ACTIONS : array_values(array_diff(self::STEP_ACTIONS, self::OBJECT_STEP_ACTIONS));
+        return array_values(array_filter(array_keys(self::STEPS), fn (string $step): bool => in_array($step, self::FREE_STEPS, true)
+            || ($this->toolbox->allows($step) && ($this->toolbox->body->usesObjects() || ! in_array($step, self::OBJECT_STEPS, true)))));
     }
 
     /**
@@ -157,7 +180,7 @@ class PlanTool extends WorldTool
 
                 return [[...$normalized, 'target' => $zone['id']], $this->toolbox->places->zoneChain($zone['id'])];
             default:
-                throw new RuntimeException(sprintf('"%s" is not a step you can take; use one of %s.', $action, implode(', ', self::STEP_ACTIONS)));
+                throw new RuntimeException(sprintf('"%s" is not a step you can take; use one of %s.', $action, implode(', ', $this->stepActions())));
         }
     }
 }

@@ -27,6 +27,7 @@ class AssistantResource extends JsonResource
             'portrait_type' => $this->portrait_type->value,
             'hovers' => $this->hovers,
             'shimmers' => $this->shimmers,
+            'shows_sources' => $this->shows_sources,
             'body' => $this->body->value,
             'vrm_url' => $this->vrm?->url,
             'vrm_original_name' => $this->vrm?->original_name,
@@ -35,6 +36,7 @@ class AssistantResource extends JsonResource
             'emotions' => EmotionResource::collection($emotions->values()),
             'restricted_emotions' => EmotionResource::collection($restrictedEmotions->values()),
             'poses' => PoseResource::collection($this->poses),
+            'tools' => $this->toolNames(),
             'sentimentDefinitions' => $this->sentiment_definitions ?? [],
         ];
     }

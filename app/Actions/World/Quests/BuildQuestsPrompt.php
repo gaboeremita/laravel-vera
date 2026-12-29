@@ -33,15 +33,16 @@ class BuildQuestsPrompt
     {
         $runs = $session->questRuns()->with('quest')->orderBy('id')->get();
         $withUser = $mode->withUser() && $canUseTools;
+        $picked = $withUser ? $resident->assistant->toolNames() : [];
         $pendingRunIds = $session->questOffers()->where('world_resident_id', $resident->id)->where('status', QuestOfferStatus::Pending)->pluck('world_session_quest_id')->all();
 
         $parts = array_filter([
             $this->knowledge($runs, $resident),
             $this->pendingOffers($runs, $pendingRunIds),
             $this->underway($runs, $resident),
-            $withUser ? $this->grants($runs, $resident) : null,
-            $withUser ? $this->questions($runs, $resident) : null,
-            $withUser ? $this->offers($runs, $resident, $pendingRunIds) : null,
+            in_array('grant_flag', $picked, true) ? $this->grants($runs, $resident) : null,
+            in_array('signal_question', $picked, true) ? $this->questions($runs, $resident) : null,
+            in_array('offer_quest', $picked, true) ? $this->offers($runs, $resident, $pendingRunIds, $picked) : null,
             $this->endings($runs, $resident),
             $mode === TurnMode::Creator ? $this->everything($session, $runs) : null,
         ]);
@@ -124,8 +125,9 @@ class BuildQuestsPrompt
     /**
      * @param  Collection<int, WorldSessionQuest>  $runs
      * @param  array<int, int>  $pendingRunIds
+     * @param  list<string>  $picked  the names of the tools the user picked for them
      */
-    private function offers(Collection $runs, WorldResident $resident, array $pendingRunIds): ?string
+    private function offers(Collection $runs, WorldResident $resident, array $pendingRunIds, array $picked): ?string
     {
         $offerable = $runs->filter(fn (WorldSessionQuest $run) => $run->status === QuestStatus::Available && $run->quest->giverId() === $resident->id && ! in_array($run->id, $pendingRunIds, true));
         if ($offerable->isEmpty()) {
@@ -134,8 +136,8 @@ class BuildQuestsPrompt
 
         $lines = $offerable->map(fn (WorldSessionQuest $run) => implode(' ', array_filter([
             "- {$run->quest->title}: {$run->quest->description()}",
-            $this->offerWhen($run, $resident),
-            $this->offerQuestion($run),
+            $this->offerWhen($run, $resident, in_array('check_offer_condition', $picked, true)),
+            $this->offerQuestion($run, in_array('signal_question', $picked, true)),
         ])));
         $asksFirst = $offerable->contains(fn (WorldSessionQuest $run) => $run->quest->offerWhen() !== null || $run->quest->offerQuestion() !== null);
 
@@ -143,17 +145,17 @@ class BuildQuestsPrompt
             .($asksFirst ? "\nUntil you offer, you may hint in character that you have something in mind, if you judge it fits. Never name or describe the task, its conditions, or what you checked." : '');
     }
 
-    private function offerWhen(WorldSessionQuest $run, WorldResident $resident): ?string
+    private function offerWhen(WorldSessionQuest $run, WorldResident $resident, bool $canCheck): ?string
     {
         $offerWhen = $run->quest->offerWhen();
         if ($offerWhen === null) {
             return null;
         }
 
-        return 'Offer it only once this holds: '.$this->describeCondition->tree($offerWhen, $run->quest->world, $resident).'. Check each part with check_offer_condition before you offer.';
+        return 'Offer it only once this holds: '.$this->describeCondition->tree($offerWhen, $run->quest->world, $resident).'.'.($canCheck ? ' Check each part with check_offer_condition before you offer.' : '');
     }
 
-    private function offerQuestion(WorldSessionQuest $run): ?string
+    private function offerQuestion(WorldSessionQuest $run, bool $canSignal): ?string
     {
         $question = $run->quest->offerQuestion();
         if ($question === null) {
@@ -161,7 +163,7 @@ class BuildQuestsPrompt
         }
 
         $status = $this->offerQuestionStatus->handle($run->worldSession, $run->quest);
-        $line = "Also wait until you are sure of this: {$question} When you believe the user has shown it, call signal_question.";
+        $line = "Also wait until you are sure of this: {$question}".($canSignal ? ' When you believe the user has shown it, call signal_question.' : '');
 
         return match (true) {
             $status['met'] => "{$line} It has been confirmed.",

@@ -1,7 +1,9 @@
 import { useEffect, useRef, useState } from 'react';
 import { AnimatePresence, motion } from 'framer-motion';
 import { ArrowLeft, Menu, Settings } from 'lucide-react';
-import { useLocation, useNavigate } from 'react-router-dom';
+import { useLocation, useNavigate, useOutletContext } from 'react-router-dom';
+import { useTheme } from '../hooks/useTheme.js';
+import { headerLogoUrl } from '../utils/branding.js';
 
 function HeaderMenu({ items }) {
 	const navigate = useNavigate();
@@ -89,8 +91,19 @@ function HeaderMenu({ items }) {
 	);
 }
 
+function BrandMark({ branding }) {
+	const { isDark } = useTheme();
+	const logoUrl = headerLogoUrl(branding.logos, isDark);
+
+	if (logoUrl) return <img src={logoUrl} alt={branding.name ?? 'Company logo'} className="h-6 w-auto max-w-40 shrink-0 object-contain" />;
+
+	return branding.name && <span className="text-fg-1 text-sm tracking-[0.05em]">{branding.name}</span>;
+}
+
+/** On an assistant's pages, their company's logo or name comes before the title. */
 export default function Header({ children, status, actions, counter, hideSettings = false, settingsPath = '/settings', menuItems, onBack, align = 'end' }) {
 	const navigate = useNavigate();
+	const branding = useOutletContext()?.branding;
 	const alignClass = align === 'center' ? 'items-center' : 'items-end';
 
 	return (
@@ -106,6 +119,7 @@ export default function Header({ children, status, actions, counter, hideSetting
 						<ArrowLeft size={16} />
 					</button>
 				)}
+				{branding && <BrandMark branding={branding} />}
 				{children}
 			</div>
 			<div className="flex items-center gap-6">

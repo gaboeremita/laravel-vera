@@ -1,6 +1,6 @@
 # Deployment and operations
 
-This page shows the processes VERA needs. The repository has no Docker files or other deployment configuration, so where they run is up to each installation.
+This page shows the processes VERA needs. The repository has no deployment configuration, so where they run is up to each installation. Its only Docker file, in `resources/python`, is the image that the assistants' programs run in.
 
 ## Runtime topology
 
@@ -75,8 +75,10 @@ flowchart TB
 
 - **The web application** serves Laravel and the built front end. `php artisan storage:link` makes the public files reachable.
 - **A queue worker** runs the jobs below. Queue, sessions and cache use the database in `.env.example`.
+- **`php artisan subagents:work`** runs the subagents, each in a process of its own.
 - **Reverb** sends live updates to the browser.
 - **`php artisan services:telegram`**, when Telegram is used.
+- **Docker**, with the `vera-python` image built, when assistants run programs. The web application and `subagents:work` both start containers.
 - **`node-discord-api`**, when Discord is used, with the same shared secret as this application.
 - **The AI services**, local or remote.
 
@@ -86,7 +88,8 @@ Nothing uses Laravel's scheduler.
 
 | Job | What it does | Tries | Time limit |
 |---|---|---|---|
-| `EmbedArchiveEntry` | Gets the vector of an archive entry | 3, 10 s apart | Default |
+| `DraftDocumentEntries` | Drafts entries from a part of a document | 1 | 180 s |
+| `EmbedArchiveEntry` | Gets the vector of an archive entry or a draft | 3, 10 s apart | Default |
 | `SummarizeConversation` | Writes a conversation summary | 3, 10 s apart | 180 s |
 | `GenerateAvatarBackground` | Creates the two background images | 1 | 180 s |
 | `PollVideoGeneration` | Starts a video, then checks it every 30 s | Until the model's timeout | Default |
@@ -94,8 +97,10 @@ Nothing uses Laravel's scheduler.
 | `AssessQuestEnding`, `AssessCampaignEnding` | Write an ending | 3, 10 s apart | 180 s |
 | `GiveQuestReward` | Gives the rewards of a quest | 3, 10 s apart | 180 s |
 | `DeliverVideoToDiscord` | Sends a finished video to Discord | 6, from 10 s to 5 min apart | 200 s |
+| `RunSubagent` | Runs a subagent, on the `subagents` connection | 1 | `AGENT_SUBAGENT_TIMEOUT` and `AGENT_SUBAGENT_GRACE`, 1500 s |
+| `ContinueAfterSubagents` | Has the assistant answer from what the subagents found, on the `subagents` connection | 1, after waiting for the user's turn | `AGENT_SUBAGENT_TIMEOUT` and `AGENT_SUBAGENT_GRACE`, 1500 s |
 
-`DB_QUEUE_RETRY_AFTER` has to be longer than the longest time limit, or the queue starts a job again while it is still running. `.env.example` sets 240.
+`DB_QUEUE_RETRY_AFTER` has to be longer than the longest time limit, or the queue starts a job again while it is still running. `.env.example` sets 240. The `subagents` connection has its own, a minute longer than `AGENT_SUBAGENT_TIMEOUT` and `AGENT_SUBAGENT_GRACE` together.
 
 When a job fails for the last time, it goes to `failed_jobs` and cleans up what it left open: a summary releases its lock, a video is marked as failed with the reason, and a background request is closed.
 
@@ -122,7 +127,7 @@ stateDiagram-v2
     Failed --> [*]
 ```
 
-The browser sends a chat request again after 2 seconds, up to three attempts in all, when the text of the error contains `timeout`, `execution time`, `502` or `504`. The status code alone doesn't cause a retry. The user's message is saved before the AI service is called, so each attempt can save another copy.
+The browser sends a chat request again after 2 seconds, up to three attempts in all, when the text of the error contains `timeout`, `execution time`, `502` or `504`. The status code alone doesn't cause a retry. Every attempt has the same `requestId`, so the message runs once: a repeated request waits for the reply being written or gets the one already given, and one that failed runs again with the same saved copy of the message.
 
 ## When a tool fails
 

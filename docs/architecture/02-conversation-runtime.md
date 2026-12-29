@@ -38,7 +38,7 @@ sequenceDiagram
     opt Linked archive and non-empty text
         PD->>EP: Embed current query
         EP-->>PD: Query vector
-        PD->>DB: Top five vector-similar archive entries
+        PD->>DB: Vector-similar archive entries, up to the archive's limit
     end
     PD->>DB: Read long-term memory
     PD-->>CC: Prompt layout

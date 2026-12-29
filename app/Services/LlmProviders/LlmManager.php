@@ -4,6 +4,7 @@ namespace App\Services\LlmProviders;
 
 use App\Contracts\LlmProvider;
 use App\Models\Ai\AiModel;
+use App\Models\Assistants\AssistantUser;
 use App\Services\Ai\ProviderManager;
 
 /**
@@ -11,6 +12,14 @@ use App\Services\Ai\ProviderManager;
  */
 class LlmManager extends ProviderManager
 {
+    /**
+     * The model the user picked for the assistant's subagents, if any.
+     */
+    public function subagentsModel(AssistantUser $assistantUser): ?AiModel
+    {
+        return $this->modelInSetting($assistantUser, 'subagents_model_id');
+    }
+
     protected function modelClass(): string
     {
         return AiModel::class;

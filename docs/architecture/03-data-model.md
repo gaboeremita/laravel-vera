@@ -44,12 +44,16 @@ erDiagram
 erDiagram
     users ||--o{ archives : user_id
     archives ||--o{ archive_entries : archive_id
+    archives ||--o{ documents : archive_id
+    documents ||--o{ drafts : document_id
+    documents |o--o{ archive_entries : document_id
+    ai_models |o--o{ archives : drafting_model_id
     users ||--o{ tags : user_id
     tags ||--o{ taggables : tag_id
     archive_entries ||--o{ taggables : taggable
 ```
 
-An archive belongs to a user, and any of their assistants can use it. `embedding` is a vector of 768 numbers, filled by a job after the entry is saved.
+An archive belongs to a user, and any of their assistants can use it. `retrieval_limit` is the most entries a message brings into the prompt. `embedding` is a vector of 768 numbers, filled by a job after the entry is saved. `documents` holds the Markdown files added to an archive. The name of each one is its path in the compressed file it came in, or its file name, and is unique in its archive. `drafts` holds the entries a model wrote from a document until the user accepts or rejects them. An accepted one keeps its document and the `excerpt` it comes from.
 
 ## AI providers
 
@@ -68,6 +72,22 @@ erDiagram
 ```
 
 The four types have the same shape: a provider belongs to a user and has many models. API keys are encrypted. `videos` holds emotion videos and generated ones; the generation columns are empty on emotion videos.
+
+## MCP servers, tools and subagents
+
+```mermaid
+erDiagram
+    users ||--o{ mcp_servers : user_id
+    mcp_servers ||--o{ assistant_mcp_server : mcp_server_id
+    assistants ||--o{ assistant_mcp_server : assistant_id
+    assistants ||--o{ tools : assistant_id
+    assistant_mcp_server |o--o{ tools : assistant_mcp_server_id
+    assistant_mcp_server ||--o{ skills : assistant_mcp_server_id
+    messages ||--o{ subagents : message_id
+    ai_models |o--o{ subagents : ai_model_id
+```
+
+`tools` and `skills` hold the names of what the user picked for an assistant. A tool without a connection is one of VERA's own. `subagents` holds the work an assistant handed over to answer a message, and those started together share their `run`. A paused one keeps the messages it can go on from.
 
 ## Discord
 

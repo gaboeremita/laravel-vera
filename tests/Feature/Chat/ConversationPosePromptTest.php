@@ -21,6 +21,7 @@ test('pose names are added to the system prompt under a pose tags section when p
     );
 
     expect(promptOfRequest())->toContain('# POSE TAGS')
+        ->toContain('start every reply with the one that fits')
         ->toContain('[pose: <exact pose name>]')
         ->toContain("# CURRENT STATE\nPose tags:")
         ->toContain('spin')

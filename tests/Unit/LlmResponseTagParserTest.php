@@ -26,6 +26,12 @@ test('identified response tags are extracted in any position while OOC remains v
         ->and($parsed['tags']['camera'])->toBe(['close-up']);
 });
 
+test('the places of charts are removed from text that is spoken or sent elsewhere', function () {
+    $parsed = app(LlmResponseTagParser::class)->parse("Sales fell.\n\n[chart:abc123]", Assistant::factory()->create());
+
+    expect($parsed['content'])->toBe('Sales fell.');
+});
+
 test('emotion and intimate tags are extracted independently of order', function () {
     $assistant = Assistant::factory()->create(['portrait_type' => 'image']);
     Emotion::factory()->create(['assistant_id' => $assistant->id, 'name' => 'thoughtful']);

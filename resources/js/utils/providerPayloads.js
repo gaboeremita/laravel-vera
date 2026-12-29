@@ -31,12 +31,15 @@ const FIELD_FORMATS = {
 	voices: voiceNames,
 };
 
+const SECRET_FIELDS = ['api_key', 'token'];
+
 /**
- * What to send when saving a provider or a model: the given fields, with blank
- * ones cleared. A blank API key is left out, which keeps the saved one.
+ * What to send when saving a provider, a model or an MCP server: the given
+ * fields, with blank ones cleared. A blank API key or token is left out, which
+ * keeps the saved one.
  */
 export function savePayload(record, fields) {
-	const sent = fields.filter((field) => field !== 'api_key' || record.api_key);
+	const sent = fields.filter((field) => !SECRET_FIELDS.includes(field) || record[field]);
 
 	return Object.fromEntries(sent.map((field) => {
 		if (FIELD_FORMATS[field]) return [field, FIELD_FORMATS[field](record[field])];

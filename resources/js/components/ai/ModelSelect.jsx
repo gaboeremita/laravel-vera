@@ -1,4 +1,4 @@
-import { SelectField } from '../common/FormFields.jsx';
+import SelectField from '../common/fields/SelectField.jsx';
 
 /**
  * Picks one model, grouped by provider.

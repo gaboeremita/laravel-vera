@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
+import { onOwnLines, shownCharts } from '../../resources/js/utils/charts.js';
 import { readReply, sentMessage, storedMessage } from '../../resources/js/utils/chatMessages.js';
 
 const avatar = { portraitType: 'avatar3d', poseNames: ['wave'], emotionNames: [] };
@@ -10,6 +11,22 @@ test('a stored reply is shown without its tags, with the emotion only a picture 
 	assert.equal(storedMessage(stored, avatar).content, 'Hello [happy] there.');
 	assert.equal(storedMessage(stored, avatar).emotion, null);
 	assert.deepEqual([storedMessage(stored, picture).emotion, storedMessage(stored, picture).content], ['happy', 'Hello [wave] there.']);
+});
+
+test('a stored report shows its charts where it places them', () => {
+	const chart = { id: 'abc123', title: 'Sales' };
+	const toolCalls = [{ name: 'show_chart', result: { chart } }, { name: 'deliver_report', result: { status: 'delivered' } }];
+	for (const portrait of [avatar, picture]) {
+		const report = storedMessage({ id: 3, role: 'assistant', content: '[emotion: happy]\n# Sales\n\nThey fell.\n\n[chart:abc123]\n\nPrices rose.', thinking: null, tool_calls: toolCalls }, portrait);
+		assert.equal(onOwnLines(report.content), '# Sales\n\nThey fell.\n\n[chart:abc123]\n\nPrices rose.');
+		assert.deepEqual(shownCharts(report.toolCalls), [chart]);
+	}
+});
+
+test('a stored reply keeps what its model calls used', () => {
+	const usage = [{ prompt_tokens: 12 }, { prompt_tokens: 30 }];
+
+	assert.deepEqual(storedMessage({ id: 4, role: 'assistant', content: 'Hello.', usage }, picture).usage, usage);
 });
 
 test('a stored message of the user is shown as they wrote it', () => {

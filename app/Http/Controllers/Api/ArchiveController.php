@@ -7,17 +7,30 @@ use App\Actions\Archives\SaveArchive;
 use App\Actions\Archives\SearchArchiveEntries;
 use App\Http\Controllers\Controller;
 use App\Http\Requests\SaveArchiveRequest;
+use App\Http\Resources\Archives\ArchiveResource;
+use App\Models\Ai\AiModel;
 use App\Models\Archives\Archive;
+use App\Rules\OwnProviderModel;
+use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Str;
+use Illuminate\Validation\Rule;
 use Symfony\Component\HttpFoundation\StreamedResponse;
 
 class ArchiveController extends Controller
 {
     public function index(Request $request): JsonResponse
     {
-        return response()->json($request->user()->archives()->get(['id', 'name']));
+        $user = $request->user();
+
+        return response()->json(ArchiveResource::collection($user->archives()
+            ->withCount(['entries', 'documents'])
+            ->with(['assistants' => fn (HasMany $assistants) => $assistants->whereHas('users', fn (Builder $users) => $users->whereKey($user->id))->orderBy('name')])
+            ->orderBy('name')
+            ->orderBy('id')
+            ->get()));
     }
 
     public function show(Archive $archive): JsonResponse
@@ -33,6 +46,30 @@ class ArchiveController extends Controller
     public function update(SaveArchiveRequest $request, Archive $archive, SaveArchive $saveArchive): JsonResponse
     {
         return response()->json($saveArchive->handle($archive, $request->validated()));
+    }
+
+    /**
+     * Sets the model that drafts entries from the archive's documents.
+     */
+    public function updateDraftingModel(Request $request, Archive $archive): JsonResponse
+    {
+        $validated = $request->validate([
+            'draftingModelId' => ['present', 'nullable', 'bail', 'integer', new OwnProviderModel(AiModel::class, $request->user()), Rule::exists(AiModel::class, 'id')->where('supports_tools', true)],
+        ]);
+        $archive->forceFill(['drafting_model_id' => $validated['draftingModelId']])->save();
+
+        return response()->json(['draftingModelId' => $archive->drafting_model_id]);
+    }
+
+    /**
+     * Its entries and documents go with it, and the assistants that used it
+     * are left without an archive.
+     */
+    public function destroy(Archive $archive): JsonResponse
+    {
+        $archive->delete();
+
+        return response()->json(['message' => 'Archive deleted']);
     }
 
     /**

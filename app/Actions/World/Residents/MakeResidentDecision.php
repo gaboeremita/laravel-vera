@@ -10,6 +10,7 @@ use App\Actions\World\Quests\BuildQuestsPrompt;
 use App\Directors\PromptDirector;
 use App\DTOs\ModelRunResult;
 use App\Enums\AssistantKind;
+use App\Enums\MessageSource;
 use App\Enums\Posture;
 use App\Enums\TurnMode;
 use App\Enums\TurnSection;
@@ -128,6 +129,7 @@ class MakeResidentDecision
             userAvailable: $busyWith === null,
             userInSight: $residentLayout->sharesRoom($residentPoint, $positions['user'] ?? null),
             recall: fn () => $this->recallResidentMemory->handle($assistant, $session->worldUser->user),
+            picked: $assistant->toolNames(),
         );
         $tools = $toolbox->idleTools();
         if (in_array($residentActivity['activity']['id'] ?? null, $resident->makesItemsAt(), true) && $this->imageGenerationService->isAvailableFor($assistantUser)) {
@@ -226,7 +228,7 @@ class MakeResidentDecision
             'zone_id' => $zoneId,
         ]);
 
-        $message = $line !== '' ? $conversation->messages()->create(['role' => 'assistant', 'source' => 'idle', 'content' => $line, 'expression' => Message::expressionFrom($parsed, $action === null ? null : Arr::except($action, ['expression']))]) : null;
+        $message = $line !== '' ? $conversation->messages()->create(['role' => 'assistant', 'source' => MessageSource::Idle, 'content' => $line, 'expression' => Message::expressionFrom($parsed, $action === null ? null : Arr::except($action, ['expression'])), 'usage' => $result->usage]) : null;
 
         return [
             'line' => $line,

@@ -13,6 +13,9 @@ use App\Http\Controllers\Api\Assistants\AssistantController;
 use App\Http\Controllers\Api\Assistants\AssistantDiscordChannelController;
 use App\Http\Controllers\Api\Assistants\AssistantEmotionController;
 use App\Http\Controllers\Api\Assistants\AssistantImageController;
+use App\Http\Controllers\Api\Assistants\AssistantMcpServerActionController;
+use App\Http\Controllers\Api\Assistants\AssistantMcpServerController;
+use App\Http\Controllers\Api\Assistants\AssistantMcpServerToolController;
 use App\Http\Controllers\Api\Assistants\AssistantMemoryPromptController;
 use App\Http\Controllers\Api\Assistants\AssistantPoseAnimationController;
 use App\Http\Controllers\Api\Assistants\AssistantPoseController;
@@ -21,6 +24,7 @@ use App\Http\Controllers\Api\Assistants\AssistantVrmController;
 use App\Http\Controllers\Api\Assistants\AssistantVrmLodController;
 use App\Http\Controllers\Api\Assistants\AvatarBackgroundController;
 use App\Http\Controllers\Api\Assistants\EmotionController;
+use App\Http\Controllers\Api\Assistants\ToolController;
 use App\Http\Controllers\Api\Chat\ChatMessageController;
 use App\Http\Controllers\Api\Chat\DiscordMessageController;
 use App\Http\Controllers\Api\Chat\VoiceController;
@@ -28,7 +32,17 @@ use App\Http\Controllers\Api\Conversations\AgentProgressController;
 use App\Http\Controllers\Api\Conversations\ConversationBrowserController;
 use App\Http\Controllers\Api\Conversations\ConversationController;
 use App\Http\Controllers\Api\Conversations\ConversationMemoryController;
+use App\Http\Controllers\Api\Conversations\ReportExportController;
+use App\Http\Controllers\Api\Conversations\SourceController;
+use App\Http\Controllers\Api\Conversations\SubagentController;
 use App\Http\Controllers\Api\DiscordController;
+use App\Http\Controllers\Api\DocumentController;
+use App\Http\Controllers\Api\DraftController;
+use App\Http\Controllers\Api\Mcp\McpServerCapabilityController;
+use App\Http\Controllers\Api\Mcp\McpServerController;
+use App\Http\Controllers\Api\Mcp\McpServerRoleController;
+use App\Http\Controllers\Api\Mcp\McpServerRolePermissionController;
+use App\Http\Controllers\Api\Mcp\McpServerToolController;
 use App\Http\Controllers\Api\SettingsController;
 use App\Http\Controllers\Api\World\Activities\ActivityTermsController;
 use App\Http\Controllers\Api\World\Activities\ActivityUseController;
@@ -77,6 +91,8 @@ use Illuminate\Support\Facades\Route;
 Route::middleware('auth:sanctum')->group(function () {
     Route::get('/user', fn (Request $request) => $request->user())->name('user.show');
 
+    Route::get('/tools', [ToolController::class, 'index'])->name('tools.index');
+
     Route::get('/assistants', [AssistantController::class, 'index'])->name('assistants.index');
     Route::post('/assistants', [AssistantController::class, 'store'])->name('assistants.store');
     Route::get('/assistants/{assistant}', [AssistantController::class, 'show'])->name('assistants.show');
@@ -88,6 +104,15 @@ Route::middleware('auth:sanctum')->group(function () {
     Route::delete('/assistants/{assistant}/vrm/lod', [AssistantVrmLodController::class, 'destroy'])->name('assistants.vrm.lod.destroy');
     Route::post('/assistants/{assistant}/image', [AssistantImageController::class, 'store'])->name('assistants.image.store');
     Route::delete('/assistants/{assistant}/image', [AssistantImageController::class, 'destroy'])->name('assistants.image.destroy');
+    Route::get('/assistants/{assistant}/mcp-servers', [AssistantMcpServerController::class, 'index'])->name('assistants.mcp-servers.index');
+    Route::get('/assistants/{assistant}/mcp-servers/{mcpServer}', [AssistantMcpServerController::class, 'show'])->name('assistants.mcp-servers.show');
+    Route::put('/assistants/{assistant}/mcp-servers/{mcpServer}', [AssistantMcpServerController::class, 'update'])->name('assistants.mcp-servers.update');
+    Route::delete('/assistants/{assistant}/mcp-servers/{mcpServer}', [AssistantMcpServerController::class, 'destroy'])->name('assistants.mcp-servers.destroy');
+    Route::get('/assistants/{assistant}/mcp-servers/{mcpServer}/tools', [AssistantMcpServerToolController::class, 'index'])->name('assistants.mcp-servers.tools.index');
+    Route::put('/assistants/{assistant}/mcp-servers/{mcpServer}/tools', [AssistantMcpServerToolController::class, 'update'])->name('assistants.mcp-servers.tools.update');
+    Route::get('/assistants/{assistant}/mcp-servers/{mcpServer}/actions', [AssistantMcpServerActionController::class, 'index'])->name('assistants.mcp-servers.actions.index');
+    Route::get('/assistants/{assistant}/mcp-servers/{mcpServer}/actions/{action}/rows', [AssistantMcpServerActionController::class, 'rows'])->name('assistants.mcp-servers.actions.rows');
+    Route::post('/assistants/{assistant}/mcp-servers/{mcpServer}/actions/{action}/answer', [AssistantMcpServerActionController::class, 'answer'])->name('assistants.mcp-servers.actions.answer');
 
     Route::apiResource('worlds', WorldController::class);
     Route::post('/worlds/{world}/card-image', [WorldImageController::class, 'storeCard'])->name('worlds.image.card.store');
@@ -232,6 +257,15 @@ Route::middleware('auth:sanctum')->group(function () {
         Route::delete('/conversations/{conversation}', [ConversationController::class, 'destroy'])->name('conversations.destroy');
         Route::patch('/conversations/{conversation}', [ConversationController::class, 'update'])->name('conversations.update');
         Route::get('/conversations/{conversation}/agent-progress', [AgentProgressController::class, 'show'])->name('conversations.agent-progress');
+        Route::get('/conversations/{conversation}/subagent-runs/{run}', [SubagentController::class, 'index'])->whereUuid('run')->name('conversations.subagents.index');
+        Route::post('/conversations/{conversation}/subagents/{subagent}/stop', [SubagentController::class, 'stop'])->name('conversations.subagents.stop');
+        Route::post('/conversations/{conversation}/subagents/{subagent}/resume', [SubagentController::class, 'resume'])->name('conversations.subagents.resume');
+        Route::post('/conversations/{conversation}/subagents/{subagent}/finish', [SubagentController::class, 'finish'])->name('conversations.subagents.finish');
+        Route::post('/conversations/{conversation}/messages/{message}/report-export', [ReportExportController::class, 'store'])->name('conversations.reportExports.store');
+        Route::get('/conversations/{conversation}/report-exports/{reportExport}', [ReportExportController::class, 'show'])->name('conversations.reportExports.show');
+        Route::get('/conversations/{conversation}/report-exports/{reportExport}/download', [ReportExportController::class, 'download'])->name('conversations.reportExports.download');
+        Route::post('/conversations/{conversation}/report-exports/{reportExport}/retry', [ReportExportController::class, 'retry'])->name('conversations.reportExports.retry');
+        Route::get('/conversations/{conversation}/sources/{source}', [SourceController::class, 'show'])->name('conversations.sources.show');
         Route::get('/conversations/{conversation}/avatar-background', [AvatarBackgroundController::class, 'show'])->name('conversations.avatar-background');
         Route::get('/conversations/{conversation}/memory', [ConversationMemoryController::class, 'show'])->name('memory.show');
         Route::put('/conversations/{conversation}/memory', [ConversationMemoryController::class, 'update'])->name('memory.update');
@@ -279,11 +313,23 @@ Route::middleware('auth:sanctum')->group(function () {
         Route::apiResource("{$type}-providers.models", $modelController)->only(['store', 'update', 'destroy'])->names("{$type}-models")->parameters(["{$type}-providers" => 'provider']);
     }
 
+    Route::apiResource('mcp-servers', McpServerController::class)->except('show')->parameters(['mcp-servers' => 'mcpServer']);
+    Route::post('/mcp-servers/capabilities', [McpServerCapabilityController::class, 'index'])->name('mcp-servers.capabilities.load');
+    Route::post('/mcp-servers/tools', [McpServerToolController::class, 'index'])->name('mcp-servers.tools.load');
+    Route::post('/mcp-servers/roles', [McpServerRoleController::class, 'index'])->name('mcp-servers.roles.load');
+    Route::post('/mcp-servers/roles/{role}/permissions', [McpServerRolePermissionController::class, 'index'])->name('mcp-servers.roles.permissions.load');
+
     Route::get('/archives', [ArchiveController::class, 'index'])->name('archives.index');
     Route::get('/archives/{archive}', [ArchiveController::class, 'show'])->name('archives.show');
     Route::get('/archives/{archive}/export', [ArchiveController::class, 'export'])->name('archives.export');
     Route::get('/archives/{archive}/search', [ArchiveController::class, 'search'])->name('archives.search');
     Route::post('/archives', [ArchiveController::class, 'store'])->name('archives.store');
     Route::put('/archives/{archive}', [ArchiveController::class, 'update'])->name('archives.update');
+    Route::delete('/archives/{archive}', [ArchiveController::class, 'destroy'])->name('archives.destroy');
+    Route::put('/archives/{archive}/drafting-model', [ArchiveController::class, 'updateDraftingModel'])->name('archives.drafting-model.update');
+    Route::post('/archives/{archive}/drafts', [DraftController::class, 'storeAll'])->name('archives.drafts.store');
+    Route::apiResource('archives.documents', DocumentController::class)->only(['index', 'show', 'store', 'destroy']);
+    Route::apiResource('archives.documents.drafts', DraftController::class)->only(['index', 'store', 'destroy']);
+    Route::post('/archives/{archive}/documents/{document}/drafts/{draft}/accept', [DraftController::class, 'accept'])->name('archives.documents.drafts.accept');
 
 });

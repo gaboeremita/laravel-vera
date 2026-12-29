@@ -1,17 +1,22 @@
 import { useState } from 'react';
 import { route } from 'ziggy-js';
 import { api, ensureOk, readJson, toFormData } from '../../../utils/api.js';
+import { previewUrlOf } from '../../../utils/imagePreview.js';
 import { reportChange } from '../../../utils/reportChange.js';
 import Accordion from '../../common/Accordion.jsx';
 import { DeleteConfirmation } from '../../common/ConfirmationModal.jsx';
-import { FormActions, NumberField, SelectField, TextAreaField, TextField } from '../../common/FormFields.jsx';
-import Toggle from '../../common/Toggle.jsx';
+import { FormActions } from '../../common/FormButtons.jsx';
+import NumberField from '../../common/fields/NumberField.jsx';
+import SelectField from '../../common/fields/SelectField.jsx';
+import TextAreaField from '../../common/fields/TextAreaField.jsx';
+import TextField from '../../common/fields/TextField.jsx';
+import Toggle from '../../common/fields/Toggle.jsx';
 import ArchiveEntrySelect from '../../archives/ArchiveEntrySelect.jsx';
 import FactSelect from '../facts/FactSelect.jsx';
 import ItemListField from './ItemListField.jsx';
 import ItemThumb from './ItemThumb.jsx';
 import UnlimitedAmountInput from './UnlimitedAmountInput.jsx';
-import { ImageUploadField } from '../../common/UploadFields.jsx';
+import { ImageUploadField } from '../../common/fields/UploadFields.jsx';
 import SoundUploadField from './SoundUploadField.jsx';
 import { FIELD_LABEL } from '../../../utils/formFieldStyles.js';
 
@@ -182,7 +187,7 @@ function NewItem({ worldId, items, facts, archiveEntries, residents, onCreated, 
 			<p className="text-accent text-[0.65rem] tracking-[0.15em]">NEW ITEM</p>
 			<div className="flex gap-5 items-start">
 				<div className="space-y-4">
-					<ImageUploadField label="Image" hint="optional" previewUrl={image?.previewUrl ?? null} onUpload={(file) => setImage({ file, previewUrl: URL.createObjectURL(file) })} />
+					<ImageUploadField label="Image" hint="optional" previewUrl={image?.previewUrl ?? null} onUpload={(file) => setImage({ file, previewUrl: previewUrlOf(file) })} />
 					<SoundUploadField sound={sound} isUploading={false} onPick={(file) => setSound({ file, previewUrl: URL.createObjectURL(file) })} onRemove={() => setSound(null)} onError={(message) => addToast(message, 'error')} />
 				</div>
 				<div className="flex-1 min-w-0">

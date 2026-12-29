@@ -1,4 +1,4 @@
-import veraAvatar from '../../../images/vera-avatar.png';
+import ActivityLine from './ActivityLine.jsx';
 
 export default function MessageVideo({ video }) {
     if (video.status === 'completed' && video.url) {
@@ -22,14 +22,8 @@ export default function MessageVideo({ video }) {
     }
 
     return (
-        <span className="mt-1 mb-2 flex items-center gap-2">
-            <span className="thinking w-4 h-4 inline-block">
-                <img src={veraAvatar} alt="" aria-hidden="true" className="w-full h-full object-contain" />
-                <img src={veraAvatar} alt="" aria-hidden="true" className="depth absolute inset-0 w-full h-full object-contain" />
-            </span>
-            <span className="thinking-label text-sm">
-                {video.status === 'generating' ? 'Generating video…' : 'Queued…'}
-            </span>
-        </span>
+        <div className="mt-1 mb-2">
+            <ActivityLine>{video.status === 'generating' ? 'Generating video…' : 'Queued…'}</ActivityLine>
+        </div>
     );
 }

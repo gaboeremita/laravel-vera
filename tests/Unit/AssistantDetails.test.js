@@ -13,8 +13,10 @@ const savedAssistant = {
 	body: 'humanoid',
 	hovers: true,
 	shimmers: false,
+	shows_sources: true,
 	agent_config: { termRules: { section: 'Terms', markTerms: true, swapInvariant: false, highlightMissing: false } },
 	sentimentDefinitions: [],
+	tools: ['ask_user', 'go_to'],
 };
 
 test('a saved assistant can be edited and saved again with everything but its body, which is fixed when it is created', () => {

@@ -29,7 +29,7 @@ class ConversationBrowserController extends Controller
 
     public function show(Request $request, int $conversation): ConversationTranscriptResource
     {
-        $model = Conversation::visibleTo($request->user())->with('messages')->findOrFail($conversation);
+        $model = Conversation::visibleTo($request->user())->with(['messages' => fn ($query) => $query->shownToUser()])->findOrFail($conversation);
 
         return new ConversationTranscriptResource($model);
     }

@@ -2,6 +2,7 @@
 
 use App\Models\Ai\AiModel;
 use App\Models\Ai\AiProvider;
+use App\Models\Mcp\McpServer;
 use App\Services\LlmProviders\AnthropicProvider;
 use App\Services\LlmProviders\GenericProvider;
 use Illuminate\Foundation\Testing\RefreshDatabase;
@@ -37,4 +38,20 @@ test('an anthropic provider replays empty tool input as a JSON object', function
     AnthropicProvider::fromModel($aiModel)->chat(argumentlessToolCallHistory());
 
     Http::assertSent(fn ($request) => str_contains($request->body(), '"input":{}'));
+});
+
+it("gives the model an MCP server's tool without arguments with its properties as a JSON object", function () {
+    [$user, $assistant, $conversation] = setUpAgentAssistant();
+    $server = McpServer::factory()->for($user)->create(['name' => 'Office', 'url' => 'https://fake-mcp.test/mcp', 'capabilities' => ['tools' => []]]);
+    $server->assistantMcpServers()->create(['assistant_id' => $assistant->id])->tools()->create(['name' => 'list_measures']);
+    fakeMcpServer($server->url, ['tools' => []], ['list_measures']);
+    fakeTurn(finalAnswerResponse('Hi.'));
+
+    $this->actingAs($user)->postJson(route('conversations.sendMessage', ['assistant' => $assistant->id, 'conversation' => $conversation->id]), ['message' => ['content' => 'Hello']])->assertSuccessful();
+
+    Http::assertSent(function ($request) {
+        $tool = collect(json_decode($request->body())->tools ?? [])->firstWhere('function.name', 'office__list_measures');
+
+        return $tool !== null && $tool->function->parameters->properties == new stdClass;
+    });
 });

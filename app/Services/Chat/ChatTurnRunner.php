@@ -3,17 +3,20 @@
 namespace App\Services\Chat;
 
 use App\Actions\Conversations\ComposeChatRequest;
+use App\Actions\Reports\RequestReportExport;
 use App\Actions\TermRules\MarkTermRules;
 use App\Actions\Voice\SynthesizeSpeech;
 use App\Contracts\SteerableTtsProvider;
 use App\DTOs\ChatTurnContext;
 use App\DTOs\ChatTurnReply;
 use App\DTOs\IncomingChatMessage;
+use App\DTOs\RunAllowance;
 use App\DTOs\SynthesizedSpeech;
 use App\Enums\ReplyDelivery;
 use App\Enums\TurnMode;
 use App\Models\Assistants\Sentiment;
 use App\Models\Conversations\Message;
+use App\Services\Chat\Channels\WebChat;
 use App\Services\Chat\Prompt\ChatPromptBuilder;
 use App\Services\Chat\Tools\ChatToolset;
 use App\Services\LlmProviders\LlmManager;
@@ -40,6 +43,7 @@ class ChatTurnRunner
         private readonly TtsManager $ttsManager,
         private readonly LlmResponseTagParser $tagParser,
         private readonly SynthesizeSpeech $synthesizeSpeech,
+        private readonly RequestReportExport $reportExports,
     ) {}
 
     public function run(IncomingChatMessage $message): ChatTurnReply
@@ -59,6 +63,9 @@ class ChatTurnRunner
             ]),
             $message->conversation,
             $toolset->tools,
+            new RunAllowance(isLongTask: $message->continuation !== null, deadline: $message->continuation?->deadline),
+            $message->openingCall,
+            LiveReply::for($turn, $toolset->tools, $marked),
         );
 
         $content = $marked?->restore($result->content) ?? $result->content;
@@ -68,14 +75,23 @@ class ChatTurnRunner
         $showsExpressions = $message->channel->showsExpressions();
         $action = $toolset->chosenAction();
 
+        $incomplete = $result->limitReached === null
+            ? ''
+            : "\n\n*Stopped after using {$result->limitReached->used(count($result->toolCalls))}. This answer is incomplete. Send a message to continue.*";
+
         $reply = $this->storeAssistantReply->handle($message->conversation, [
-            'content' => $showsExpressions ? $content : $parsed['content'],
+            'content' => ($showsExpressions ? $content : $parsed['content']).$incomplete,
             'thinking' => $result->thinking,
             'tool_calls' => $result->toolCalls,
+            'usage' => $result->usage,
+            'limit_reached' => $result->limitReached,
             'expression' => Message::expressionFrom($showsExpressions ? $parsed : ['emotion' => 'neutral', ...array_filter($parsed, fn (mixed $value) => $value !== null)], $action),
         ]);
 
         $outcome = $toolset->outcome($turn, $content);
+        $reportExport = $message->channel instanceof WebChat && $turn->world() === null
+            ? $this->reportExports->complete($turn->reportQuestion(), $reply)
+            : null;
         [$speech, $speechError] = $this->speak($turn, $parsed['content'], $ttsInstructions);
 
         return new ChatTurnReply(
@@ -93,6 +109,9 @@ class ChatTurnRunner
             speechError: $speechError,
             details: [
                 ...$outcome,
+                ...($reportExport !== null ? ['userMessageId' => $turn->userMessage->id, 'reportExport' => $reportExport->payload()] : []),
+                ...($reportExport?->report_message_id === $reply->id ? ['assistantMessageId' => $reply->id] : []),
+                'limit_reached' => $result->limitReached,
                 ...($marked !== null && $marked->matches !== [] && $turn->assistant->termRuleSettings()['highlightMissing'] ? ['missingTerms' => $marked->missingTerms($content)] : []),
             ],
         );

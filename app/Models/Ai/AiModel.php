@@ -7,7 +7,7 @@ use Illuminate\Database\Eloquent\Attributes\Fillable;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 
-#[Fillable(['provider_id', 'name', 'endpoint', 'thinking_key', 'prompt', 'config', 'additional_config', 'supports_tools', 'cache_marks', 'conversation_key_field'])]
+#[Fillable(['provider_id', 'name', 'endpoint', 'thinking_key', 'prompt', 'config', 'additional_config', 'supports_tools', 'cache_marks', 'conversation_key_field', 'context_size'])]
 class AiModel extends ProviderModel
 {
     /** @use HasFactory<AiModelFactory> */

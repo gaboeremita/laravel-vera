@@ -1,4 +1,4 @@
-import { SaveButton } from '../common/FormFields.jsx';
+import { SaveButton } from '../common/FormButtons.jsx';
 import PromptEditor from './PromptEditor.jsx';
 
 /**

@@ -44,6 +44,7 @@ class ChangeBackgroundCommand implements ChatCommand
             $reaction->message->content,
             userContent: $userMessage->content,
             expression: $reaction->expression,
+            usage: $reaction->message->usage,
         );
     }
 }

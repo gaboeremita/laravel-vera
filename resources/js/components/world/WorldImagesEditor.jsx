@@ -1,9 +1,10 @@
 import { useState } from 'react';
 import { route } from 'ziggy-js';
 import { api, readJson, toFormData } from '../../utils/api.js';
+import { previewUrlOf } from '../../utils/imagePreview.js';
 import { reportChange } from '../../utils/reportChange.js';
 import { FIELD_LABEL } from '../../utils/formFieldStyles.js';
-import { ImageUploadField } from '../common/UploadFields.jsx';
+import { ImageUploadField } from '../common/fields/UploadFields.jsx';
 
 export default function WorldImagesEditor({ routePrefix, routeParams, cardImageUrl, portraitImageUrl, addToast }) {
 	const [cardPreview, setCardPreview] = useState(cardImageUrl ?? null);
@@ -13,7 +14,7 @@ export default function WorldImagesEditor({ routePrefix, routeParams, cardImageU
 
 	const upload = (routeName, image, setPreview, setIsBusy, label) => reportChange(addToast, { success: `${label} image updated`, failure: `Failed to upload ${label.toLowerCase()} image`, setIsBusy }, async () => {
 		await readJson(await api.postForm(route(routeName, routeParams), toFormData({ image })));
-		setPreview(URL.createObjectURL(image));
+		setPreview(previewUrlOf(image));
 	});
 
 	return (

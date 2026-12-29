@@ -1,4 +1,6 @@
-import { CheckboxField, TextField } from '../common/FormFields.jsx';
+import CheckboxField from '../common/fields/CheckboxField.jsx';
+import NumberField from '../common/fields/NumberField.jsx';
+import TextField from '../common/fields/TextField.jsx';
 
 export default function LlmModelFields({ model, onUpdate }) {
 	return (
@@ -18,6 +20,14 @@ export default function LlmModelFields({ model, onUpdate }) {
 				value={model.conversation_key_field}
 				onChange={(field) => onUpdate({ conversation_key_field: field })}
 				placeholder="e.g. session_id, prompt_cache_key"
+			/>
+			<NumberField
+				label="Context size in tokens"
+				hint="optional: makes room in long conversations by leaving out old tool results"
+				value={model.context_size}
+				onChange={(size) => onUpdate({ context_size: size })}
+				min="1000"
+				placeholder="e.g. 200000"
 			/>
 		</>
 	);

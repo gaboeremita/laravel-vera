@@ -3,20 +3,29 @@ import useServerData from '../../hooks/useServerData.js';
 import { api, readJson } from '../../utils/api.js';
 import { FIELD_LABEL } from '../../utils/formFieldStyles.js';
 import ModelVoiceFields from '../ai/ModelVoiceFields.jsx';
-import { SelectField, TextAreaField, TextField } from '../common/FormFields.jsx';
+import ToolModelSelect from '../ai/ToolModelSelect.jsx';
+import CheckboxField from '../common/fields/CheckboxField.jsx';
+import SelectField from '../common/fields/SelectField.jsx';
+import TextAreaField from '../common/fields/TextAreaField.jsx';
+import TextField from '../common/fields/TextField.jsx';
+import ToolsSection from '../tools/ToolsSection.jsx';
 import SentimentsEditor from './SentimentsEditor.jsx';
 import TermRuleSettings from './TermRuleSettings.jsx';
+
+const NOT_CONNECTED = [];
 
 const loadArchives = async () => readJson(await api.get(route('archives.index')));
 
 /**
- * What an assistant or NPC is: their name, texts, archive, models and how they
- * are shown. `onChange` gets the details that changed. A new NPC gets its
+ * What an assistant or NPC is: their name, texts, archive, models, tools and
+ * how they are shown. `onChange` gets the details that changed. A new NPC gets its
  * slug, opening message, mode and kind of portrait without being asked, and
  * chooses its body, which can't change later. `promptSections` are offered to
- * the term rules.
+ * the term rules. `onChange` also takes a function of the current details.
+ * A saved assistant comes with its `assistantId` and, in `connectedMcpServerIds`,
+ * the MCP servers it is connected to now.
  */
-export default function AssistantFields({ details, onChange, isNpc, isNew, modelVoice, onModelVoiceChange, promptSections, addToast }) {
+export default function AssistantFields({ details, onChange, isNpc, isNew, modelVoice, onModelVoiceChange, promptSections, assistantId = null, connectedMcpServerIds = NOT_CONNECTED, addToast }) {
 	const { data: archives } = useServerData(loadArchives, { initial: [], failure: 'Failed to load the archives', addToast });
 	const isNewNpc = isNpc && isNew;
 	const set = (field) => (value) => onChange({ [field]: value });
@@ -49,8 +58,21 @@ export default function AssistantFields({ details, onChange, isNpc, isNew, model
 				</SelectField>
 			)}
 
+			<ToolsSection details={details} onChange={onChange} isNpc={isNpc} assistantId={assistantId} connectedMcpServerIds={connectedMcpServerIds} addToast={addToast} />
+
+			{details.mode === 'agent' && details.tools?.includes('start_subagents') && (
+				<ToolModelSelect
+					label="Model for subagents"
+					hint="(every subagent runs on it, and the reviewer runs on the assistant's own model)"
+					emptyLabel="— The assistant's own model —"
+					value={modelVoice.subagentsModelId}
+					onChange={(subagentsModelId) => onModelVoiceChange({ subagentsModelId })}
+				/>
+			)}
+
 			{!isNpc && (
 				<>
+					<CheckboxField label="Show sources" checked={details.showsSources} onChange={set('showsSources')} />
 					<TermRuleSettings sections={promptSections} value={details.termRules} onChange={set('termRules')} />
 					<div className="space-y-2">
 						<p className={FIELD_LABEL}>Sentiments</p>

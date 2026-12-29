@@ -14,14 +14,13 @@ const VAD_ASSET_PATH = '/vendor/vad/';
 export function useVoiceMode({ assistantId, onWords, addToast }) {
 	const [isListening, setIsListening] = useState(false);
 	const [isSpeaking, setIsSpeaking] = useState(false);
-	const [isTranscribing, setIsTranscribing] = useState(false);
-	const vadRef = useRef(null);
+	const [waitingPhrases, setWaitingPhrases] = useState(0);
+	const sessionRef = useRef(null);
+	const transcriptions = useRef(Promise.resolve());
 	// MicVAD keeps the callback it is started with, so it calls the latest one through this ref.
 	const latest = useRef(null);
 
-	const handleSpeech = async (audio) => {
-		setIsSpeaking(false);
-		setIsTranscribing(true);
+	const transcribe = async (audio) => {
 		try {
 			const recording = new Blob([window.vad.utils.encodeWAV(audio)], { type: 'audio/wav' });
 			const words = await transcribeSpeech(assistantId, recording);
@@ -29,8 +28,14 @@ export function useVoiceMode({ assistantId, onWords, addToast }) {
 		} catch (error) {
 			addToast(error.message || 'Failed to transcribe audio', 'error');
 		} finally {
-			setIsTranscribing(false);
+			setWaitingPhrases((count) => count - 1);
 		}
+	};
+	// One at a time, so a short phrase never overtakes the long one before it.
+	const handleSpeech = (audio) => {
+		setIsSpeaking(false);
+		setWaitingPhrases((count) => count + 1);
+		transcriptions.current = transcriptions.current.then(() => transcribe(audio));
 	};
 
 	useEffect(() => {
@@ -38,30 +43,40 @@ export function useVoiceMode({ assistantId, onWords, addToast }) {
 	});
 
 	const start = async () => {
-		if (vadRef.current) return;
+		if (sessionRef.current) return;
+		const session = { detector: null };
+		const isCurrent = () => sessionRef.current === session;
+		sessionRef.current = session;
 		try {
 			if (!window.vad) throw new Error('Voice detection failed to load');
-			vadRef.current = await window.vad.MicVAD.new({
+			const detector = await window.vad.MicVAD.new({
 				baseAssetPath: VAD_ASSET_PATH,
 				onnxWASMBasePath: VAD_ASSET_PATH,
 				onSpeechStart: () => setIsSpeaking(true),
 				onVADMisfire: () => setIsSpeaking(false),
-				onSpeechEnd: (audio) => void latest.current.handleSpeech(audio),
+				onSpeechEnd: (audio) => latest.current.handleSpeech(audio),
 			});
-			vadRef.current.start();
+			if (!isCurrent()) {
+				void detector.destroy();
+				return;
+			}
+			session.detector = detector;
+			void detector.start();
 			setIsListening(true);
 		} catch (error) {
+			if (!isCurrent()) return;
+			sessionRef.current = null;
 			addToast(error.message || 'Microphone access denied', 'error');
 		}
 	};
 
 	const stop = useCallback(() => {
-		vadRef.current?.destroy();
-		vadRef.current = null;
+		void sessionRef.current?.detector?.destroy();
+		sessionRef.current = null;
 		setIsListening(false);
 		setIsSpeaking(false);
 	}, []);
 	useEffect(() => stop, [stop]);
 
-	return { isListening, isSpeaking, isTranscribing, toggle: isListening ? stop : start };
+	return { isListening, isSpeaking, isTranscribing: waitingPhrases > 0, stop, toggle: isListening ? stop : start };
 }

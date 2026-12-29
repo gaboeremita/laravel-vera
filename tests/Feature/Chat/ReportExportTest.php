@@ -1,0 +1,223 @@
+<?php
+
+use App\DTOs\IncomingChatMessage;
+use App\DTOs\SubagentContinuation;
+use App\Enums\ReportExportStatus;
+use App\Enums\SubagentKind;
+use App\Jobs\GenerateReportPdf;
+use App\Models\Conversations\Conversation;
+use App\Models\Conversations\ReportExport;
+use App\Services\Chat\Channels\WebChat;
+use App\Services\Chat\ChatTurnRunner;
+use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Process\PendingProcess;
+use Illuminate\Support\Facades\Http;
+use Illuminate\Support\Facades\Process;
+use Illuminate\Support\Facades\Queue;
+use Illuminate\Support\Facades\Storage;
+
+uses(RefreshDatabase::class);
+
+it('exports the report requested in natural language after replacing the progress text', function () {
+    [$user, $assistant, $conversation] = setUpAgentAssistant();
+    Queue::fake([GenerateReportPdf::class]);
+    $request = toolCallResponse('call_1', 'export_report_pdf', ['mode' => 'new']);
+    $request['choices'][0]['message']['content'] = 'I am checking the sales.';
+    $report = "# Sales\n\n> A verbatim quotation.";
+    fakeTurn($request, toolCallResponse('call_2', 'deliver_report', ['report' => $report]));
+
+    $this->actingAs($user)->postJson(route('conversations.sendMessage', ['assistant' => $assistant, 'conversation' => $conversation]), [
+        'message' => ['content' => 'Write a sales report and export it to PDF.'],
+    ])->assertOk()->assertJsonPath('content', $report)->assertJsonPath('reportExport.status', 'queued');
+
+    $export = ReportExport::sole();
+    expect($export->reportMessage->content)->toBe($report);
+    Queue::assertPushed(GenerateReportPdf::class, fn ($job) => $job->exportId === $export->id);
+});
+
+it('opens a PDF request from a slash command with a report brief', function () {
+    [$user, $assistant, $conversation] = setUpAgentAssistant();
+    Queue::fake([GenerateReportPdf::class]);
+    fakeTurn(finalAnswerResponse("# Sales\n\nThe quarter improved."));
+
+    $this->actingAs($user)->postJson(route('conversations.sendMessage', ['assistant' => $assistant, 'conversation' => $conversation]), [
+        'message' => ['content' => '/export-pdf last quarter sales by region'],
+    ])->assertOk()->assertJsonPath('reportExport.title', 'Sales');
+
+    expect(ReportExport::sole()->reportMessage->content)->toContain('The quarter improved.');
+    Queue::assertPushed(GenerateReportPdf::class);
+});
+
+it('carries the requested export to its subagent continuation without attaching it to another report', function () {
+    [$user, $assistant, $conversation] = setUpAgentAssistant();
+    Queue::fake([GenerateReportPdf::class]);
+    fakeTurn(
+        toolCallResponse('call_1', 'export_report_pdf', ['mode' => 'new']),
+        finalAnswerResponse('I am waiting for the findings.'),
+        finalAnswerResponse("# Unrelated report\n\nUnrelated."),
+        finalAnswerResponse("# Continued report\n\nFindings reviewed."),
+    );
+    $url = route('conversations.sendMessage', ['assistant' => $assistant, 'conversation' => $conversation]);
+    $this->actingAs($user)->postJson($url, ['message' => ['content' => 'Write and export the company report.']])
+        ->assertJsonPath('reportExport.status', 'waiting_for_report');
+
+    $export = ReportExport::sole();
+    $question = $conversation->messages()->findOrFail($export->request_message_id);
+    $this->actingAs($user)->postJson($url, ['message' => ['content' => 'Write an unrelated report.']])->assertOk();
+    expect($export->refresh()->report_message_id)->toBeNull();
+
+    app(ChatTurnRunner::class)->run(new IncomingChatMessage(
+        channel: app(WebChat::class),
+        assistantUser: $conversation->assistantUser(),
+        conversation: $conversation,
+        content: 'Here are the findings.',
+        continuation: new SubagentContinuation($question, SubagentKind::Researcher, now()->addMinute()),
+    ));
+
+    expect($export->refresh()->title)->toBe('Continued report');
+    expect(ReportExport::where('title', 'Unrelated report')->sole()->request_message_id)->toBeNull();
+    Queue::assertPushed(GenerateReportPdf::class, 2);
+
+    $this->getJson(route('conversations.show', ['assistant' => $assistant, 'conversation' => $conversation]))
+        ->assertJsonFragment(['id' => $export->report_message_id, 'isReport' => true, 'reportExport' => $export->payload()]);
+});
+
+it('downloads a saved report privately, shows its export after reload, and removes its file on deletion', function () {
+    [$user, $assistant, $conversation] = setUpAgentAssistant();
+    Storage::fake('local');
+    Storage::fake('public');
+    Storage::disk('public')->put('test-brand.svg', '<svg xmlns="http://www.w3.org/2000/svg"/>');
+    $settings = $conversation->assistantUser()->settings;
+    $settings->update(['data' => [...$settings->data, 'branding' => ['name' => 'Northwind', 'mainColor' => '#123456']]]);
+    $settings->brandLogos()->create(['role' => 'logo', 'disk' => 'public', 'path' => 'test-brand.svg', 'mime_type' => 'image/svg+xml', 'size' => 41]);
+    Http::fake();
+    Process::fake(['*' => Process::result(output: '%PDF-1.7 sample')]);
+
+    $delivered = $conversation->messages()->create([
+        'role' => 'assistant',
+        'content' => "[emotion: default]\n# Company report\n\n> Quotes stay intact.",
+        'tool_calls' => [['name' => 'deliver_report', 'result' => ['status' => 'delivered']]],
+    ]);
+    $conversation->messages()->create(['role' => 'assistant', 'content' => 'A later chat response.']);
+    $params = ['assistant' => $assistant, 'conversation' => $conversation];
+    $this->actingAs($user)->postJson(route('conversations.sendMessage', $params), [
+        'message' => ['content' => '/export-pdf'],
+    ])->assertOk()->assertJsonPath('content', null)->assertJsonPath('reportExport.title', 'Company report');
+    Http::assertNothingSent();
+    Process::assertRan(function (PendingProcess $process) use ($user, $delivered): bool {
+        $document = json_decode($process->input, true, flags: JSON_THROW_ON_ERROR);
+
+        return $document['markdown'] === "# Company report\n\n> Quotes stay intact."
+            && $document['preparedFor'] === $user->name && $document['writtenAt'] === $delivered->created_at->toJSON()
+            && $document['brand']['name'] === 'Northwind' && $document['brand']['mainColor'] === '#123456'
+            && str_starts_with($document['brand']['logo'], 'data:image/svg+xml;base64,');
+    });
+
+    $export = ReportExport::sole();
+    expect($export->report_message_id)->toBe($delivered->id);
+    expect($export->payload())->toMatchArray(['filename' => 'company-report.pdf', 'size' => Storage::disk('local')->size($export->path()), 'createdAt' => $export->updated_at->toJSON()]);
+    $download = route('conversations.reportExports.download', [...$params, 'reportExport' => $export]);
+    $this->get($download)->assertDownload('company-report.pdf');
+    $history = $this->getJson(route('conversations.show', $params))->assertOk()->json('messages');
+    expect(collect($history)->whereNotNull('reportExport')->pluck('id')->all())->toBe([$delivered->id])
+        ->and(collect($history)->firstWhere('id', $delivered->id)['reportExport'])->toBe($export->refresh()->payload());
+
+    $other = Conversation::factory()->forAssistantUser($conversation->assistantUser())->create();
+    $this->get(route('conversations.reportExports.download', [...$params, 'conversation' => $other, 'reportExport' => $export]))->assertNotFound();
+
+    $this->deleteJson(route('conversations.destroy', $params))->assertOk();
+    Storage::disk('local')->assertMissing($export->path());
+});
+
+it('leaves the finished report available when the renderer fails and allows retry', function () {
+    [$user, $assistant, $conversation] = setUpAgentAssistant();
+    Storage::fake('local');
+    Process::fake(['*' => Process::sequence()->push(Process::result(exitCode: 1, errorOutput: 'Renderer failed'))->push(Process::result(output: '%PDF-1.7 sample'))]);
+    $conversation->messages()->create([
+        'role' => 'assistant',
+        'content' => "# Sales\n\nThe finished report.",
+        'tool_calls' => [['name' => 'deliver_report', 'result' => ['status' => 'delivered']]],
+    ]);
+    $params = ['assistant' => $assistant, 'conversation' => $conversation];
+    $this->actingAs($user)->postJson(route('conversations.sendMessage', $params), ['message' => ['content' => '/export-pdf']])->assertOk();
+    $export = ReportExport::sole();
+    expect($export->status)->toBe(ReportExportStatus::Failed);
+    $this->getJson(route('conversations.show', $params))->assertJsonFragment(['content' => "# Sales\n\nThe finished report."]);
+
+    $this->postJson(route('conversations.reportExports.retry', [...$params, 'reportExport' => $export]))->assertOk();
+    expect($export->refresh()->status)->toBe(ReportExportStatus::Ready);
+});
+
+it('queues a PDF under the saved assistant report after normal report delivery', function () {
+    [$user, $assistant, $conversation] = setUpAgentAssistant();
+    Queue::fake([GenerateReportPdf::class]);
+    fakeTurn(finalAnswerResponse("# Report\n\nFinished."), finalAnswerResponse('A regular answer.'));
+    $params = ['assistant' => $assistant, 'conversation' => $conversation];
+
+    $result = $this->actingAs($user)->postJson(route('conversations.sendMessage', $params), [
+        'message' => ['content' => 'Write the report.'],
+    ])->assertOk()->assertJsonPath('reportExport.status', 'queued')->json();
+    $export = ReportExport::sole();
+    expect($result['assistantMessageId'])->toBe($export->report_message_id)
+        ->and($result['reportExport']['reportMessageId'])->toBe($export->report_message_id)
+        ->and($export->request_message_id)->toBeNull();
+
+    $this->postJson(route('conversations.sendMessage', $params), ['message' => ['content' => 'Quick follow-up.']])
+        ->assertOk()->assertJsonMissingPath('reportExport');
+    Queue::assertPushed(GenerateReportPdf::class, 1);
+});
+
+it('prepares an older report on click and reuses the same export across subsequent clicks and commands', function () {
+    [$user, $assistant, $conversation] = setUpAgentAssistant();
+    Queue::fake([GenerateReportPdf::class]);
+    Http::fake();
+    $ordinary = $conversation->messages()->create(['role' => 'assistant', 'content' => 'A regular reply.']);
+    $report = $conversation->messages()->create([
+        'role' => 'assistant',
+        'content' => "# Older report\n\nThe answer.",
+        'tool_calls' => [['name' => 'deliver_report', 'result' => ['status' => 'delivered']]],
+    ]);
+    $params = ['assistant' => $assistant, 'conversation' => $conversation];
+    $url = route('conversations.reportExports.store', [...$params, 'message' => $report]);
+
+    $history = $this->actingAs($user)->getJson(route('conversations.show', $params))->assertOk()->json('messages');
+    expect(collect($history)->firstWhere('id', $report->id))->toHaveKeys(['isReport', 'reportExport'])
+        ->and(collect($history)->firstWhere('id', $report->id)['reportExport'])->toBeNull()
+        ->and(collect($history)->firstWhere('id', $ordinary->id))->not->toHaveKey('isReport');
+    Queue::assertNothingPushed();
+
+    $record = $this->postJson($url)->assertOk()
+        ->assertJsonPath('reportMessageId', $report->id)
+        ->assertJsonPath('status', 'queued')->json();
+    $this->postJson($url)->assertOk()->assertJson($record);
+    $this->postJson(route('conversations.sendMessage', $params), ['message' => ['content' => '/export-pdf']])
+        ->assertOk()->assertJsonPath('reportExport.id', $record['id']);
+    $this->postJson(route('conversations.reportExports.store', [...$params, 'message' => $ordinary]))->assertNotFound();
+    $elsewhere = Conversation::factory()->forAssistantUser($conversation->assistantUser())->create();
+    $this->postJson(route('conversations.reportExports.store', [...$params, 'conversation' => $elsewhere, 'message' => $report]))->assertNotFound();
+    Http::assertNothingSent();
+    Queue::assertPushed(GenerateReportPdf::class, 1);
+    expect(ReportExport::sole()->id)->toBe($record['id']);
+});
+
+it('points a natural-language request for an existing report at the same PDF', function () {
+    [$user, $assistant, $conversation] = setUpAgentAssistant();
+    Queue::fake([GenerateReportPdf::class]);
+    $report = $conversation->messages()->create([
+        'role' => 'assistant',
+        'content' => "# Sales Review\n\nThe answer.",
+        'tool_calls' => [['name' => 'deliver_report', 'result' => ['status' => 'delivered']]],
+    ]);
+    $params = ['assistant' => $assistant, 'conversation' => $conversation];
+    $record = $this->actingAs($user)
+        ->postJson(route('conversations.reportExports.store', [...$params, 'message' => $report]))->assertOk()->json();
+    fakeTurn(toolCallResponse('call_1', 'export_report_pdf', ['mode' => 'title', 'title' => 'Sales Review']), finalAnswerResponse('The PDF is under the report.'));
+
+    $this->postJson(route('conversations.sendMessage', $params), [
+        'message' => ['content' => 'Export the Sales Review as PDF.'],
+    ])->assertOk()->assertJsonMissingPath('assistantMessageId')
+        ->assertJsonPath('reportExport.id', $record['id'])
+        ->assertJsonPath('reportExport.reportMessageId', $report->id);
+
+    Queue::assertPushed(GenerateReportPdf::class, 1);
+});

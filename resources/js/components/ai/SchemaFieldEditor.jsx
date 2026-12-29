@@ -1,7 +1,8 @@
 import { useState } from 'react';
 import { ExpandableContent, ExpandArrow } from '../common/Expandable.jsx';
-import { SelectField, TextField } from '../common/FormFields.jsx';
-import Toggle from '../common/Toggle.jsx';
+import SelectField from '../common/fields/SelectField.jsx';
+import TextField from '../common/fields/TextField.jsx';
+import Toggle from '../common/fields/Toggle.jsx';
 import { FIELD_INPUT, FIELD_LABEL } from '../../utils/formFieldStyles.js';
 import SchemaEditor from './SchemaEditor.jsx';
 

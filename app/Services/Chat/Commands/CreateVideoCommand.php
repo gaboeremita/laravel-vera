@@ -51,6 +51,7 @@ class CreateVideoCommand implements ChatCommand
             userContent: $userMessage->content,
             thinking: $described['description'],
             expression: $reaction->expression,
+            usage: $reaction->message->usage,
             video: $video->toChatPayload(),
         );
     }

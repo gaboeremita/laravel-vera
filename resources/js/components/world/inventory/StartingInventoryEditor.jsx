@@ -1,8 +1,8 @@
 import { useState } from 'react';
 import { X } from 'lucide-react';
 import ItemThumb from './ItemThumb.jsx';
-import { FormActions } from '../../common/FormFields.jsx';
-import Toggle from '../../common/Toggle.jsx';
+import { FormActions } from '../../common/FormButtons.jsx';
+import Toggle from '../../common/fields/Toggle.jsx';
 import UnlimitedAmountInput from './UnlimitedAmountInput.jsx';
 import { FIELD_INPUT, FIELD_LABEL } from '../../../utils/formFieldStyles.js';
 

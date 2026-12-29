@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import useExpressionRows from '../../hooks/useExpressionRows.js';
 import { DeleteConfirmation } from '../common/ConfirmationModal.jsx';
-import { CheckboxField } from '../common/FormFields.jsx';
+import CheckboxField from '../common/fields/CheckboxField.jsx';
 import { POSTURES } from '../world/residents/worldMotionPoses.js';
 import { AnimationField, BlendshapeRows, PoseAnimationField, SavePoseButton } from './PoseFields.jsx';
 

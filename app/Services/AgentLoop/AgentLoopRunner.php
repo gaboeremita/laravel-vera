@@ -3,45 +3,59 @@
 namespace App\Services\AgentLoop;
 
 use App\Contracts\AgentTool;
+use App\Contracts\EndsTurn;
+use App\Contracts\GivesWholeReply;
 use App\Contracts\LlmProvider;
+use App\Contracts\RecordsAgentRun;
+use App\Contracts\RequiredToFinish;
+use App\Contracts\StartsLongTask;
 use App\DTOs\LlmResponse;
 use App\DTOs\ModelRunResult;
+use App\DTOs\RunAllowance;
 use App\DTOs\ToolCallRequest;
+use App\Enums\RunLimit;
 use App\Models\Assistants\Assistant;
-use App\Models\Conversations\Conversation;
-use Illuminate\Support\Facades\Cache;
+use App\Prompts\AgentLoop\FewStepsLeftPrompt;
+use App\Prompts\AgentLoop\LimitReachedPrompt;
 use Illuminate\Support\Facades\Log;
 
 class AgentLoopRunner
 {
+    private const int FEW_STEPS = 5;
+
     /**
      * @param  AgentTool[]  $tools
      */
     public function __construct(
         private readonly LlmProvider $provider,
         private readonly array $tools,
+        private readonly ToolExecutor $executor = new ToolExecutor,
     ) {}
 
     /**
      * @param  array<int, array<string, mixed>>  $messages
+     * @param  ?ToolCallRequest  $openingCall  runs as the first step, in place of one the model chooses
      */
-    public function run(Assistant $assistant, array $messages, Conversation $conversation, ?string $conversationKey = null): ModelRunResult
+    public function run(Assistant $assistant, array $messages, RecordsAgentRun $recorder, RunAllowance $allowance = new RunAllowance, ?ToolCallRequest $openingCall = null): ModelRunResult
     {
-        $messages = $this->withToolUsageInstructions($messages);
-        $stepLimit = data_get($assistant->agent_config, 'step_limit', config('agent.step_limit'));
-        $maxConsecutiveFailures = config('agent.tool_retry_attempts');
+        $conversationKey = $recorder->providerSessionKey();
+        $messages = $allowance->usedSteps === 0 ? $this->withToolUsageInstructions($messages) : $messages;
         $toolDefinitions = $this->toolDefinitions();
+        $requiredTool = $this->requiredTool();
 
-        $consecutiveFailures = 0;
-        $step = 0;
+        $failures = [];
+        $step = $allowance->usedSteps;
         $toolCallsSummary = [];
         $thinkingSteps = [];
         $earlierReplies = [];
         $usage = [];
 
         try {
-            while ($step < $stepLimit) {
-                $response = $this->provider->chat($messages, tools: $toolDefinitions, conversationKey: $conversationKey);
+            while (($limit = $this->limitReached($step, $failures, $assistant, $allowance)) === null) {
+                $response = $openingCall !== null
+                    ? new LlmResponse('', toolCalls: [$openingCall])
+                    : $this->provider->chat($messages, tools: $toolDefinitions, conversationKey: $conversationKey);
+                $openingCall = null;
 
                 if ($response->usage !== null) {
                     $usage[] = $response->usage;
@@ -49,6 +63,19 @@ class AgentLoopRunner
 
                 if (filled($response->thinking)) {
                     $thinkingSteps[] = $response->thinking;
+                }
+
+                $response = $this->handedIn($response);
+
+                if ($response->isFinal() && $requiredTool !== null) {
+                    if (filled($response->content)) {
+                        $earlierReplies[] = $response->content;
+                        $messages[] = ['role' => 'assistant', 'content' => $response->content, 'thinking' => $response->thinking];
+                    }
+                    $messages[] = ['role' => 'user', 'content' => $requiredTool->reminder()];
+                    $failures[$requiredTool->name()] = ($failures[$requiredTool->name()] ?? 0) + 1;
+
+                    continue;
                 }
 
                 if ($response->isFinal()) {
@@ -71,68 +98,110 @@ class AgentLoopRunner
                 ];
 
                 foreach ($response->toolCalls as $toolCall) {
+                    if ($this->limitReached($step, $failures, $assistant, $allowance) !== null) {
+                        // Providers refuse a request that leaves a tool call without its result.
+                        $messages[] = $this->toolMessage($toolCall, ['error' => 'It did not run, because no steps or no time are left.']);
+
+                        continue;
+                    }
+
                     $step++;
-                    $this->writeProgress($conversation->id, "Calling tool: {$toolCall->name}");
+                    $recorder->beginToolCall($toolCall->name);
 
                     try {
-                        $result = $this->executeWithRetries($toolCall);
-                        $consecutiveFailures = 0;
+                        $result = $this->executor->execute($this->findTool($toolCall->name), $toolCall->arguments);
 
-                        $messages[] = [
-                            'role' => 'tool',
-                            'tool_call_id' => $toolCall->id,
-                            'content' => json_encode($result),
-                        ];
+                        $messages[] = $this->toolMessage($toolCall, [...$result, ...$this->stepsLeft($this->stepLimit($assistant, $allowance) - $step)]);
 
-                        $toolCallsSummary[] = $this->recordToolCall($conversation, $toolCall, result: $result);
+                        $toolCallsSummary[] = $this->recordToolCall($recorder, $toolCall, result: $result);
                     } catch (\Throwable $e) {
-                        $consecutiveFailures++;
-
                         Log::warning('[AgentLoopRunner] Tool call failed', [
                             'tool' => $toolCall->name,
                             'error' => $e->getMessage(),
                         ]);
 
-                        $messages[] = [
-                            'role' => 'tool',
-                            'tool_call_id' => $toolCall->id,
-                            'content' => json_encode(['error' => $e->getMessage()]),
-                        ];
+                        $messages[] = $this->toolMessage($toolCall, ['error' => $e->getMessage(), ...$this->stepsLeft($this->stepLimit($assistant, $allowance) - $step)]);
 
-                        $toolCallsSummary[] = $this->recordToolCall($conversation, $toolCall, error: $e->getMessage());
+                        $toolCallsSummary[] = $this->recordToolCall($recorder, $toolCall, error: $e->getMessage());
 
-                        if ($consecutiveFailures >= $maxConsecutiveFailures) {
-                            return new ModelRunResult(
-                                "I wasn't able to complete this task after a few different attempts — {$e->getMessage()}",
-                                $toolCallsSummary,
-                                $this->joinThinking($thinkingSteps),
-                                $usage,
-                            );
-                        }
+                        $call = json_encode([$toolCall->name, $toolCall->arguments]);
+                        $failures[$call] = ($failures[$call] ?? 0) + 1;
+                    }
+                }
+
+                $closingTool = $this->closingTool();
+                if ($closingTool instanceof GivesWholeReply) {
+                    return new ModelRunResult($closingTool->closingReply(), $toolCallsSummary, $this->joinThinking([...$thinkingSteps, ...$earlierReplies]), $usage);
+                }
+                if ($closingTool !== null) {
+                    // The closing reply is the text of this step, so what the model wrote next to the call goes with its thinking.
+                    if (filled($response->content)) {
+                        $thinkingSteps[] = array_pop($earlierReplies);
                     }
 
-                    if ($step >= $stepLimit) {
-                        break;
-                    }
+                    return new ModelRunResult($this->joinReply($earlierReplies, $closingTool->closingReply()), $toolCallsSummary, $this->joinThinking($thinkingSteps), $usage);
                 }
             }
 
-            $summary = $this->requestFinalSummary($messages, $conversationKey);
+            $summary = $this->requestFinalSummary($messages, $conversationKey, $limit);
 
             if ($summary->usage !== null) {
                 $usage[] = $summary->usage;
             }
 
-            return new ModelRunResult($this->joinReply($earlierReplies, $summary->content), $toolCallsSummary, $this->joinThinking($thinkingSteps), $usage);
+            if ($requiredTool !== null) {
+                return new ModelRunResult($summary->content, $toolCallsSummary, $this->joinThinking([...$thinkingSteps, ...$earlierReplies]), $usage, limitReached: $limit, messages: $messages);
+            }
+
+            return new ModelRunResult($this->joinReply($earlierReplies, $summary->content), $toolCallsSummary, $this->joinThinking($thinkingSteps), $usage, limitReached: $limit, messages: $messages);
         } finally {
-            $this->clearProgress($conversation->id);
+            $recorder->endAgentRun();
         }
+    }
+
+    /**
+     * @param  array<string, int>  $failures  how many times each call failed with the same arguments, or a required tool was left out
+     */
+    private function limitReached(int $step, array $failures, Assistant $assistant, RunAllowance $allowance): ?RunLimit
+    {
+        return match (true) {
+            $step >= $this->stepLimit($assistant, $allowance) => RunLimit::Steps,
+            $allowance->deadline?->isPast() === true => RunLimit::Time,
+            max([0, ...array_values($failures)]) >= config('agent.tool_retry_attempts') => RunLimit::Attempts,
+            default => null,
+        };
+    }
+
+    private function stepLimit(Assistant $assistant, RunAllowance $allowance): int
+    {
+        $limit = (int) data_get($assistant->agent_config, 'step_limit', config('agent.step_limit'));
+
+        $isLongTask = $allowance->isLongTask || array_any($this->tools, fn (AgentTool $tool): bool => $tool instanceof StartsLongTask && $tool->hasStartedLongTask());
+
+        return ($isLongTask ? max($limit, config('agent.long_task_step_limit')) : $limit) + $allowance->extraSteps;
+    }
+
+    /**
+     * @return array{stepsLeft: int, advice?: string}
+     */
+    private function stepsLeft(int $steps): array
+    {
+        return ['stepsLeft' => $steps, ...($steps <= self::FEW_STEPS ? ['advice' => (new FewStepsLeftPrompt)->text()] : [])];
+    }
+
+    /**
+     * @param  array<string, mixed>  $content
+     * @return array{role: string, tool_call_id: string, content: string}
+     */
+    private function toolMessage(ToolCallRequest $toolCall, array $content): array
+    {
+        return ['role' => 'tool', 'tool_call_id' => $toolCall->id, 'content' => ToolResultText::of($content)];
     }
 
     /**
      * @return array{name: string, arguments: array<string, mixed>, result: array<string, mixed>|null, error: string|null}
      */
-    private function recordToolCall(Conversation $conversation, ToolCallRequest $toolCall, mixed $result = null, ?string $error = null): array
+    private function recordToolCall(RecordsAgentRun $recorder, ToolCallRequest $toolCall, mixed $result = null, ?string $error = null): array
     {
         $entry = [
             'name' => $toolCall->name,
@@ -141,61 +210,40 @@ class AgentLoopRunner
             'error' => $error,
         ];
 
-        $conversation->messages()->create([
-            'role' => 'tool_call',
-            'tool_calls' => [['id' => $toolCall->id, ...$entry]],
-        ]);
+        $recorder->recordToolCall(['id' => $toolCall->id, ...$entry]);
 
         return $entry;
     }
 
     /**
-     * Retries the exact same call up to `agent.tool_retry_attempts` times (FR-012),
-     * each attempt bounded by `agent.tool_timeout` (FR-015).
+     * A final reply that belongs to a tool becomes a call of that tool, so it
+     * is checked and shown like one the model hands in itself.
      */
-    private function executeWithRetries(ToolCallRequest $toolCall): array
+    private function handedIn(LlmResponse $response): LlmResponse
     {
-        $tool = $this->findTool($toolCall->name);
-        $attempts = $tool->retryAttempts();
+        if (! $response->isFinal()) {
+            return $response;
+        }
 
-        for ($attempt = 1; $attempt <= $attempts; $attempt++) {
-            try {
-                return $this->executeWithTimeout($tool, $toolCall->arguments);
-            } catch (\Throwable $e) {
-                if ($attempt === $attempts) {
-                    throw $e;
-                }
+        foreach ($this->tools as $tool) {
+            $arguments = $tool instanceof GivesWholeReply ? $tool->argumentsFor($response->content) : null;
+
+            if ($arguments !== null) {
+                return new LlmResponse('', $response->thinking, [ToolCallRequest::fromApp($tool->name(), $arguments)], $response->usage);
             }
         }
 
-        throw new \RuntimeException('Unreachable.');
+        return $response;
     }
 
-    /**
-     * @param  array<string, mixed>  $arguments
-     */
-    private function executeWithTimeout(AgentTool $tool, array $arguments): array
+    private function closingTool(): ?EndsTurn
     {
-        $timeout = $tool->timeoutSeconds();
+        return array_find($this->tools, fn (AgentTool $tool): bool => $tool instanceof EndsTurn && $tool->closingReply() !== null);
+    }
 
-        if (! function_exists('pcntl_alarm') || ! function_exists('pcntl_signal') || ! function_exists('pcntl_async_signals') || ! function_exists('pcntl_signal_get_handler')) {
-            throw new \RuntimeException('Tool call timeout enforcement requires the pcntl extension.');
-        }
-
-        $previousHandler = pcntl_signal_get_handler(SIGALRM);
-
-        pcntl_async_signals(true);
-        pcntl_signal(SIGALRM, function () use ($timeout): never {
-            throw new \RuntimeException("Tool call timed out after {$timeout} seconds.");
-        });
-        pcntl_alarm($timeout);
-
-        try {
-            return $tool->handle($arguments);
-        } finally {
-            pcntl_alarm(0);
-            pcntl_signal(SIGALRM, $previousHandler);
-        }
+    private function requiredTool(): ?RequiredToFinish
+    {
+        return array_find($this->tools, fn (AgentTool $tool): bool => $tool instanceof RequiredToFinish);
     }
 
     private function findTool(string $name): AgentTool
@@ -234,17 +282,19 @@ class AgentLoopRunner
      */
     private function joinReply(array $earlierReplies, string $finalContent): string
     {
-        return implode("\n\n", array_filter([...$earlierReplies, $finalContent], 'filled'));
+        $unrepeated = array_filter(array_unique($earlierReplies), fn (string $reply) => ! str_contains($finalContent, trim($reply)));
+
+        return implode("\n\n", array_filter([...$unrepeated, $finalContent], 'filled'));
     }
 
     /**
      * @param  array<int, array<string, mixed>>  $messages
      */
-    private function requestFinalSummary(array $messages, ?string $conversationKey): LlmResponse
+    private function requestFinalSummary(array $messages, ?string $conversationKey, RunLimit $limit): LlmResponse
     {
         $messages[] = [
             'role' => 'user',
-            'content' => "You've reached the maximum number of steps allowed for this task. Summarize what you've found or accomplished so far, and explain what's left undone.",
+            'content' => (new LimitReachedPrompt($limit))->text(),
         ];
 
         return $this->provider->chat($messages, conversationKey: $conversationKey);
@@ -263,7 +313,11 @@ class AgentLoopRunner
      */
     private function withToolUsageInstructions(array $messages): array
     {
-        $instruction = 'You have tools available for this task. Use the tool-calling mechanism provided by the API to call one — never describe a tool call as text or JSON in your reply. Once a tool result has been given back to you, treat that tool as already done: respond to the user in natural language, and only call a tool again if the task genuinely still needs it.';
+        $instruction = 'You have tools available for this task. Use the tool-calling mechanism provided by the API to call one — never describe a tool call as text or JSON in your reply. Once a tool result has been given back to you, treat that tool as already done, and only call it again if the task genuinely still needs it.';
+        $requiredTool = $this->requiredTool();
+        $instruction .= $requiredTool !== null
+            ? " Finish by calling {$requiredTool->name()}: it is the only way your work is read."
+            : ' Respond to the user in natural language. Text you write alongside a tool call is shown to the user as the start of your reply: write there only what belongs in the answer, and continue from it in your final answer.';
 
         if (($messages[0]['role'] ?? null) === 'system' && is_array($messages[0]['content'])) {
             $messages[0]['content'][0]['text'] = trim("{$messages[0]['content'][0]['text']}\n\n{$instruction}");
@@ -274,15 +328,5 @@ class AgentLoopRunner
         }
 
         return $messages;
-    }
-
-    private function writeProgress(int $conversationId, string $status): void
-    {
-        Cache::put("agent-progress:{$conversationId}", $status, config('agent.progress_cache_ttl'));
-    }
-
-    private function clearProgress(int $conversationId): void
-    {
-        Cache::forget("agent-progress:{$conversationId}");
     }
 }
