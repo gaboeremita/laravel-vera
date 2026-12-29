@@ -76,13 +76,3 @@ export function withEveryDescription(text) {
 	const missing = idsWithoutDescription(text);
 	return [text, ...missing.map((id) => `[^${id}]: No description was written for this source.`)].join('\n\n');
 }
-
-/** The table a source holds, or null when it holds something else. */
-export function tableIn(content) {
-	try {
-		const { columns, rows } = JSON.parse(content);
-		return Array.isArray(columns) && Array.isArray(rows) ? { columns, rows } : null;
-	} catch {
-		return null;
-	}
-}

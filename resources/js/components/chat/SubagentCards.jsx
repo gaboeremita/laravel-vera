@@ -56,7 +56,7 @@ function SubagentCard({ subagent, onAnswer }) {
 			{subagent.error && <p className="text-danger text-xs">{subagent.error}</p>}
 			{subagent.findings && <div className="text-fg-1 text-sm"><CitedMarkdown>{subagent.findings}</CitedMarkdown></div>}
 			<ThinkingBlock content={subagent.task} label="Task" plain />
-			<AgentToolCallsTrace toolCalls={subagent.toolCalls} />
+			<AgentToolCallsTrace toolCalls={subagent.toolCalls} callerName="Subagent" />
 			{subagent.usage?.length > 0 && <ThinkingBlock content={formatUsage(subagent.usage)} label="Usage" plain />}
 		</Accordion>
 	);

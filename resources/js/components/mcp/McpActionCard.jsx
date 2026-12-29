@@ -38,7 +38,7 @@ export default function McpActionCard({ action, loadRows, disabled, isAnswering,
 			</CollapsibleSection>
 			{action.payload.sql && (
 				<CollapsibleSection title="SQL">
-					<CodeBlock wraps>{action.payload.sql}</CodeBlock>
+					<CodeBlock wraps language="sql">{action.payload.sql}</CodeBlock>
 				</CollapsibleSection>
 			)}
 			{isWaiting(action) && (

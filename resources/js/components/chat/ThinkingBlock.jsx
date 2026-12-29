@@ -1,12 +1,12 @@
 import { useState } from "react";
 import { formatMessage } from "../../utils/formatMessage.jsx";
 
-/** `isWriting` keeps it open while its text is being written, unless the user closes it. */
-export default function ThinkingBlock({ content, label = "Thinking Process", plain = false, isWriting = false }) {
+/** Opens its text, or its `children` when they bring their own look. `isWriting` keeps it open while its text is being written, unless the user closes it. */
+export default function ThinkingBlock({ content, label = "Thinking Process", plain = false, isWriting = false, children }) {
     const [chosen, setChosen] = useState(null);
     const isOpen = chosen ?? isWriting;
 
-    if (!content) return null;
+    if (!content && !children) return null;
 
     return (
         <div className="my-3">
@@ -19,7 +19,8 @@ export default function ThinkingBlock({ content, label = "Thinking Process", pla
         </span>
                 {label}
             </button>
-            {isOpen && (
+            {isOpen && children && <div className="mt-2 ml-6">{children}</div>}
+            {isOpen && !children && (
                 <div className="mt-2 pl-4 border-l border-line-1 text-[0.75rem] leading-relaxed text-fg-3 whitespace-pre-wrap">
                     {plain ? content : formatMessage(content)}
                 </div>

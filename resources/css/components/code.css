@@ -1,0 +1,26 @@
+/* ── Colored code ── */
+/* The classes come from highlight.js. The colors mix with the text's, so they can be read in light and dark themes. */
+.hljs-keyword,
+.hljs-literal {
+	color: var(--accent);
+}
+
+.hljs-string {
+	color: color-mix(in oklab, var(--success) 75%, var(--fg-1));
+}
+
+.hljs-number {
+	color: color-mix(in oklab, var(--warning) 60%, var(--fg-1));
+}
+
+.hljs-built_in,
+.hljs-title,
+.hljs-type,
+.hljs-attr {
+	color: color-mix(in oklab, var(--info) 75%, var(--fg-1));
+}
+
+.hljs-comment {
+	color: var(--fg-3);
+	font-style: italic;
+}

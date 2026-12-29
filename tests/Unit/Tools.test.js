@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { calledToolNames, hasFailed, startingToolNames, toolsIn, withPickedTools } from '../../resources/js/utils/tools.js';
+import { hasFailed, startingToolNames, toolCallText, toolsIn, withPickedTools } from '../../resources/js/utils/tools.js';
 
 const tool = (name) => ({ name });
 const items = { key: 'items', tools: [tool('give')], groups: [] };
@@ -29,8 +29,10 @@ test('ticking a skill of a server leaves its tools as they were', () => {
 	assert.deepEqual(changes, { mcpConnections: { 3: { wanted: true, roleIds: null, skills: ['close-the-month'] } } });
 });
 
-test('a tool called several times is named once with its count', () => {
-	assert.deepEqual(calledToolNames([tool('open_skill'), tool('run_program'), tool('open_skill')]), ['open_skill ×2', 'run_program']);
+test('a call is told in words, without the server of its tool', () => {
+	assert.equal(toolCallText({ name: 'my_company__query_measures', isRunning: true }, 'Clara'), 'Clara is calling query measures…');
+	assert.equal(toolCallText({ name: 'notion__search-pages', isRunning: false }, 'Clara'), 'Clara called search pages');
+	assert.equal(toolCallText({ name: 'run_program' }, 'Clara'), 'Clara called run program');
 });
 
 test('a call failed when it or its result says so', () => {

@@ -65,10 +65,14 @@ export function withPickedTools(details, tools, isPicked, { startingTools, serve
 	};
 }
 
-/** The names of the tools an agent called, in the order it first used them, with how many times when it was more than once. */
-export function calledToolNames(toolCalls) {
-	return Object.entries(Object.groupBy(toolCalls, ({ name }) => name))
-		.map(([name, calls]) => (calls.length > 1 ? `${name} ×${calls.length}` : name));
+/** The name of a tool as words, without the server it belongs to: `my_company__run_query` is `run query`. */
+function spokenToolName(name) {
+	return name.replace(/^.+?__/, '').replaceAll(/[_-]+/g, ' ');
+}
+
+/** A tool call as the chat tells it, while it runs or after. */
+export function toolCallText({ name, isRunning }, callerName) {
+	return isRunning ? `${callerName} is calling ${spokenToolName(name)}…` : `${callerName} called ${spokenToolName(name)}`;
 }
 
 /** Whether a tool call failed. A tool that can say what went wrong puts it in its result. */

@@ -29,17 +29,20 @@ test('a source is marked only once its description has come, and a chart is left
 	assert.equal(liveMessage(heard(piece(0, reply)), [], portrait).content, 'Sales fell.[^abc123]\n\nCosts rose.\n\n[^abc123]: The sales table.');
 });
 
-test('the assistant is thinking until the text starts', () => {
+test('the thinking stays open only before the text', () => {
 	const thinking = heard(piece(0, 'Let me see.', { kind: 'thinking' }));
 
-	assert.equal(liveMessage(thinking, [], portrait).loading, true);
-	assert.equal(liveMessage(addPiece(thinking, piece(1, 'We do.')), [], portrait).loading, false);
+	assert.deepEqual([thinking, addPiece(thinking, piece(1, 'We do.'))].map((live) => liveMessage(live, [], portrait).isBeforeText), [true, false]);
 });
 
-test('the tools called show before anything is written', () => {
-	const toolCalls = [{ name: 'run_query', error: null, isRunning: true }];
+test('the latest tool call stands apart from the earlier ones, also before anything is written', () => {
+	const calls = ['run_query', 'run_program', 'show_chart'].map((name) => ({ name, error: null, isRunning: false }));
+	const shown = (toolCalls) => {
+		const { toolCalls: earlier, latestToolCall } = liveMessage(null, toolCalls, portrait);
+		return [earlier.map(({ name }) => name), latestToolCall?.name];
+	};
 
-	const { content, loading, toolCalls: shown } = liveMessage(null, toolCalls, portrait);
-
-	assert.deepEqual([content, loading, shown], ['', true, toolCalls]);
+	assert.deepEqual(shown([]), [[], undefined]);
+	assert.deepEqual(shown(calls.slice(0, 1)), [[], 'run_query']);
+	assert.deepEqual(shown(calls), [['run_query', 'run_program'], 'show_chart']);
 });

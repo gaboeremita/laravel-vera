@@ -14,10 +14,10 @@ export function addPiece(live, { replyId, position, kind, text }) {
 
 /**
  * The reply being written as a message of the chat, with the tools called for
- * it so far. The assistant is thinking until its text starts.
+ * it so far: the latest apart, for the chat to show what is going on.
  */
 export function liveMessage(live, toolCalls, portrait) {
 	const { thinking = '', reply = '' } = live ?? {};
 	const content = withoutOpenMarks(withoutChartPlaces(reply));
-	return { ...storedMessage({ id: 'live', role: 'assistant', content, thinking, tool_calls: toolCalls }, portrait), loading: reply === '' };
+	return { ...storedMessage({ id: 'live', role: 'assistant', content, thinking }, portrait), loading: true, isBeforeText: reply === '', toolCalls: toolCalls.slice(0, -1), latestToolCall: toolCalls.at(-1) ?? null };
 }

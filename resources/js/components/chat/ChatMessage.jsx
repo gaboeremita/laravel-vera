@@ -1,12 +1,13 @@
 import { memo } from 'react';
 import ThinkingBlock from "./ThinkingBlock";
 import VoiceInstructionsBlock from "./VoiceInstructionsBlock";
+import ActivityLine from './ActivityLine.jsx';
 import AgentToolCallsTrace from "./AgentToolCallsTrace";
 import VoiceMessagePlayer from "./VoiceMessagePlayer";
 import MessageVideo from "./MessageVideo";
 import CitedMarkdown from './CitedMarkdown.jsx';
-import veraAvatar from '../../../images/vera-avatar.png';
 import { underlinedParts } from '../../utils/termHighlights.js';
+import { toolCallText } from '../../utils/tools.js';
 import { formatUsage } from '../../utils/usage.js';
 
 function InlineText({ text }) {
@@ -59,7 +60,7 @@ function ChatMessage({ msg, assistantName = 'ASSISTANT', charts }) {
             </span>
 
             {isAssistant && msg.thinking && (
-                <ThinkingBlock content={msg.thinking} label={msg.video ? 'Video Prompt' : msg.image ? 'Image Prompt' : 'Thinking Process'} isWriting={msg.loading} />
+                <ThinkingBlock content={msg.thinking} label={msg.video ? 'Video Prompt' : msg.image ? 'Image Prompt' : 'Thinking Process'} isWriting={msg.isBeforeText} />
             )}
             {isAssistant && msg.systemPrompt && (
                 <ThinkingBlock content={msg.systemPrompt} label={`Prompt sent · ${msg.systemPrompt.length.toLocaleString()} characters · ~${Math.round(msg.systemPrompt.length / 4).toLocaleString()} tokens`} plain />
@@ -68,7 +69,7 @@ function ChatMessage({ msg, assistantName = 'ASSISTANT', charts }) {
                 <ThinkingBlock content={formatUsage(msg.usage)} label="Usage" plain />
             )}
             {isAssistant && msg.ttsInstructions && <VoiceInstructionsBlock content={msg.ttsInstructions} />}
-            {isAssistant && msg.toolCalls && <AgentToolCallsTrace toolCalls={msg.toolCalls} />}
+            {isAssistant && msg.toolCalls && <AgentToolCallsTrace toolCalls={msg.toolCalls} callerName={assistantName} />}
             {isAssistant && msg.audioBase64 && <VoiceMessagePlayer audioBase64={msg.audioBase64} audioContentType={msg.audioContentType} />}
 
             {msg.image && (
@@ -103,15 +104,9 @@ function ChatMessage({ msg, assistantName = 'ASSISTANT', charts }) {
                     </p>
                 )}
                 {msg.loading && (
-                    <span className="inline-flex items-center gap-2 align-middle">
-                        <span className="thinking w-4 h-4 inline-block">
-                            <img src={veraAvatar} alt="" aria-hidden="true" className="w-full h-full object-contain" />
-                            <img src={veraAvatar} alt="" aria-hidden="true" className="depth absolute inset-0 w-full h-full object-contain" />
-                        </span>
-                        <span className="thinking-label">
-                            {msg.generatingImage ? 'Generating image…' : `${assistantName} is thinking…`}
-                        </span>
-                    </span>
+                    <ActivityLine>
+                        {msg.generatingImage ? 'Generating image…' : msg.latestToolCall ? toolCallText(msg.latestToolCall, assistantName) : `${assistantName} is thinking…`}
+                    </ActivityLine>
                 )}
             </div>
         </div>

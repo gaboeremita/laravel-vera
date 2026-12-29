@@ -42,6 +42,7 @@
         "@react-three/fiber": "^9.8.2",
         "@ricky0123/vad-web": "^0.0.30",
         "framer-motion": "^12.43.0",
+        "highlight.js": "^11.13.0",
         "laravel-echo": "^2.6.1",
         "lucide-react": "^1.61.0",
         "pusher-js": "^8.6.0",

@@ -4,7 +4,7 @@ import { createElement } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import ReactMarkdown from 'react-markdown';
 import { onOwnLines } from '../../resources/js/utils/charts.js';
-import { citationOptions, tableIn, withEveryDescription } from '../../resources/js/utils/citations.js';
+import { citationOptions, withEveryDescription } from '../../resources/js/utils/citations.js';
 
 /** Renders a text the way the chat does and collects the props each citation and chart gets. */
 function render(text, idPrefix = 'one-') {
@@ -53,9 +53,4 @@ test('a mark without a description still leads to its source', () => {
 
 test('a text without marks has no list of sources', () => {
 	assert.equal(render('Use `[^a-z]` to leave out letters.').html, '<p>Use <code>[^a-z]</code> to leave out letters.</p>');
-});
-
-test('a source is a table only when it holds columns and rows', () => {
-	assert.deepEqual(tableIn('{"columns":["area"],"rows":[{"area":"North"}],"truncated":false}'), { columns: ['area'], rows: [{ area: 'North' }] });
-	assert.deepEqual([tableIn('42'), tableIn('null'), tableIn('Open daily')], [null, null, null]);
 });
