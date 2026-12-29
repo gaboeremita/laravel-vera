@@ -41,6 +41,7 @@ class CreateImageCommand implements ChatCommand
             userContent: $userMessage->content,
             thinking: $generated['enhancedPrompt'],
             expression: $reaction->expression,
+            usage: $reaction->message->usage,
             imageUrl: $image->url,
         );
     }

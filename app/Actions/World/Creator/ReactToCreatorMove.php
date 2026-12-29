@@ -87,6 +87,7 @@ class ReactToCreatorMove
             'role' => 'assistant',
             'content' => $this->tagParser->stripStrayTags($parsed['content']),
             'expression' => Message::expressionFrom($parsed, null, $this->tagParser->strayTags($parsed['content'])),
+            'usage' => $result->usage,
         ]);
         $conversation->touch();
 

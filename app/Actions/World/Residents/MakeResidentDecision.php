@@ -228,7 +228,7 @@ class MakeResidentDecision
             'zone_id' => $zoneId,
         ]);
 
-        $message = $line !== '' ? $conversation->messages()->create(['role' => 'assistant', 'source' => MessageSource::Idle, 'content' => $line, 'expression' => Message::expressionFrom($parsed, $action === null ? null : Arr::except($action, ['expression']))]) : null;
+        $message = $line !== '' ? $conversation->messages()->create(['role' => 'assistant', 'source' => MessageSource::Idle, 'content' => $line, 'expression' => Message::expressionFrom($parsed, $action === null ? null : Arr::except($action, ['expression'])), 'usage' => $result->usage]) : null;
 
         return [
             'line' => $line,

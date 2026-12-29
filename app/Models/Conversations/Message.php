@@ -35,6 +35,7 @@ class Message extends Model
         'source',
         'limit_reached',
         'retrieved_entries',
+        'usage',
     ];
 
     /**
@@ -53,6 +54,7 @@ class Message extends Model
             'tool_calls' => 'array',
             'expression' => 'array',
             'retrieved_entries' => 'array',
+            'usage' => 'array',
             'source' => MessageSource::class,
             'limit_reached' => RunLimit::class,
         ];

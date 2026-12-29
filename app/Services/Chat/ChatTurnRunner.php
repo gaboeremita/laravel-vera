@@ -80,6 +80,7 @@ class ChatTurnRunner
             'content' => ($showsExpressions ? $content : $parsed['content']).$incomplete,
             'thinking' => $result->thinking,
             'tool_calls' => $result->toolCalls,
+            'usage' => $result->usage,
             'limit_reached' => $result->limitReached,
             'expression' => Message::expressionFrom($showsExpressions ? $parsed : ['emotion' => 'neutral', ...array_filter($parsed, fn (mixed $value) => $value !== null)], $action),
         ]);

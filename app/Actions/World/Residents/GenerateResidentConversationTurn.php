@@ -175,6 +175,7 @@ class GenerateResidentConversationTurn
             'speaker_type' => $speaker->getMorphClass(),
             'speaker_id' => $speaker->id,
             'expression' => Message::expressionFrom($parsed, $this->action($stop, $offer, $answer), $this->tagParser->strayTags($parsed['content'])),
+            'usage' => $result->usage,
         ]);
 
         if ($stop->stopped) {

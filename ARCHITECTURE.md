@@ -224,6 +224,7 @@ The [data model page](./docs/architecture/03-data-model.md) has the tables and t
 - **`AssistantUser`** is the pair of a user and an assistant. Its `setting()` reads one setting from the database on every call, and `saveSettings()` changes the given settings and keeps the others.
 - **The four provider models** extend `App\Models\Ai\Provider`, which encrypts and hides `api_key` and adds `has_key`. Their model records extend `App\Models\Ai\ProviderModel`. `prompt` is plain text on all of them except the voice records, where it is a tree of sections like an assistant's prompt.
 - **`Message.expression`** stores the emotion, pose, world action and tags of a reply. `Message.source` marks lines that aren't chat, such as a resident's own decisions, which the history leaves out.
+- **`Message.usage`** has one entry for each model call made to write a message, as the provider sent it: the tokens, and the cost when the provider gives one. `Subagent.usage` does the same for a subagent. The "Usage" block in the chat shows them one by one and added up.
 - **`VoiceModel.voices`** is a list of suggestions. The voices that work depend on the server.
 - **`Video`** holds emotion videos and generated videos. The generation columns are empty on emotion videos.
 

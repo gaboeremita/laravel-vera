@@ -23,6 +23,12 @@ test('a stored report shows its charts where it places them', () => {
 	}
 });
 
+test('a stored reply keeps what its model calls used', () => {
+	const usage = [{ prompt_tokens: 12 }, { prompt_tokens: 30 }];
+
+	assert.deepEqual(storedMessage({ id: 4, role: 'assistant', content: 'Hello.', usage }, picture).usage, usage);
+});
+
 test('a stored message of the user is shown as they wrote it', () => {
 	assert.equal(storedMessage({ id: 2, role: 'user', content: 'I feel [happy]' }, picture).content, 'I feel [happy]');
 });
