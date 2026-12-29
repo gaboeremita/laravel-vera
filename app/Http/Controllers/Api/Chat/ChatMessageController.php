@@ -27,7 +27,7 @@ class ChatMessageController extends Controller
     {
         $messages = $conversation->messages()
             ->shownToUser()
-            ->with(['image', 'video'])
+            ->with(['image', 'video', 'reportPdf'])
             ->when($request->has('before'), fn ($query) => $query->where('id', '<', $request->integer('before')))
             ->orderByDesc('created_at')
             ->orderByDesc('id')
@@ -39,6 +39,9 @@ class ChatMessageController extends Controller
                 ...$message->withoutRelations()->toArray(),
                 'image_url' => $message->image?->url,
                 'video' => $message->video?->toChatPayload(),
+                ...($conversation->world_session_id === null && $message->isDeliveredReport()
+                    ? ['isReport' => true, 'reportExport' => $message->reportPdf?->payload()]
+                    : []),
             ]),
             'has_more' => $messages->count() > self::MESSAGES_PER_PAGE,
         ]);

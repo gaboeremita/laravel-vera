@@ -50,14 +50,14 @@ function ChartLegend({ chart }) {
 }
 
 /** The drawing of a Chart. It brings the chart library with it, so load it lazily. */
-export default function ChartPlot({ chart, height }) {
+export default function ChartPlot({ chart, height, print = false }) {
 	const Plot = PLOTS[chart.type];
 
 	return (
 		<>
 			<div onMouseDown={keepFocus}>
 				<ResponsiveContainer width="100%" height={height}>
-					<Plot chart={chart} />
+					<Plot chart={chart} print={print} />
 				</ResponsiveContainer>
 			</div>
 			<ChartLegend chart={chart} />

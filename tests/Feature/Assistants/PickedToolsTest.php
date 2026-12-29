@@ -55,7 +55,7 @@ it('gives a new assistant no tools until some are picked', function () {
     expect(Assistant::sole()->toolNames())->toBe([]);
 });
 
-it('offers the model only the tools picked for the assistant and each MCP server', function () {
+it('offers the picked optional tools alongside the built-in report tools', function () {
     [$user, $assistant, $conversation] = setUpAgentAssistant();
     Tool::query()->delete();
     $assistant->tools()->create(['name' => 'basic_calculator']);
@@ -66,7 +66,7 @@ it('offers the model only the tools picked for the assistant and each MCP server
 
     $this->actingAs($user)->postJson(route('conversations.sendMessage', ['assistant' => $assistant->id, 'conversation' => $conversation->id]), ['message' => ['content' => 'Hello']])->assertSuccessful();
 
-    expect(llmToolNames())->toBe(['basic_calculator', 'office__read_page']);
+    expect(llmToolNames())->toBe(['basic_calculator', 'office__read_page', 'deliver_report', 'export_report_pdf']);
 });
 
 it('keeps an unpicked action out of the steps of a plan', function () {

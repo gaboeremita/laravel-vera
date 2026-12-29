@@ -32,6 +32,7 @@ use App\Http\Controllers\Api\Conversations\AgentProgressController;
 use App\Http\Controllers\Api\Conversations\ConversationBrowserController;
 use App\Http\Controllers\Api\Conversations\ConversationController;
 use App\Http\Controllers\Api\Conversations\ConversationMemoryController;
+use App\Http\Controllers\Api\Conversations\ReportExportController;
 use App\Http\Controllers\Api\Conversations\SourceController;
 use App\Http\Controllers\Api\Conversations\SubagentController;
 use App\Http\Controllers\Api\DiscordController;
@@ -260,6 +261,10 @@ Route::middleware('auth:sanctum')->group(function () {
         Route::post('/conversations/{conversation}/subagents/{subagent}/stop', [SubagentController::class, 'stop'])->name('conversations.subagents.stop');
         Route::post('/conversations/{conversation}/subagents/{subagent}/resume', [SubagentController::class, 'resume'])->name('conversations.subagents.resume');
         Route::post('/conversations/{conversation}/subagents/{subagent}/finish', [SubagentController::class, 'finish'])->name('conversations.subagents.finish');
+        Route::post('/conversations/{conversation}/messages/{message}/report-export', [ReportExportController::class, 'store'])->name('conversations.reportExports.store');
+        Route::get('/conversations/{conversation}/report-exports/{reportExport}', [ReportExportController::class, 'show'])->name('conversations.reportExports.show');
+        Route::get('/conversations/{conversation}/report-exports/{reportExport}/download', [ReportExportController::class, 'download'])->name('conversations.reportExports.download');
+        Route::post('/conversations/{conversation}/report-exports/{reportExport}/retry', [ReportExportController::class, 'retry'])->name('conversations.reportExports.retry');
         Route::get('/conversations/{conversation}/sources/{source}', [SourceController::class, 'show'])->name('conversations.sources.show');
         Route::get('/conversations/{conversation}/avatar-background', [AvatarBackgroundController::class, 'show'])->name('conversations.avatar-background');
         Route::get('/conversations/{conversation}/memory', [ConversationMemoryController::class, 'show'])->name('memory.show');

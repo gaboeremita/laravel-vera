@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useEffectEvent, useState } from 'react';
 import { route } from 'ziggy-js';
 import { api, readJson } from '../utils/api.js';
-import { readReply, sentMessage, storedMessage } from '../utils/chatMessages.js';
+import { attachReportExport, readReply, sentMessage, storedMessage } from '../utils/chatMessages.js';
 import useConversationEvent from './useConversationEvent.js';
 
 const MAX_ATTEMPTS = 3;
@@ -38,6 +38,7 @@ export function useConversationChat({
 	addToast,
 }) {
 	const [messages, setMessages] = useState([]);
+	const [requestedReportExport, setRequestedReportExport] = useState(null);
 	const [isSending, setIsSending] = useState(false);
 	const [isContinuing, setIsContinuing] = useState(false);
 	const [hasError, setHasError] = useState(false);
@@ -140,15 +141,19 @@ export function useConversationChat({
 	};
 
 	/** Puts the sent message as it was kept, and what came back, in the place of the one that was waiting. */
-	const settle = (sent, settled) => setMessages((current) => [...current.filter(({ id }) => id !== sent.id && id !== pendingIdOf(sent)), ...settled]);
+	const settle = (sent, settled, reportExport) => setMessages((current) => attachReportExport([
+		...current.filter(({ id }) => id !== sent.id && id !== pendingIdOf(sent)), ...settled,
+	], reportExport));
 
 	const showReply = (data, sent, voiceMode) => {
 		const { creatorMode } = data;
 		if (creatorMode?.notice) addToast(creatorMode.notice, creatorMode.active ? 'success' : 'error');
 
 		const kept = sentMessage(sent, data);
+		const selectedExport = !data.assistantMessageId && data.reportExport?.reportMessageId ? data.reportExport : null;
+		setRequestedReportExport(selectedExport);
 		if (data.content === null) {
-			settle(sent, data.userContent ? [kept] : []);
+			settle(sent, data.userContent ? [kept] : [], selectedExport);
 			onResponse?.(data);
 			return;
 		}
@@ -158,7 +163,7 @@ export function useConversationChat({
 		else if (reply.pose) onPose?.(reply.pose);
 		if (data.audioError) addToast(data.audioError, 'error');
 		setHasError(false);
-		settle(sent, [kept, ...reply.messages]);
+		settle(sent, [kept, ...reply.messages], selectedExport);
 		onReply?.(reply.text, { voiceMode, ttsInstructions: data.tts_instructions ?? null });
 		if (data.action) onAction?.(data.action, reply.text);
 		onResponse?.(data);
@@ -182,5 +187,5 @@ export function useConversationChat({
 		}
 	};
 
-	return { messages, isLoaded, isLoading, hasError, isLoadingMore, sendMessage, loadOlderMessages };
+	return { messages, requestedReportExport, isLoaded, isLoading, hasError, isLoadingMore, sendMessage, loadOlderMessages };
 }

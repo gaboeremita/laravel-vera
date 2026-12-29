@@ -10,7 +10,7 @@ use App\Prompts\Prompt;
  */
 class DeliverReportToolPrompt extends Prompt
 {
-    public const string REPORT = 'The complete report in Markdown, from its title to its sources, with each part your skill asks for, and the line of each chart you chose in its place. When your instructions ask for an emotion tag, it goes before the title.';
+    public const string REPORT = 'The complete report in Markdown, from its title to its sources, with what the user asked for, or each part your skill asks for when you opened one, and the line of each chart you chose in its place. When your instructions ask for an emotion tag, it goes before the title.';
 
     public const string TITLE_FIRST = 'Start the report with its title, on a line that begins with "# ".';
 
@@ -30,7 +30,7 @@ class DeliverReportToolPrompt extends Prompt
     {
         return [
             <<<'TEXT'
-                Gives the user a finished report. Use it to hand in every report you write, once its figures are checked and its charts are drawn. The report shows only the charts it places, so place the final version of each one that belongs in it. Give short answers directly instead.
+                Gives the user a finished report. Use it to hand in every report you write, once its figures are checked and its charts are drawn. A report is as long as the request needs: unless the user asked for a full one, it has a title, a brief summary, and the tables or charts with the figures, period and groups they named. The report shows only the charts it places, so place the final version of each one that belongs in it. Give short answers directly instead.
                 The report becomes your whole reply: the user reads only its text, and your turn ends. When something in its form needs a correction, you get told what, and hand it in again.
                 TEXT,
         ];

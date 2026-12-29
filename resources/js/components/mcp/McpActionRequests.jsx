@@ -1,6 +1,6 @@
 import { useCallback } from 'react';
 import { loadMcpActionRows, mcpActionKey, requestedMcpActions } from '../../utils/mcpActions.js';
-import McpActionCard from './McpActionCard.jsx';
+import ChangeRequestCard from '../chat/ChangeRequestCard.jsx';
 
 function McpActionRequest({ id, mcpServerId, mcpActions, disabled }) {
 	const { assistantId, actions, answer, answeringKey, addToast } = mcpActions;
@@ -11,8 +11,8 @@ function McpActionRequest({ id, mcpServerId, mcpActions, disabled }) {
 	if (!action) return <p className="text-fg-3 text-xs cursor-effect">Loading the request...</p>;
 	if (!action.status) return <p className="text-danger text-xs">{action.error}</p>;
 	return (
-		<McpActionCard
-			action={action}
+		<ChangeRequestCard
+			change={action}
 			loadRows={loadRows}
 			disabled={disabled}
 			isAnswering={answeringKey === key}

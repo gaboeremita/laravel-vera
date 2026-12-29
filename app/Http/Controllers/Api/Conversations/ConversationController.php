@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers\Api\Conversations;
 
+use App\Actions\Reports\DeleteReportExports;
 use App\Http\Controllers\Controller;
 use App\Models\Assistants\AssistantUser;
 use App\Models\Conversations\Conversation;
@@ -30,9 +31,9 @@ class ConversationController extends Controller
         return response()->json($conversation);
     }
 
-    public function destroy(AssistantUser $assistantUser, Conversation $conversation): JsonResponse
+    public function destroy(AssistantUser $assistantUser, Conversation $conversation, DeleteReportExports $exports): JsonResponse
     {
-        $conversation->delete();
+        $exports->duringConversationDeletion(Conversation::whereKey($conversation->id));
 
         return response()->json(['message' => 'Conversation deleted']);
     }

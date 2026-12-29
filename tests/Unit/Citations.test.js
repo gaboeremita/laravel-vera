@@ -54,3 +54,13 @@ test('a mark without a description still leads to its source', () => {
 test('a text without marks has no list of sources', () => {
 	assert.equal(render('Use `[^a-z]` to leave out letters.').html, '<p>Use <code>[^a-z]</code> to leave out letters.</p>');
 });
+
+test('preserves a quotation and links its mark to the same source as the surrounding prose', () => {
+	const given = render('The policy applies.[^p]\n\n> Keep [Policy: exact wording] intact.[^p]\n\n[^p]: Policy, section 2.', 'report-');
+
+	assert.match(given.html, /<blockquote>\s*<p>Keep \[Policy: exact wording\] intact\./);
+	assert.deepEqual(given['citation-mark'].map(({ href, number }) => [href, number]), [
+		['#report-fn-p', '1'], ['#report-fn-p', '1'],
+	]);
+	assert.equal(given['cited-source'].length, 1);
+});

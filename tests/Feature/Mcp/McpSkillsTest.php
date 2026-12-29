@@ -1,6 +1,7 @@
 <?php
 
 use App\Actions\Reports\FindReportCorrections;
+use App\Jobs\GenerateReportPdf;
 use App\Models\Conversations\Conversation;
 use App\Models\Mcp\AssistantMcpServer;
 use App\Models\Mcp\McpServer;
@@ -17,6 +18,7 @@ use Illuminate\Http\Client\Factory;
 use Illuminate\Http\Client\Request;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Process;
+use Illuminate\Support\Facades\Queue;
 
 uses(RefreshDatabase::class);
 
@@ -74,7 +76,7 @@ it('opens the skill of a command before the assistant starts', function () {
 
     $this->actingAs($user)->postJson($url, ['message' => ['content' => '/hire-someone Ana']])
         ->assertUnprocessable()
-        ->assertJsonPath('message', 'Unknown command /hire-someone. Available commands: /create-image, /create-video, /change-background, /send-voice-message, /close-the-month.');
+        ->assertJsonPath('message', 'Unknown command /hire-someone. Available commands: /create-image, /create-video, /change-background, /send-voice-message, /export-pdf, /close-the-month.');
 });
 
 it('gives the steps of a long task while a skill marked as one is open', function () {
@@ -96,6 +98,7 @@ it('gives the steps of a long task while a skill marked as one is open', functio
 });
 
 it('gives the user only the report, with the charts it chose, once its form is right', function () {
+    Queue::fake([GenerateReportPdf::class]);
     [$user, $connection, $conversation] = assistantWithSkill();
     $withNote = toolCallResponse('call_1', 'show_chart', ['type' => 'bar', 'title' => 'Sales', 'x' => 'Month', 'y' => ['Sales'], 'figures' => ['columns' => ['Month', 'Sales'], 'rows' => [['May', '3'], ['June', '4']]]]);
     $withNote['choices'][0]['message']['content'] = 'I am drawing the chart now.';
@@ -124,6 +127,7 @@ it('gives the user only the report, with the charts it chose, once its form is r
 });
 
 it('hands in a report the assistant wrote as its message, and leaves any other message as it is', function () {
+    Queue::fake([GenerateReportPdf::class]);
     [$user, $connection, $conversation] = assistantWithSkill();
     $withNote = toolCallResponse('call_1', 'basic_calculator', ['expression' => '2 + 2']);
     $withNote['choices'][0]['message']['content'] = 'I am checking the total now.';

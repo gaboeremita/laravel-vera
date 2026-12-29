@@ -38,6 +38,11 @@ class ChatTurnContext
         $this->assistant = $message->assistantUser->assistant;
     }
 
+    public function reportQuestion(): Message
+    {
+        return $this->message->continuation?->question ?? $this->userMessage;
+    }
+
     public function channel(): ChatChannel
     {
         return $this->message->channel;

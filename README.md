@@ -198,7 +198,8 @@ An assistant's mode is chosen on their edit page. In **assistant** mode they ans
 - `show_chart`: charts of your figures or of data a tool returned (line, area, bar, bars with lines, waterfall, scatter, bubble, pie, donut, funnel, treemap, sunburst, radar, radial bar and sankey), with the figures also in a table
 - `run_program`: [programs](#programs) for calculations
 - `open_skill`: the [skills](#skills) of their MCP servers
-- `deliver_report`: hands in a full report, for assistants with skills
+- `deliver_report`: hands in a report, short or full, in web chat
+- `export_report_pdf`: prepares the [PDF of a report](#report-pdfs)
 - `start_subagents` and `request_review`: [subagents](#subagents)
 
 Agent mode needs a selected LLM with **Supports Tool Calling**; without one, a message returns an error. The `AGENT_*` settings control the number of steps, the timeout and the retries. See [ARCHITECTURE.md → Agent Mode](./ARCHITECTURE.md#agent-mode--image-generation).
@@ -269,6 +270,14 @@ Programs run in a container without network, access to your files or administrat
 
 On a public server, containers need stronger isolation, because they share the server's kernel and whoever can use Docker can control the server. See [ARCHITECTURE.md → Programs](./ARCHITECTURE.md#programs).
 
+### Report PDFs
+
+A card with a **Download PDF** button appears below each finished report in web chat. It shows the report's title and sections, the status of the PDF and, once it is ready, its file name, size and date. VERA prepares the file after delivery. For an older report with no PDF, clicking the button prepares it and starts the download when it is ready. You can also ask for a PDF in natural language or type `/export-pdf` for the latest finished report. Add a brief, such as `/export-pdf last quarter’s sales by region`, to request a new report.
+
+PDFs use the assistant’s configured branding. Every page has the logo, who the report was prepared for and its date at the top, and the title and page number at the bottom. They preserve the report’s charts, quotations, and linked **Based on** entries. Downloads require access to the conversation.
+
+The queue worker needs Node.js 24 or later, Chrome or Chromium, and the production Vite build from `npm run build`. Select a custom executable with `REPORT_PDF_CHROME_BINARY` or `REPORT_PDF_NODE_BINARY`. Keep PDFs on the private `local` disk by default, or set `REPORT_PDF_DISK` to a private disk shared by the worker and web server.
+
 ### Subagents
 
 An assistant in agent mode can split a large question among subagents: separate workers that each investigate one part in the background while you keep chatting. When the last one finishes, the assistant continues on their own with what they found, and can start more when something is still open. They can also have a full report checked by a reviewer, which looks the figures up again, and any other answer when you ask for it. Both work in the web chat, outside worlds.
@@ -314,7 +323,7 @@ Each assistant has a theme, chosen on the Settings page (`/assistants/:id/settin
 An assistant can carry the brand of the company they work for. It is set on their Settings page or when they are created, and every part is optional:
 
 - **Company name**
-- **Three colors**: main, second and third. They are saved for reports, and nothing in the app uses them yet.
+- **Three colors**: main, second and third. Report PDFs use them for headings, tables and charts.
 - **Logo** (the symbol with the name), **icon** (only the symbol) and **wordmark** (only the name), as SVG, PNG, JPG or WebP files. Each can have a version for dark backgrounds. Scripts and links to other sites are removed from SVG files.
 
 The header of the assistant's pages shows the icon, or else the logo, the wordmark or the company name, whichever is set first in that order.

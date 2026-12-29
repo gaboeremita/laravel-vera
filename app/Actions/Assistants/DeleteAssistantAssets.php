@@ -3,6 +3,7 @@
 namespace App\Actions\Assistants;
 
 use App\Actions\Mcp\DisconnectAssistantFromMcpServer;
+use App\Actions\Reports\DeleteReportExports;
 use App\Actions\StoreUploadedFile;
 use App\Models\Assistants\Assistant;
 use App\Models\Assistants\PoseAnimationFile;
@@ -19,6 +20,7 @@ class DeleteAssistantAssets
     public function __construct(
         private readonly DisconnectAssistantFromMcpServer $disconnectFromMcpServer,
         private readonly StoreUploadedFile $storeUploadedFile,
+        private readonly DeleteReportExports $reportExports,
     ) {}
 
     public function handle(Assistant $assistant): void
@@ -43,7 +45,7 @@ class DeleteAssistantAssets
         $brandLogos = Settings::where('assistant_id', $assistant->id)->with('brandLogos')->get()->flatMap(fn (Settings $settings) => $settings->brandLogos);
 
         DB::transaction(function () use ($assistant): void {
-            Conversation::involving($assistant)->delete();
+            $this->reportExports->duringConversationDeletion(Conversation::involving($assistant));
             $assistant->delete();
         });
 

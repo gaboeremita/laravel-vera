@@ -26,6 +26,11 @@ function measureOf(chart) {
 	return null;
 }
 
+function referenceNote({ reference, unit }) {
+	const value = formatFigure(reference.value, unit);
+	return reference.label.includes(value) ? reference.label : `${reference.label}: ${value}`;
+}
+
 function ChartTable({ chart }) {
 	const { columns, rows } = chartTable(chart);
 
@@ -40,9 +45,27 @@ function ChartTable({ chart }) {
 }
 
 /** A chart as BuildChart makes it on the server, with its figures also in a table. */
-export default function Chart({ chart }) {
+export default function Chart({ chart, print = false }) {
 	const height = plotHeight(chart);
 	const measure = measureOf(chart);
+
+	if (print) {
+		const drawsPlot = height <= 500;
+		return (
+			<figure className="report-chart" data-expects-plot={drawsPlot || undefined}>
+				<figcaption>{chart.title}</figcaption>
+				{drawsPlot
+					? <Suspense fallback={null}><ChartPlot chart={chart} height={height} print /></Suspense>
+					: <><p>The figures are listed in a table to fit the printed page.</p><ChartTable chart={chart} /></>}
+				<div className="report-chart-notes">
+					{chart.reference && <span>{referenceNote(chart)}</span>}
+					{measure && <span>{measure}</span>}
+					{chart.hasEnteredFigures && <span>Figures entered by the assistant</span>}
+					{chart.hasCalculatedFigures && <span>Figures calculated by the assistant</span>}
+				</div>
+			</figure>
+		);
+	}
 
 	return (
 		<figure className="bg-bg-1 border border-line-1 p-4 space-y-3">

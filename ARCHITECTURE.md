@@ -818,7 +818,7 @@ A skill is the method for one kind of work, kept as a folder on an MCP server: `
 3. `OpenSkillTool` (`open_skill`) has the name and description of every skill in its own description. `OpenSkillToolPrompt` tells the model to open one only when the user asks for the work its description names, or when a task names the skill, and to answer other questions directly. It then opens the guides the skill names, one file at a time. The list of files leaves out the skill's code, which programs import. A file that arrives different from its digest is refused. When the header of the skill names files in `metadata.shared`, separated by spaces, `McpSkill` asks the server for each one and adds their texts after the instructions, in that order. The server lists each file as the resource `shared://<name>`, with its digest under `vera/digest` in `_meta`, and a file it doesn't list that way is refused.
 4. `run_program` takes the name of a skill, whose code the program can then import. The code stays importable for the later programs of the same container, and those have the same tools that only read.
 
-5. `DeliverReportTool` (`deliver_report`) hands in a full report as the whole reply. It checks what code can tell for certain: the report starts with its title, places only charts drawn for it, each of them once, no percentage has more than two decimals, and every [source](#sources) was given in the conversation, is marked in the text and has a description. `FindReportCorrections` makes these checks. The model gets anything else as an error to correct. When the model writes a report as its final message, `AgentLoopRunner` makes the call itself for a message that starts with a title, so that report gets the same checks and also becomes the whole reply. The history leaves these calls out, because the reply has the same text.
+5. `DeliverReportTool` (`deliver_report`) hands in a report as the whole reply. It checks what code can tell for certain: the report starts with its title, places only charts drawn for it, each of them once, no percentage has more than two decimals, and every [source](#sources) was given in the conversation, is marked in the text and has a description. `FindReportCorrections` makes these checks. The model gets anything else as an error to correct. When the model writes a report as its final message, `AgentLoopRunner` makes the call itself for a message that starts with a title, so that report gets the same checks and also becomes the whole reply. The history leaves these calls out, because the reply has the same text.
 
 In the web chat outside worlds, `SkillCommands` gives an agent one command for each of its skills, named after the skill. `OpenSkillCommand` runs a normal chat turn whose first step is an `open_skill` call the app makes itself (`IncomingChatMessage::$openingCall`). `AgentLoopRunner` runs and records it like a call of the model, so the skill stays in the history and gives the steps of a long task.
 
@@ -912,6 +912,14 @@ An attached image becomes the first frame. OpenRouter has to download it, so `PU
 - **The mode belongs to the assistant.** It can't be changed for one message.
 - **Progress shows only the name of the tool** being called.
 - **The `generate_video` tool exists only in web chat.** Discord has the command, and Telegram has neither.
+
+---
+
+## Report PDFs
+
+`RequestReportExport` queues a PDF when a report is successfully delivered. The export belongs to the saved assistant message, which puts the download below the report in live chat and after reload. A pending explicit request can still follow the original question through subagent continuations. The same action serves natural language, `/export-pdf`, and a click on an older report, using a lock on the saved report to reuse its export. The job generates the PDF independently of the conversation turn.
+
+`BuildReportDocument` reads the saved Markdown, chart payloads and the user’s settings for the assistant. The worker serves a temporary local print view to headless Chrome or Chromium with an isolated profile, controlled through the Chrome DevTools Protocol. The header and footer of every page are CSS page margin boxes. That view uses VERA’s existing Markdown citation rules and chart components. `ReportExportController` exposes status, retries and the authenticated download under the conversation route.
 
 ---
 

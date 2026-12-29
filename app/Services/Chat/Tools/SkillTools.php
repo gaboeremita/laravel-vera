@@ -2,27 +2,21 @@
 
 namespace App\Services\Chat\Tools;
 
-use App\Actions\Reports\FindReportCorrections;
 use App\Contracts\ToolProvider;
 use App\DTOs\ChatTurnContext;
 use App\Enums\AssistantMode;
 use App\Models\Assistants\Assistant;
 use App\Models\Conversations\Conversation;
 use App\Models\Conversations\Message;
-use App\Services\AgentLoop\Tools\DeliverReportTool;
 use App\Services\AgentLoop\Tools\OpenSkillTool;
 use App\Services\Mcp\McpSkills;
 
 /**
- * Lets an agent open the skills the user picked from its MCP servers, and hand
- * in the reports they lead to.
+ * Lets an agent open the skills the user picked from its MCP servers.
  */
 class SkillTools implements ToolProvider
 {
-    public function __construct(
-        private readonly McpSkills $mcpSkills,
-        private readonly FindReportCorrections $findReportCorrections,
-    ) {}
+    public function __construct(private readonly McpSkills $mcpSkills) {}
 
     public function tools(ChatTurnContext $turn): array
     {
@@ -30,9 +24,7 @@ class SkillTools implements ToolProvider
             return [];
         }
 
-        $skillTools = $this->forAssistant($turn->assistant, $this->openedIn($turn->conversation()));
-
-        return $skillTools === [] ? [] : [...$skillTools, new DeliverReportTool($this->findReportCorrections, $turn->conversation())];
+        return $this->forAssistant($turn->assistant, $this->openedIn($turn->conversation()));
     }
 
     /**

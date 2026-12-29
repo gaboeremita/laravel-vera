@@ -11,7 +11,7 @@ function markOf({ type, lines = [] }, name) {
 }
 
 /** Trends and comparisons: lines, areas, bars, or bars with lines over them. */
-export default function SeriesPlot({ chart }) {
+export default function SeriesPlot({ chart, print = false }) {
 	const { type, unit, series, points, isStacked, isHorizontal, rightAxis = [], rightUnit, reference, showsValues } = chart;
 	const isFlat = type === 'bar' && isHorizontal;
 	const valueSide = isFlat ? 'right' : 'top';
@@ -37,7 +37,7 @@ export default function SeriesPlot({ chart }) {
 	return (
 		<ComposedChart data={points} layout={isFlat ? 'vertical' : 'horizontal'} barGap={2} margin={MARGIN}>
 			<CartesianGrid {...GRID} yAxisId="left" vertical={Boolean(isFlat)} horizontal={!isFlat} />
-			<XAxis {...AXIS} {...(isFlat ? figures(unit) : positions)} />
+			<XAxis {...AXIS} {...(isFlat ? figures(unit) : positions)} padding={print && type === 'line' ? { left: 20, right: 20 } : undefined} />
 			<YAxis {...AXIS} {...(isFlat ? positions : figures(unit))} yAxisId="left" width="auto" />
 			{rightAxis.length > 0 && <YAxis {...AXIS} {...figures(rightUnit)} yAxisId="right" orientation="right" width="auto" />}
 			<Tooltip content={<SeriesTooltip chart={chart} />} cursor={bars.length > 0 ? { fill: 'var(--bg-2)' } : CROSSHAIR} />
@@ -47,7 +47,7 @@ export default function SeriesPlot({ chart }) {
 			{isStacked
 				? ['left', 'right'].map((axis) => <BarStack key={axis} stackId={axis} radius={roundedEnd}>{bars.filter((bar) => bar.axis === axis).map(drawBar)}</BarStack>)
 				: bars.map(drawBar)}
-			{reference && <ReferenceLine {...referenceLine(chart, isFlat ? 'x' : 'y')} yAxisId="left" />}
+			{reference && <ReferenceLine {...referenceLine(chart, isFlat ? 'x' : 'y')} {...(print && { label: false })} yAxisId="left" />}
 			{marks.filter(({ mark }) => mark === 'line').map((line) => (
 				<Line
 					key={line.name}

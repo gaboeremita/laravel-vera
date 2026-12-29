@@ -3,6 +3,7 @@
 namespace App\Services\Chat;
 
 use App\Actions\Conversations\ComposeChatRequest;
+use App\Actions\Reports\RequestReportExport;
 use App\Actions\TermRules\MarkTermRules;
 use App\Actions\Voice\SynthesizeSpeech;
 use App\Contracts\SteerableTtsProvider;
@@ -15,6 +16,7 @@ use App\Enums\ReplyDelivery;
 use App\Enums\TurnMode;
 use App\Models\Assistants\Sentiment;
 use App\Models\Conversations\Message;
+use App\Services\Chat\Channels\WebChat;
 use App\Services\Chat\Prompt\ChatPromptBuilder;
 use App\Services\Chat\Tools\ChatToolset;
 use App\Services\LlmProviders\LlmManager;
@@ -41,6 +43,7 @@ class ChatTurnRunner
         private readonly TtsManager $ttsManager,
         private readonly LlmResponseTagParser $tagParser,
         private readonly SynthesizeSpeech $synthesizeSpeech,
+        private readonly RequestReportExport $reportExports,
     ) {}
 
     public function run(IncomingChatMessage $message): ChatTurnReply
@@ -86,6 +89,9 @@ class ChatTurnRunner
         ]);
 
         $outcome = $toolset->outcome($turn, $content);
+        $reportExport = $message->channel instanceof WebChat && $turn->world() === null
+            ? $this->reportExports->complete($turn->reportQuestion(), $reply)
+            : null;
         [$speech, $speechError] = $this->speak($turn, $parsed['content'], $ttsInstructions);
 
         return new ChatTurnReply(
@@ -103,6 +109,8 @@ class ChatTurnRunner
             speechError: $speechError,
             details: [
                 ...$outcome,
+                ...($reportExport !== null ? ['userMessageId' => $turn->userMessage->id, 'reportExport' => $reportExport->payload()] : []),
+                ...($reportExport?->report_message_id === $reply->id ? ['assistantMessageId' => $reply->id] : []),
                 'limit_reached' => $result->limitReached,
                 ...($marked !== null && $marked->matches !== [] && $turn->assistant->termRuleSettings()['highlightMissing'] ? ['missingTerms' => $marked->missingTerms($content)] : []),
             ],

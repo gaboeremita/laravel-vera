@@ -1,34 +1,12 @@
 import { route } from 'ziggy-js';
 import { api, readJson } from './api.js';
 
-const WAITING = ['pending', 'outdated'];
-
 /** What a message's tools asked an MCP server to do, each waiting there for the user's approval. */
 export function requestedMcpActions(toolCalls) {
 	return (toolCalls ?? []).flatMap((call) => call.result?.mcpAction ?? []);
 }
 
 export const mcpActionKey = ({ id, mcpServerId }) => `${mcpServerId}:${id}`;
-
-export const isWaiting = ({ status }) => WAITING.includes(status);
-
-export const changedRowCount = ({ inserted, updated, deleted }) => inserted + updated + deleted;
-
-/** What an action does, such as "Updates 3 rows in sales.specialoffer". */
-export function describeMcpAction({ table, inserted, updated, deleted }) {
-	const changes = [['inserts', inserted], ['updates', updated], ['deletes', deleted]]
-		.filter(([, count]) => count > 0)
-		.map(([verb, count]) => `${verb} ${count.toLocaleString()} ${count === 1 ? 'row' : 'rows'}`)
-		.join(', ');
-	return `${changes.charAt(0).toUpperCase()}${changes.slice(1)} in ${table}`;
-}
-
-/** The columns of the rows an action changes, those that get another value first. */
-export function changedColumnsFirst(rows) {
-	const columns = [...new Set(rows.flatMap(({ before, after }) => Object.keys(before ?? after)))];
-	const changes = (column) => rows.some(({ before, after }) => before && after && JSON.stringify(before[column]) !== JSON.stringify(after[column]));
-	return [...columns.filter(changes), ...columns.filter((column) => !changes(column))];
-}
 
 function groupByServer(requested) {
 	return Object.entries(Object.groupBy(requested, ({ mcpServerId }) => mcpServerId));

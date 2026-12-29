@@ -9,6 +9,7 @@ use App\Enums\AssistantMode;
 use App\Services\Chat\Commands\ChangeBackgroundCommand;
 use App\Services\Chat\Commands\CreateImageCommand;
 use App\Services\Chat\Commands\CreateVideoCommand;
+use App\Services\Chat\Commands\ExportPdfCommand;
 use App\Services\Chat\Commands\SendVoiceMessageCommand;
 use App\Services\Chat\Prompt\CurrentDatePrompt;
 use App\Services\Chat\Prompt\ExpressionTagsPrompt;
@@ -27,6 +28,7 @@ use App\Services\Chat\Tools\AgentModeTools;
 use App\Services\Chat\Tools\ArchiveTools;
 use App\Services\Chat\Tools\McpTools;
 use App\Services\Chat\Tools\ProgramTools;
+use App\Services\Chat\Tools\ReportTools;
 use App\Services\Chat\Tools\SentimentTools;
 use App\Services\Chat\Tools\SkillTools;
 use App\Services\Chat\Tools\SubagentTools;
@@ -73,6 +75,7 @@ class WebChat implements ChatChannel
             McpTools::class,
             ArchiveTools::class,
             SkillTools::class,
+            ReportTools::class,
             SubagentTools::class,
             ProgramTools::class,
             WorldNavigationTools::class,
@@ -85,7 +88,7 @@ class WebChat implements ChatChannel
 
     public function commands(): array
     {
-        return [CreateImageCommand::class, CreateVideoCommand::class, ChangeBackgroundCommand::class, SendVoiceMessageCommand::class];
+        return [CreateImageCommand::class, CreateVideoCommand::class, ChangeBackgroundCommand::class, SendVoiceMessageCommand::class, ExportPdfCommand::class];
     }
 
     public function rejectsUnknownCommands(): bool

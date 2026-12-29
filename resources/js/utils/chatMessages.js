@@ -14,10 +14,10 @@ function readTags(content, { portraitType, poseNames, emotionNames }) {
 }
 
 /** A stored message as the chat shows it. */
-export function storedMessage({ id, role, content, thinking, image_url: image, video = null, tool_calls: toolCalls = null, usage = null, limit_reached: limitReached = null }, portrait) {
+export function storedMessage({ id, role, content, thinking, image_url: image, video = null, tool_calls: toolCalls = null, usage = null, limit_reached: limitReached = null, isReport, reportExport }, portrait) {
 	if (role !== 'assistant') return { id, role, content, thinking, image, video };
 	const { text, emotion } = readTags(content, portrait);
-	return { id, role, content: text, thinking, toolCalls, usage, limitReached, image, video, emotion };
+	return { id, role, content: text, thinking, toolCalls, usage, limitReached, image, video, emotion, ...(isReport && { isReport, reportExport }) };
 }
 
 /** The server sends the expression on its own, except with replies whose tags are still in the text. */
@@ -47,8 +47,9 @@ export function readReply(data, portrait, id) {
 			video: { id: videoId, status: 'queued', url: null, prompt: prompt || '', failure_reason: null },
 		}));
 	const reply = {
-		id: `${id}-reply`,
+		id: data.assistantMessageId ?? `${id}-reply`,
 		role: 'assistant',
+		...(data.assistantMessageId && { isReport: true, reportExport: data.reportExport }),
 		content: text,
 		thinking: data.thinking || null,
 		image: data.image_url ?? null,
@@ -69,10 +70,17 @@ export function readReply(data, portrait, id) {
  * The user's message as the server kept it: without a creator password typed
  * in it, and with the terms it found missing underlined.
  */
-export function sentMessage(message, { userContent, missingTerms }) {
+export function sentMessage(message, { userContent, missingTerms, userMessageId }) {
 	return {
 		...message,
 		content: userContent ?? message.content,
+		...(userMessageId && { id: userMessageId }),
 		...(missingTerms?.length > 0 && { underlines: missingTerms.flatMap((term) => term.ranges) }),
 	};
+}
+
+/** Updates the report a later PDF request selected, when that report is already loaded. */
+export function attachReportExport(messages, reportExport) {
+	if (!reportExport?.reportMessageId) return messages;
+	return messages.map((message) => (message.id === reportExport.reportMessageId ? { ...message, reportExport } : message));
 }

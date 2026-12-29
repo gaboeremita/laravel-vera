@@ -22,6 +22,7 @@ import ConversationTitle from '../components/chat/ConversationTitle.jsx';
 import MessageBar from '../components/chat/MessageBar.jsx';
 import MessageCharts from '../components/chat/MessageCharts.jsx';
 import QuestionCard from '../components/chat/QuestionCard.jsx';
+import ReportExportCard from '../components/chat/ReportExportCard.jsx';
 import { VoiceModeButton } from '../components/chat/SpeechButtons.jsx';
 import SubagentCards from '../components/chat/SubagentCards.jsx';
 import IconButton from '../components/common/IconButton.jsx';
@@ -78,7 +79,7 @@ function Conversation({ conversationId }) {
 		}
 	};
 
-	const { messages, isLoaded, isLoading, hasError, isLoadingMore, sendMessage, loadOlderMessages } = useConversationChat({
+	const { messages, requestedReportExport, isLoaded, isLoading, hasError, isLoadingMore, sendMessage, loadOlderMessages } = useConversationChat({
 		assistantId,
 		conversationId,
 		portraitType,
@@ -88,6 +89,16 @@ function Conversation({ conversationId }) {
 		onEmotion: setCurrentEmotion,
 		onReply: (text, { voiceMode, ttsInstructions }) => { if (voiceMode && !voiceMuted) void speak(text, ttsInstructions); },
 		onLoadError: () => navigate(`/assistants/${assistantId}/conversations`, { replace: true }),
+		onResponse: ({ assistantMessageId, reportExport }) => {
+			if (!assistantMessageId && reportExport?.reportMessageId) {
+				requestAnimationFrame(() => {
+					const action = document.getElementById(`report-pdf-${reportExport.reportMessageId}`);
+					if (!action) return;
+					isAtBottom.current = false;
+					action.scrollIntoView({ block: 'nearest' });
+				});
+			}
+		},
 		addToast,
 	});
 	const toolCallsSoFar = useToolCallsSoFar(assistantId, conversationId, isLoading);
@@ -162,12 +173,16 @@ function Conversation({ conversationId }) {
 						<Fragment key={message.id}>
 							<ChatMessage msg={asked && message === latest ? withoutQuestions(message) : message} assistantName={assistantName} charts={charts} />
 							<MessageCharts content={message.content} toolCalls={message.toolCalls} />
+							{message.isReport && <ReportExportCard reportMessageId={message.id} content={message.content} reportExport={message.reportExport} assistantId={assistantId} conversationId={conversationId} />}
 							<SubagentCards toolCalls={message.toolCalls} subagents={subagents} />
 							<McpActionRequests toolCalls={message.toolCalls} mcpActions={mcpActions} disabled={!isReady} />
 						</Fragment>
 					))}
 					{live && <ChatMessage msg={live} assistantName={assistantName} />}
 				</SourcesContext>
+				{requestedReportExport && !messages.some(({ id }) => id === requestedReportExport.reportMessageId) && (
+					<ReportExportCard key={requestedReportExport.id} reportExport={requestedReportExport} assistantId={assistantId} conversationId={conversationId} />
+				)}
 				{latest?.limitReached && isReady && (
 					<button type="button" onClick={() => send('Continue from where you stopped.')} className="button-primary text-[0.7rem]">CONTINUE</button>
 				)}

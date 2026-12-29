@@ -74,6 +74,11 @@ class Conversation extends Model implements RecordsAgentRun
         return $this->belongsTo(WorldSession::class);
     }
 
+    public function reportExports(): HasMany
+    {
+        return $this->hasMany(ReportExport::class);
+    }
+
     public function messages(): HasMany
     {
         return $this->hasMany(Message::class);

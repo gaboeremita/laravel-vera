@@ -3,9 +3,11 @@
 namespace App\Models\Conversations;
 
 use App\Enums\MessageSource;
+use App\Enums\ReportExportStatus;
 use App\Enums\RunLimit;
 use App\Models\Media\Image;
 use App\Models\Media\Video;
+use App\Services\AgentLoop\Tools\DeliverReportTool;
 use Database\Factories\Conversations\MessageFactory;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Casts\Attribute;
@@ -13,6 +15,7 @@ use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
+use Illuminate\Database\Eloquent\Relations\HasOne;
 use Illuminate\Database\Eloquent\Relations\MorphOne;
 use Illuminate\Database\Eloquent\Relations\MorphTo;
 
@@ -93,6 +96,30 @@ class Message extends Model
         ], fn (mixed $value) => $value !== null && $value !== []);
 
         return $expression === [] ? null : $expression;
+    }
+
+    public function reportExport(): HasOne
+    {
+        return $this->hasOne(ReportExport::class, 'request_message_id');
+    }
+
+    public function reportPdf(): HasOne
+    {
+        return $this->hasOne(ReportExport::class, 'report_message_id')
+            ->orderByRaw('case when status = ? then 0 when status = ? then 1 else 2 end', [ReportExportStatus::Ready->value, ReportExportStatus::Queued->value])
+            ->latest('id');
+    }
+
+    public function isDeliveredReport(): bool
+    {
+        return $this->role === 'assistant' && $this->limit_reached === null
+            && collect($this->tool_calls)->contains(fn (array $call): bool => $call['name'] === DeliverReportTool::NAME && ($call['result']['status'] ?? null) === 'delivered');
+    }
+
+    public function scopeDeliveredReports(Builder $query): void
+    {
+        $query->where('role', 'assistant')->whereNull('limit_reached')
+            ->whereJsonContains('tool_calls', [['name' => DeliverReportTool::NAME, 'result' => ['status' => 'delivered']]]);
     }
 
     public function conversation(): BelongsTo

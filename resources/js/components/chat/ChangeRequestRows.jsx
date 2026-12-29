@@ -1,6 +1,6 @@
 import { useCallback, useState } from 'react';
 import useServerData from '../../hooks/useServerData.js';
-import { changedColumnsFirst } from '../../utils/mcpActions.js';
+import { changedColumnsFirst } from '../../utils/changeRequests.js';
 import { reportChange } from '../../utils/reportChange.js';
 import { Table, TableCell, TableHead, TableHeader } from '../common/Table.jsx';
 
@@ -19,8 +19,8 @@ function ChangedValue({ before, after, column, isGenerated }) {
 	return <><span className="text-danger line-through"><Value value={before[column]} /></span> → <span className="text-success">{newValue}</span></>;
 }
 
-/** The rows an action changes, before and after, some at a time. `loadRows(offset)` gets them from the offset on. */
-export default function McpActionRows({ loadRows, total, generated, addToast }) {
+/** The rows a change affects, before and after, some at a time. `loadRows(offset)` gets them from the offset on. */
+export default function ChangeRequestRows({ loadRows, total, generated, addToast }) {
 	const loadFirst = useCallback(() => loadRows(0), [loadRows]);
 	const { data: rows, setData: setRows, isLoading } = useServerData(loadFirst, { initial: [], failure: FAILURE, addToast });
 	const [isLoadingMore, setIsLoadingMore] = useState(false);
