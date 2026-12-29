@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { onOwnLines, shownCharts } from '../../resources/js/utils/charts.js';
-import { readReply, sentMessage, storedMessage } from '../../resources/js/utils/chatMessages.js';
+import { attachReportExport, readReply, sentMessage, storedMessage } from '../../resources/js/utils/chatMessages.js';
 
 const avatar = { portraitType: 'avatar3d', poseNames: ['wave'], emotionNames: [] };
 const picture = { portraitType: 'image', poseNames: [], emotionNames: ['happy', 'default'] };
@@ -27,6 +27,15 @@ test('a stored reply keeps what its model calls used', () => {
 	const usage = [{ prompt_tokens: 12 }, { prompt_tokens: 30 }];
 
 	assert.deepEqual(storedMessage({ id: 4, role: 'assistant', content: 'Hello.', usage }, picture).usage, usage);
+});
+
+test('a report keeps its saved id so a later PDF request can attach to it', () => {
+	const [report] = readReply({ assistantMessageId: 11, content: '# Sales' }, picture, 'temp-1').messages;
+	const reportExport = { id: 7, reportMessageId: 11, status: 'queued' };
+	const [laterReport] = readReply({ assistantMessageId: 12, content: '# Finance', reportExport }, picture, 'temp-2').messages;
+
+	assert.deepEqual([report.id, report.reportExport], [11, null]);
+	assert.deepEqual(attachReportExport([report, laterReport], reportExport).map((message) => message.reportExport), [reportExport, null]);
 });
 
 test('a stored message of the user is shown as they wrote it', () => {

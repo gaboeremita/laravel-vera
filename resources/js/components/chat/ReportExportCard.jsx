@@ -8,7 +8,6 @@ import { reportOutline } from '../../utils/reportOutline.js';
 import ActionCard from '../common/ActionCard.jsx';
 import CollapsibleSection from '../common/CollapsibleSection.jsx';
 
-const NOT_CREATED = { label: 'not created yet', color: 'text-fg-3' };
 const STATUSES = {
 	queued: { label: 'preparing', color: 'text-accent' },
 	ready: { label: 'ready', color: 'text-success' },
@@ -18,21 +17,20 @@ const BUTTON = 'button-primary inline-flex items-center gap-2 text-[0.7rem]';
 const BUTTON_LABELS = { queued: 'PREPARING...', failed: 'RETRY' };
 
 /** The PDF of a finished report. `content` is the report's Markdown, when the chat has it loaded. */
-export default function ReportExportCard({ assistantId, conversationId, reportMessageId, content = '', reportExport = null }) {
+export default function ReportExportCard({ assistantId, conversationId, content = '', reportExport }) {
 	const [previousExport, setPreviousExport] = useState(reportExport);
 	const [exportState, setExportState] = useState(reportExport);
 	const [error, setError] = useState('');
 	const [isRequesting, setIsRequesting] = useState(false);
 	const downloadOnReady = useRef(false);
 	const identifiers = { assistant: assistantId, conversation: conversationId };
-	const exportId = exportState?.id;
-	const status = exportState?.status;
+	const { id: exportId, status, reportMessageId } = exportState;
 	const statusUrl = status === 'queued' ? route('conversations.reportExports.show', { ...identifiers, reportExport: exportId }) : null;
 	const downloadUrl = (id) => route('conversations.reportExports.download', { ...identifiers, reportExport: id });
 
 	if (reportExport !== previousExport) {
 		setPreviousExport(reportExport);
-		if (reportExport && (reportExport.id !== exportId || reportExport.status === 'ready')) setExportState(reportExport);
+		if (reportExport.id !== exportId || reportExport.status === 'ready') setExportState(reportExport);
 	}
 
 	useEffect(() => {
@@ -67,15 +65,13 @@ export default function ReportExportCard({ assistantId, conversationId, reportMe
 		}
 	}, [readyUrl]);
 
-	const request = async () => {
+	const retry = async () => {
 		if (isRequesting) return;
 		setIsRequesting(true);
 		setError('');
 		downloadOnReady.current = true;
 		try {
-			const requestUrl = status === 'failed'
-				? route('conversations.reportExports.retry', { ...identifiers, reportExport: exportId })
-				: route('conversations.reportExports.store', { ...identifiers, message: reportMessageId });
+			const requestUrl = route('conversations.reportExports.retry', { ...identifiers, reportExport: exportId });
 			setExportState(await readJson(await api.post(requestUrl, {})));
 		} catch {
 			downloadOnReady.current = false;
@@ -98,16 +94,16 @@ export default function ReportExportCard({ assistantId, conversationId, reportMe
 		<div id={reportMessageId ? `report-pdf-${reportMessageId}` : undefined}>
 			<ActionCard
 				label="REPORT PDF"
-				title={exportState?.title ?? title ?? 'Report'}
+				title={exportState.title ?? title ?? 'Report'}
 				description={file}
-				status={STATUSES[shown] ?? NOT_CREATED}
+				status={STATUSES[shown]}
 				error={error || (shown === 'failed' && 'The PDF could not be created.')}
 				buttons={readyUrl
 					? <a href={readyUrl} className={BUTTON}><Download size={14} aria-hidden="true" />DOWNLOAD PDF</a>
 					: (
-						<button type="button" onClick={request} disabled={isPreparing} className={BUTTON}>
+						<button type="button" onClick={retry} disabled={isPreparing} className={BUTTON}>
 							{shown !== 'failed' && <Download size={14} aria-hidden="true" />}
-							{BUTTON_LABELS[shown] ?? 'DOWNLOAD PDF'}
+							{BUTTON_LABELS[shown]}
 						</button>
 					)}
 			>

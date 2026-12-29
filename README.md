@@ -276,7 +276,7 @@ On a public server, containers need stronger isolation, because they share the s
 
 ### Report PDFs
 
-A card with a **Download PDF** button appears below each finished report in web chat. It shows the report's title and sections, the status of the PDF and, once it is ready, its file name, size and date. VERA prepares the file after delivery. For an older report with no PDF, clicking the button prepares it and starts the download when it is ready. You can also ask for a PDF in natural language or type `/export-pdf` for the latest finished report. Add a brief, such as `/export-pdf last quarter’s sales by region`, to request a new report.
+Reports appear in web chat. Ask for a PDF in chat or type `/export-pdf` to export the latest finished report. Add a brief, such as `/export-pdf last quarter’s sales by region`, to request a new report with a PDF. Full-review skills can also include a PDF in their delivery instructions. When a report has an export, its card shows the title, sections, and PDF status. Once the file is ready, the card shows its name, size, date, and a **Download PDF** button.
 
 PDFs use the assistant’s configured branding. Every page has the logo, who the report was prepared for and its date at the top, and the title and page number at the bottom. They preserve the report’s charts, quotations, and linked **Based on** entries. Downloads require access to the conversation.
 

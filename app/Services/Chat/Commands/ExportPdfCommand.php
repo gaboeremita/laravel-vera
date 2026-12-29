@@ -6,10 +6,8 @@ use App\Actions\Reports\RequestReportExport;
 use App\Contracts\ChatCommand;
 use App\DTOs\ChatTurnReply;
 use App\DTOs\IncomingChatMessage;
-use App\DTOs\ToolCallRequest;
 use App\Enums\AssistantMode;
 use App\Exceptions\ChatTurnRejected;
-use App\Services\AgentLoop\Tools\ExportReportPdfTool;
 use App\Services\Chat\ChatTurnRunner;
 use App\Services\Chat\StoreUserMessage;
 use RuntimeException;
@@ -38,7 +36,10 @@ class ExportPdfCommand implements ChatCommand
                 throw new ChatTurnRejected('Creating a report for PDF export requires an assistant in agent mode.');
             }
 
-            return $this->runner->run($message->withOpeningCall(ToolCallRequest::fromApp(ExportReportPdfTool::NAME, ['mode' => 'new'])));
+            $question = $this->storeUserMessage->handle($message);
+            $this->exports->request($question);
+
+            return $this->runner->run($message, $question);
         }
 
         try {

@@ -49,7 +49,7 @@ export function readReply(data, portrait, id) {
 	const reply = {
 		id: data.assistantMessageId ?? `${id}-reply`,
 		role: 'assistant',
-		...(data.assistantMessageId && { isReport: true, reportExport: data.reportExport }),
+		...(data.assistantMessageId && { isReport: true, reportExport: data.reportExport?.reportMessageId === data.assistantMessageId ? data.reportExport : null }),
 		content: text,
 		thinking: data.thinking || null,
 		image: data.image_url ?? null,

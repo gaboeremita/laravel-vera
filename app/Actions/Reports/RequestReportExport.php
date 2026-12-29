@@ -48,8 +48,9 @@ class RequestReportExport
 
     public function complete(Message $question, Message $reply): ?ReportExport
     {
-        if ($reply->isDeliveredReport()) {
-            return $this->forReport($reply, $question);
+        $export = $reply->isDeliveredReport() ? $this->forReport($reply, $question) : null;
+        if ($export !== null) {
+            return $export;
         }
 
         $exportId = collect($reply->tool_calls)->last(
@@ -61,7 +62,8 @@ class RequestReportExport
             : $reply->conversation->reportExports()->find($exportId);
     }
 
-    public function forReport(Message $report, ?Message $question = null): ReportExport
+    /** @return ($question is null ? ReportExport : ReportExport|null) */
+    public function forReport(Message $report, ?Message $question = null): ?ReportExport
     {
         if (! $report->isDeliveredReport() || ($question !== null && $question->conversation_id !== $report->conversation_id)) {
             throw new RuntimeException('Only a completed report in this conversation can be exported.');
@@ -77,6 +79,10 @@ class RequestReportExport
             $requested = $question?->reportExport()
                 ->where('status', ReportExportStatus::WaitingForReport)
                 ->lockForUpdate()->first();
+
+            if ($question !== null && $requested === null) {
+                return [null, false];
+            }
 
             $export = $requested ?? $locked->conversation->reportExports()->make(['disk' => config('reports.disk')]);
             $export->fill([
