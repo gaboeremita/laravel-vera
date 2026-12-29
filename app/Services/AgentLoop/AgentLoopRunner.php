@@ -17,6 +17,7 @@ use App\Enums\RunLimit;
 use App\Models\Assistants\Assistant;
 use App\Prompts\AgentLoop\FewStepsLeftPrompt;
 use App\Prompts\AgentLoop\LimitReachedPrompt;
+use App\Prompts\AgentLoop\ReplyWithToolCallsPrompt;
 use Illuminate\Support\Facades\Log;
 
 class AgentLoopRunner
@@ -97,10 +98,13 @@ class AgentLoopRunner
                     ], $response->toolCalls),
                 ];
 
-                foreach ($response->toolCalls as $toolCall) {
+                $replyIsComplete = filled($response->content) && ! NeededResult::isAmong($response->toolCalls);
+
+                foreach (array_map(NeededResult::removedFrom(...), $response->toolCalls) as $toolCall) {
                     if ($this->limitReached($step, $failures, $assistant, $allowance) !== null) {
                         // Providers refuse a request that leaves a tool call without its result.
                         $messages[] = $this->toolMessage($toolCall, ['error' => 'It did not run, because no steps or no time are left.']);
+                        $replyIsComplete = false;
 
                         continue;
                     }
@@ -114,6 +118,7 @@ class AgentLoopRunner
                         $messages[] = $this->toolMessage($toolCall, [...$result, ...$this->stepsLeft($this->stepLimit($assistant, $allowance) - $step)]);
 
                         $toolCallsSummary[] = $this->recordToolCall($recorder, $toolCall, result: $result);
+                        $replyIsComplete = $replyIsComplete && ! isset($result['error']);
                     } catch (\Throwable $e) {
                         Log::warning('[AgentLoopRunner] Tool call failed', [
                             'tool' => $toolCall->name,
@@ -126,6 +131,7 @@ class AgentLoopRunner
 
                         $call = json_encode([$toolCall->name, $toolCall->arguments]);
                         $failures[$call] = ($failures[$call] ?? 0) + 1;
+                        $replyIsComplete = false;
                     }
                 }
 
@@ -140,6 +146,9 @@ class AgentLoopRunner
                     }
 
                     return new ModelRunResult($this->joinReply($earlierReplies, $closingTool->closingReply()), $toolCallsSummary, $this->joinThinking($thinkingSteps), $usage);
+                }
+                if ($replyIsComplete) {
+                    return new ModelRunResult($this->joinReply($earlierReplies), $toolCallsSummary, $this->joinThinking($thinkingSteps), $usage);
                 }
             }
 
@@ -262,10 +271,12 @@ class AgentLoopRunner
      */
     private function toolDefinitions(): array
     {
+        $asksForNeed = $this->requiredTool() === null;
+
         return array_map(fn (AgentTool $tool) => [
             'name' => $tool->name(),
             'description' => $tool->description(),
-            'parameters' => $tool->parameters(),
+            'parameters' => $asksForNeed ? NeededResult::askedIn($tool) : $tool->parameters(),
         ], $this->tools);
     }
 
@@ -280,11 +291,9 @@ class AgentLoopRunner
     /**
      * @param  array<int, string>  $earlierReplies
      */
-    private function joinReply(array $earlierReplies, string $finalContent): string
+    private function joinReply(array $earlierReplies, string $finalContent = ''): string
     {
-        $unrepeated = array_filter(array_unique($earlierReplies), fn (string $reply) => ! str_contains($finalContent, trim($reply)));
-
-        return implode("\n\n", array_filter([...$unrepeated, $finalContent], 'filled'));
+        return implode("\n\n", array_filter([...$earlierReplies, $finalContent], 'filled'));
     }
 
     /**
@@ -317,7 +326,7 @@ class AgentLoopRunner
         $requiredTool = $this->requiredTool();
         $instruction .= $requiredTool !== null
             ? " Finish by calling {$requiredTool->name()}: it is the only way your work is read."
-            : ' Respond to the user in natural language. Text you write alongside a tool call is shown to the user as the start of your reply: write there only what belongs in the answer, and continue from it in your final answer.';
+            : ' '.(new ReplyWithToolCallsPrompt)->text();
 
         if (($messages[0]['role'] ?? null) === 'system' && is_array($messages[0]['content'])) {
             $messages[0]['content'][0]['text'] = trim("{$messages[0]['content'][0]['text']}\n\n{$instruction}");

@@ -65,7 +65,7 @@ class SignalQuestionTool implements AgentTool
             JudgeQuestion::dispatch($run->id, $questionId, $this->conversation->id, $this->resident->id);
         }
 
-        return ['status' => 'signalled', 'note' => 'Noted; carry on in character.'];
+        return ['status' => 'signalled'];
     }
 
     /**

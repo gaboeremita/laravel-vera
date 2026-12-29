@@ -153,7 +153,7 @@ function Conversation({ conversationId }) {
 	const canSend = isReady && !messageDictation.isActive && (input.trim() !== '' || image !== null);
 	const sendInput = () => {
 		if (!canSend) return;
-		send(input);
+		sendAnswer(input);
 		setInput('');
 	};
 	const toggleVoiceMuted = () => {

@@ -760,6 +760,8 @@ sequenceDiagram
     C-->>B: reply
 ```
 
+The text the model writes with a tool call is part of the reply. On every call the model also fills in `needsResult`: whether it has to read the result before it can finish its reply. `NeededResult` adds that field to the tools and takes it out before a tool runs or its call is saved. When the model wrote text, needs none of the results and every call worked, the turn ends with that text. Otherwise the model gets the results and goes on, and what it writes next is added below. The tools that end a turn themselves (`EndsTurn`) don't have the field, and neither do those of a subagent, which finishes by calling `deliver_findings`. `ReplyWithToolCallsPrompt` explains the field to the model.
+
 While the turn runs, `useToolCallsSoFar` asks for its tool calls every 2 seconds. `Conversation::toolCallsSoFar()` reads them from the saved messages and adds the one that is running, whose name is in the cache. The live reply shows the latest one next to the moving logo. `AgentToolCallsTrace` has the earlier ones, and all of them in the finished reply, behind a line that opens like the "Usage" block. There, each call of a finished reply opens what it asked for and what the tool returned. `Readable` shows both, and the sources of an answer: rows as a table, SQL and programs as code colored by `highlight.js`, and the rest as text or as names and values.
 
 ### Built-in Tools
