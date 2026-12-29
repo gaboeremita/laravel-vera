@@ -186,7 +186,7 @@ function Conversation({ conversationId }) {
 						<Fragment key={message.id}>
 							<ChatMessage msg={asked && message === latest ? withoutQuestions(message) : message} assistantName={assistantName} charts={charts} />
 							<MessageCharts content={message.content} toolCalls={message.toolCalls} />
-							{message.isReport && <ReportExportCard reportMessageId={message.id} content={message.content} reportExport={message.reportExport} assistantId={assistantId} conversationId={conversationId} />}
+							{message.reportExport && <ReportExportCard content={message.content} reportExport={message.reportExport} assistantId={assistantId} conversationId={conversationId} />}
 							<SubagentCards toolCalls={message.toolCalls} subagents={subagents} />
 							<McpActionRequests toolCalls={message.toolCalls} mcpActions={mcpActions} disabled={!isReady} />
 						</Fragment>

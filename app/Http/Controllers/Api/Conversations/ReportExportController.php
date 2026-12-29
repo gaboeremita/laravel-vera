@@ -7,7 +7,6 @@ use App\Enums\ReportExportStatus;
 use App\Http\Controllers\Controller;
 use App\Models\Assistants\AssistantUser;
 use App\Models\Conversations\Conversation;
-use App\Models\Conversations\Message;
 use App\Models\Conversations\ReportExport;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Support\Facades\Storage;
@@ -15,13 +14,6 @@ use Symfony\Component\HttpFoundation\StreamedResponse;
 
 class ReportExportController extends Controller
 {
-    public function store(AssistantUser $assistantUser, Conversation $conversation, Message $message, RequestReportExport $exports): JsonResponse
-    {
-        abort_unless($conversation->world_session_id === null && $message->isDeliveredReport(), 404);
-
-        return response()->json($exports->forReport($message)->payload());
-    }
-
     public function show(AssistantUser $assistantUser, Conversation $conversation, ReportExport $reportExport): JsonResponse
     {
         return response()->json($reportExport->payload());

@@ -46,9 +46,9 @@ class ChatTurnRunner
         private readonly RequestReportExport $reportExports,
     ) {}
 
-    public function run(IncomingChatMessage $message): ChatTurnReply
+    public function run(IncomingChatMessage $message, ?Message $userMessage = null): ChatTurnReply
     {
-        $turn = $this->resolve($message, $this->storeUserMessage->handle($message));
+        $turn = $this->resolve($message, $userMessage ?? $this->storeUserMessage->handle($message));
         $layout = $this->promptBuilder->build($turn);
         $toolset = ChatToolset::gather($turn, $this->container);
 
@@ -89,7 +89,8 @@ class ChatTurnRunner
         ]);
 
         $outcome = $toolset->outcome($turn, $content);
-        $reportExport = $message->channel instanceof WebChat && $turn->world() === null
+        $supportsReportExports = $message->channel instanceof WebChat && $turn->world() === null;
+        $reportExport = $supportsReportExports
             ? $this->reportExports->complete($turn->reportQuestion(), $reply)
             : null;
         [$speech, $speechError] = $this->speak($turn, $parsed['content'], $ttsInstructions);
@@ -110,7 +111,7 @@ class ChatTurnRunner
             details: [
                 ...$outcome,
                 ...($reportExport !== null ? ['userMessageId' => $turn->userMessage->id, 'reportExport' => $reportExport->payload()] : []),
-                ...($reportExport?->report_message_id === $reply->id ? ['assistantMessageId' => $reply->id] : []),
+                ...($supportsReportExports && $reply->isDeliveredReport() ? ['assistantMessageId' => $reply->id] : []),
                 'limit_reached' => $result->limitReached,
                 ...($marked !== null && $marked->matches !== [] && $turn->assistant->termRuleSettings()['highlightMissing'] ? ['missingTerms' => $marked->missingTerms($content)] : []),
             ],

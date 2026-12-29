@@ -154,7 +154,7 @@ export function useConversationChat({
 		if (creatorMode?.notice) addToast(creatorMode.notice, creatorMode.active ? 'success' : 'error');
 
 		const kept = sentMessage(sent, data);
-		const selectedExport = !data.assistantMessageId && data.reportExport?.reportMessageId ? data.reportExport : null;
+		const selectedExport = data.reportExport?.reportMessageId && data.reportExport.reportMessageId !== data.assistantMessageId ? data.reportExport : null;
 		setRequestedReportExport(selectedExport);
 		if (data.content === null) {
 			settle(sent, data.userContent ? [kept] : [], selectedExport);

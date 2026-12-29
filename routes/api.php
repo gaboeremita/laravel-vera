@@ -261,7 +261,6 @@ Route::middleware('auth:sanctum')->group(function () {
         Route::post('/conversations/{conversation}/subagents/{subagent}/stop', [SubagentController::class, 'stop'])->name('conversations.subagents.stop');
         Route::post('/conversations/{conversation}/subagents/{subagent}/resume', [SubagentController::class, 'resume'])->name('conversations.subagents.resume');
         Route::post('/conversations/{conversation}/subagents/{subagent}/finish', [SubagentController::class, 'finish'])->name('conversations.subagents.finish');
-        Route::post('/conversations/{conversation}/messages/{message}/report-export', [ReportExportController::class, 'store'])->name('conversations.reportExports.store');
         Route::get('/conversations/{conversation}/report-exports/{reportExport}', [ReportExportController::class, 'show'])->name('conversations.reportExports.show');
         Route::get('/conversations/{conversation}/report-exports/{reportExport}/download', [ReportExportController::class, 'download'])->name('conversations.reportExports.download');
         Route::post('/conversations/{conversation}/report-exports/{reportExport}/retry', [ReportExportController::class, 'retry'])->name('conversations.reportExports.retry');
