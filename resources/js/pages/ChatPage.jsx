@@ -108,7 +108,7 @@ function Conversation({ conversationId }) {
 	});
 	const toolCallsSoFar = useToolCallsSoFar(assistantId, conversationId, isLoading);
 	const live = useLiveReply(conversationId, isLoading, startedAt, toolCallsSoFar, { portraitType, poseNames, emotionNames });
-	const mcpActions = useMcpActions({ assistantId, messages, onAnswered: (line) => void sendMessage(line), addToast });
+	const mcpActions = useMcpActions({ assistantId, messages, onAnswered: (line) => void sendMessage(line, { voiceMode: voice.isListening }), addToast });
 	const sources = useSources(assistantId, conversationId, addToast);
 	const subagents = useSubagents({ assistantId, conversationId, messages, addToast });
 
@@ -147,6 +147,7 @@ function Conversation({ conversationId }) {
 		onSwitch: replies.pause,
 		addToast,
 	});
+	const sendAnswer = (text) => send(text, { voiceMode: voice.isListening });
 	const messageDictation = useDictationField(dictation, (words) => setInput(addWords(input, words)));
 
 	const canSend = isReady && !messageDictation.isActive && (input.trim() !== '' || image !== null);
@@ -196,9 +197,9 @@ function Conversation({ conversationId }) {
 					<ReportExportCard key={requestedReportExport.id} reportExport={requestedReportExport} assistantId={assistantId} conversationId={conversationId} />
 				)}
 				{latest?.limitReached && isReady && (
-					<button type="button" onClick={() => send('Continue from where you stopped.')} className="button-primary text-[0.7rem]">CONTINUE</button>
+					<button type="button" onClick={() => sendAnswer('Continue from where you stopped.')} className="button-primary text-[0.7rem]">CONTINUE</button>
 				)}
-				{asked && <QuestionCard key={latest.id} {...asked} dictation={dictation} disabled={!isReady} onAnswer={send} />}
+				{asked && <QuestionCard key={latest.id} {...asked} dictation={dictation} disabled={!isReady} onAnswer={sendAnswer} />}
 			</div>
 
 			<MessageBar

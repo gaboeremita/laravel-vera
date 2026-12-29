@@ -39,12 +39,13 @@ class Message extends Model
         'limit_reached',
         'retrieved_entries',
         'usage',
+        'request_id',
     ];
 
     /**
      * @var list<string>
      */
-    protected $hidden = ['retrieved_entries'];
+    protected $hidden = ['retrieved_entries', 'request_id'];
 
     /**
      * @var list<string>

@@ -159,6 +159,7 @@ An LLM also has:
 - **Thinking Key**: the field of the response with the model's reasoning, such as `reasoning`
 - **Supports Tool Calling**: required for agent mode and for assistants who live in a world
 - **Send cache marks** and **Conversation ID field**: for providers that reuse the start of a request when they are told where it ends or which conversation it belongs to
+- **Context size in tokens**: how much the model can read at once. With it, long conversations leave out old tool results to make room, and the assistant can open them again. Leave it empty to always send everything
 
 ### Voice Providers
 
@@ -198,6 +199,7 @@ An assistant's mode is chosen on their edit page. In **assistant** mode they ans
 - `show_chart`: charts of your figures or of data a tool returned (line, area, bar, bars with lines, waterfall, scatter, bubble, pie, donut, funnel, treemap, sunburst, radar, radial bar and sankey), with the figures also in a table
 - `run_program`: [programs](#programs) for calculations
 - `open_skill`: the [skills](#skills) of their MCP servers
+- `open_result`: an old tool result that a long conversation leaves out, when the model has a context size
 - `deliver_report`: hands in a report, short or full, in web chat
 - `export_report_pdf`: prepares the [PDF of a report](#report-pdfs)
 - `start_subagents` and `request_review`: [subagents](#subagents)
@@ -222,14 +224,16 @@ A new assistant starts with none of VERA's tools ticked, and a new NPC with Feel
 
 An [MCP](https://modelcontextprotocol.io) server gives agents the tools of another system, such as a company's database.
 
-1. **Add the server** on the MCP Servers page, with a name, the full address of its MCP endpoint (such as `http://localhost:3000/mcp`) and a token if it needs one. Saving connects to it and shows what it offers.
+1. **Add the server** on the MCP Servers page, with a name, the full address of its MCP endpoint (such as `http://localhost:3000/mcp`) and a token if it needs one. Saving connects to it and shows what it offers. The names of its tools start with the server's name, so two servers can't have names that differ only in spaces, symbols or capitals.
 2. **Connect an assistant or NPC** in agent mode: tick "Connect to this server" under "MCP servers" in their [Tools](#tools) section. All the server's tools and [skills](#skills) start ticked.
 
 A server can manage its own assistants. Connecting to one also asks for the roles the assistant has there, and the changes they request on it wait for your approval on a card in the chat.
 
+When you change a server's address to another host or port, VERA leaves out the saved token and disconnects its assistants. Enter the token of the new address and connect them again.
+
 VERA stops reading an answer from a server that is larger than `AGENT_MCP_RESULT_SIZE` megabytes (32), and tells the assistant to ask for less.
 
-When a server can't be reached, the assistant is told, so they can say that its data is missing. See [ARCHITECTURE.md → MCP Servers](./ARCHITECTURE.md#mcp-servers).
+When a server can't be reached or fails to list its tools, the assistant is told, so they can say that its data is missing. See [ARCHITECTURE.md → MCP Servers](./ARCHITECTURE.md#mcp-servers).
 
 ### Skills
 

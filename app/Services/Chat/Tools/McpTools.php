@@ -4,7 +4,6 @@ namespace App\Services\Chat\Tools;
 
 use App\Contracts\ToolProvider;
 use App\DTOs\ChatTurnContext;
-use App\DTOs\McpCapabilities;
 use App\Enums\AssistantMode;
 use App\Models\Assistants\Assistant;
 use App\Services\AgentLoop\Tools\McpTool;
@@ -32,13 +31,8 @@ class McpTools implements ToolProvider
     public function forAssistant(Assistant $assistant): array
     {
         $tools = [];
-        foreach ($this->connections->forAssistant($assistant) as ['server' => $server, 'client' => $client]) {
-            if (! (new McpCapabilities($client->capabilities()))->offersTools()) {
-                continue;
-            }
-
-            $picked = $server->tools()->pluck('name')->all();
-            foreach ($this->connections->toolsOf($client)->whereIn('name', $picked) as $tool) {
+        foreach ($this->connections->forAssistant($assistant) as ['server' => $server, 'client' => $client, 'tools' => $listed]) {
+            foreach ($listed as $tool) {
                 $tools[] = new McpTool($client, $server->mcpServer, $tool);
             }
         }

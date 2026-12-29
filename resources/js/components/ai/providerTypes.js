@@ -27,6 +27,7 @@ export const PROVIDER_TYPES = {
 			supports_tools: false,
 			cache_marks: false,
 			conversation_key_field: '',
+			context_size: null,
 			prompt: '',
 			config: '',
 			additional_config: '',

@@ -127,7 +127,7 @@ stateDiagram-v2
     Failed --> [*]
 ```
 
-The browser sends a chat request again after 2 seconds, up to three attempts in all, when the text of the error contains `timeout`, `execution time`, `502` or `504`. The status code alone doesn't cause a retry. The user's message is saved before the AI service is called, so each attempt can save another copy.
+The browser sends a chat request again after 2 seconds, up to three attempts in all, when the text of the error contains `timeout`, `execution time`, `502` or `504`. The status code alone doesn't cause a retry. Every attempt has the same `requestId`, so the message runs once: a repeated request waits for the reply being written or gets the one already given, and one that failed runs again with the same saved copy of the message.
 
 ## When a tool fails
 

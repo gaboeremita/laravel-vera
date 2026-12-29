@@ -29,6 +29,7 @@ use App\Services\Chat\Tools\ArchiveTools;
 use App\Services\Chat\Tools\McpTools;
 use App\Services\Chat\Tools\ProgramTools;
 use App\Services\Chat\Tools\ReportTools;
+use App\Services\Chat\Tools\ResultTools;
 use App\Services\Chat\Tools\SentimentTools;
 use App\Services\Chat\Tools\SkillTools;
 use App\Services\Chat\Tools\SubagentTools;
@@ -78,6 +79,7 @@ class WebChat implements ChatChannel
             ReportTools::class,
             SubagentTools::class,
             ProgramTools::class,
+            ResultTools::class,
             WorldNavigationTools::class,
             WorldInventoryTools::class,
             WorldFactTools::class,
@@ -122,7 +124,7 @@ class WebChat implements ChatChannel
 
         // In a world, the conversation also stores the tools residents call on their own, which their activity log covers.
         return $turn->assistant->mode === AssistantMode::Agent && $turn->world() === null
-            ? $this->buildConversationHistory->withToolCalls(...$arguments)
+            ? $this->buildConversationHistory->withToolCalls(...$arguments, contextSize: $turn->aiModel?->context_size)
             : $this->buildConversationHistory->handle(...$arguments);
     }
 }

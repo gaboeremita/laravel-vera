@@ -1,6 +1,14 @@
 import { route } from 'ziggy-js';
 import { api, readJson } from './api.js';
 
+/**
+ * Whether the URL typed for a saved server leads to another host. Its saved
+ * token and its assistants belong to the first one, so saving leaves them behind.
+ */
+export function movesToAnotherHost({ savedUrl, url }) {
+	return !!savedUrl && URL.canParse(url) && new URL(savedUrl).origin !== new URL(url).origin;
+}
+
 /** The connection of an assistant to a server it isn't connected to, as the forms edit it. */
 export const NOT_WANTED = { wanted: false, roleIds: null };
 

@@ -10,22 +10,26 @@ use App\Models\Media\Image;
 class StoreUserMessage
 {
     /**
-     * Stores the message and the first image sent with it, loaded as the message's image.
+     * Stores the message and the first image sent with it, loaded as the
+     * message's image. A message sent again keeps the copy already stored.
      */
     public function handle(IncomingChatMessage $incoming): Message
     {
         $conversation = $incoming->conversation;
 
-        $message = $conversation->messages()->create([
+        $attributes = [
             'role' => 'user',
             'discord_message_id' => $incoming->discordMessageId,
             'content' => $incoming->attributedContent(),
             'source' => $incoming->continuation === null ? null : MessageSource::Subagents,
-        ]);
+        ];
+        $message = $incoming->requestId === null
+            ? $conversation->messages()->create($attributes)
+            : $conversation->messages()->firstOrCreate(['request_id' => $incoming->requestId], $attributes);
 
-        $image = $incoming->images !== []
+        $image = $message->image ?? ($incoming->images !== []
             ? Image::storeFromBase64($incoming->images[0], $message, $incoming->mediaPath())
-            : null;
+            : null);
 
         return $message->setRelation('image', $image);
     }

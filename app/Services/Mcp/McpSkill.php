@@ -2,6 +2,7 @@
 
 namespace App\Services\Mcp;
 
+use App\Models\Mcp\McpServer;
 use Illuminate\Support\Arr;
 use Illuminate\Support\Str;
 use RuntimeException;
@@ -25,7 +26,7 @@ class McpSkill
      */
     public function __construct(
         private readonly McpClient $client,
-        private readonly string $serverName,
+        private readonly McpServer $server,
         private readonly array $listed,
     ) {}
 
@@ -42,7 +43,7 @@ class McpSkill
 
     public function name(): string
     {
-        return Str::slug($this->serverName, '_').'__'.$this->listedName();
+        return $this->server->namePrefix().'__'.$this->listedName();
     }
 
     /**

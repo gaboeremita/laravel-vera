@@ -11,6 +11,7 @@ use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
+use Illuminate\Support\Str;
 
 /**
  * An MCP server of the user's, with the address of its MCP endpoint, VERA's
@@ -34,6 +35,40 @@ class McpServer extends Model
     public function assistantMcpServers(): HasMany
     {
         return $this->hasMany(AssistantMcpServer::class);
+    }
+
+    /**
+     * What the names of its tools and skills start with, so those of different
+     * servers stay apart.
+     */
+    public function namePrefix(): string
+    {
+        return self::namePrefixOf($this->name);
+    }
+
+    public static function namePrefixOf(string $name): string
+    {
+        return Str::slug($name, '_');
+    }
+
+    /**
+     * Whether the URL leads to the same scheme, host and port as the server's.
+     * What was given to one of them is not for another.
+     */
+    public function sharesOriginWith(string $url): bool
+    {
+        return self::originOf($this->url) === self::originOf($url);
+    }
+
+    /**
+     * @return array{0: ?string, 1: ?string, 2: ?int}
+     */
+    private static function originOf(string $url): array
+    {
+        $parts = parse_url($url);
+        $scheme = strtolower($parts['scheme'] ?? '');
+
+        return [$scheme, strtolower($parts['host'] ?? ''), $parts['port'] ?? ['http' => 80, 'https' => 443][$scheme] ?? null];
     }
 
     protected function hasToken(): Attribute

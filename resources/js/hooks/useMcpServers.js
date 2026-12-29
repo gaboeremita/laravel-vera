@@ -2,7 +2,7 @@ import { useCallback } from 'react';
 import { route } from 'ziggy-js';
 import { api, readJson } from '../utils/api.js';
 import { changed, formState } from '../utils/editableRecords.js';
-import { hasConnectionWithoutRoles, loadMcpConnections, NOT_WANTED, rolesToConnect, setMcpConnection } from '../utils/mcpConnections.js';
+import { hasConnectionWithoutRoles, loadMcpConnections, movesToAnotherHost, NOT_WANTED, rolesToConnect, setMcpConnection } from '../utils/mcpConnections.js';
 import { savePayload } from '../utils/providerPayloads.js';
 import useServerData from './useServerData.js';
 
@@ -20,7 +20,7 @@ export default function useMcpServers(addToast, assistantId = null) {
 			readJson(await api.get(route('mcp-servers.index'))),
 			assistantId ? loadMcpConnections(assistantId) : {},
 		]);
-		return loaded.map((server) => formState({ ...server, token: '', connected: !!connections[server.id], connection: connections[server.id] ?? NOT_WANTED }, true));
+		return loaded.map((server) => formState({ ...server, savedUrl: server.url, token: '', connected: !!connections[server.id], connection: connections[server.id] ?? NOT_WANTED }, true));
 	}, [assistantId]);
 	const { data: servers, setData: setServers, isLoading } = useServerData(load, { initial: [], failure: 'Failed to load MCP servers', addToast });
 
@@ -54,7 +54,12 @@ export default function useMcpServers(addToast, assistantId = null) {
 			const saved = await readJson(server.id
 				? await api.patch(route('mcp-servers.update', { mcpServer: server.id }), payload)
 				: await api.post(route('mcp-servers.store'), payload));
-			updateServer(server, { id: saved.id, has_token: saved.has_token, offers: saved.offers, token: '' });
+			updateServer(server, { id: saved.id, savedUrl: saved.url, has_token: saved.has_token, offers: saved.offers, token: '' });
+			if (movesToAnotherHost(server)) {
+				updateServer(server, { connected: false, connection: NOT_WANTED, saving: false });
+				addToast('MCP server saved. Connect your assistants to it again at its new address.', 'success');
+				return;
+			}
 			if (assistantId) await applyConnection(server, saved.id);
 			updateServer(server, { saving: false });
 			addToast('MCP server saved', 'success');

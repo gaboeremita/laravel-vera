@@ -34,7 +34,7 @@ class AssistantFactory extends Factory
     }
 
     /**
-     * Gives them all of VERA's tools, as a new assistant starts with.
+     * Gives them all of VERA's tools, so a test only picks tools when it is about them.
      */
     public function configure(): static
     {

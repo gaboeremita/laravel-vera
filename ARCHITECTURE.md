@@ -323,7 +323,7 @@ The web chat shows the assistant's thinking and reply while the model writes the
 1.  The user sends a message.
 2.  useConversationChat adds it to the list, with a pending reply.
 3.  POST /api/assistants/{assistant}/conversations/{conversation}/messages
-    body: { message: { content, images? }, voice_mode? }
+    body: { requestId, message: { content, images? }, voice_mode? }
 4.  ChatMessageController → ChatMessageHandler: a command, or a chat turn.
 5.  ChatTurnRunner saves the user message and resolves the model, turn mode and sentiment.
 6.  ChatPromptBuilder builds the system prompt from the assistant's prompt and the
@@ -335,7 +335,7 @@ The web chat shows the assistant's thinking and reply while the model writes the
 10. The hook reads the emotion or pose tag, updates the portrait and shows the text.
 ```
 
-When a request fails and the error text contains `timeout`, `execution time`, `502` or `504`, the hook sends it again, up to three attempts in all.
+When a request fails and the error text contains `timeout`, `execution time`, `502` or `504`, the hook sends it again with the same `requestId`, up to three attempts in all. `ChatRequestReplies` runs each request once: a repeated one waits for the reply that is being written or gets the one already given. When the first attempt failed, the turn runs again with the copy of the message it saved, which `messages.request_id` finds.
 
 ---
 
@@ -776,7 +776,7 @@ A tool implements `App\Contracts\AgentTool`: its name, description, parameters (
 | `change_background` | Changes the background of a 3D avatar |
 | `show_chart` | Shows a chart under the reply or inside it, drawn from a table a tool returned or from figures the model gives. Not offered in worlds |
 
-In the web chat outside worlds, `ProgramTools` adds `run_program` (see [Programs](#programs)), `SkillTools` adds `open_skill` (see [Skills](#skills)), `ArchiveTools` adds `search_documents` for assistants with an archive, and `SubagentTools` adds `start_subagents` and `request_review` (see [Subagents](#subagents)).
+In the web chat outside worlds, `ProgramTools` adds `run_program` (see [Programs](#programs)), `SkillTools` adds `open_skill` (see [Skills](#skills)), `ArchiveTools` adds `search_documents` for assistants with an archive, `SubagentTools` adds `start_subagents` and `request_review` (see [Subagents](#subagents)), and `ResultTools` adds `open_result` for a model with a context size (see [Conversation Memory](#conversation-memory)).
 
 `search_documents` returns the entries of the assistant's own archive closest to a query, by words and by meaning, up to the archive's `retrieval_limit`. It leaves out the state entries of items.
 
@@ -805,7 +805,13 @@ A user adds MCP servers on the MCP Servers page, each with the address of its MC
 | `io.modelcontextprotocol/skills` | `SkillTools` lets a connected agent open the server's skills the user picked (see [Skills](#skills)) |
 | `vera/assistant-administration`, with a `path` | The server manages its assistants through the admin API at that path, on the server's own host. Connecting creates the assistant there with at least one of its roles and keeps the assistant's token, and changes the assistant asks for wait for the user's approval. `McpServerAdmin` calls it |
 
-On a server that doesn't manage its assistants, connecting needs no roles, and the assistant uses the server's token. An agent's connections are opened once per turn by `McpConnections`, and a server that can't be reached is named in the prompt.
+On a server that doesn't manage its assistants, connecting needs no roles, and the assistant uses the server's token. An agent's connections are opened once per turn by `McpConnections`, and a server that can't be reached, or that fails to list its tools or skills, is named in the prompt while the turn goes on without it.
+
+The names of a server's tools and skills start with the server's name, such as `adventure_works__`. `App\Rules\FreeMcpServerName` refuses a name that gives the same start as another of the user's servers.
+
+Tokens belong to the scheme, host and port they were given for. When the URL of a server moves to another one, `SaveMcpServer` leaves out the saved token and disconnects the server's assistants, and the user connects them again.
+
+The result of an MCP tool is its structured data when it sends some, and its text otherwise. A text that says something else than the data goes along with it.
 
 `McpTransport` wraps the body of every answer in a `LimitedAnswer`, which throws as soon as it has read more than `AGENT_MCP_RESULT_SIZE` megabytes (32). The call fails with that error, which tells the model to ask for less, and the rest of the turn goes on.
 
@@ -921,13 +927,13 @@ An attached image becomes the first frame. OpenRouter has to download it, so `PU
 
 `RequestReportExport` queues a PDF when a report is successfully delivered. The export belongs to the saved assistant message, which puts the download below the report in live chat and after reload. A pending explicit request can still follow the original question through subagent continuations. The same action serves natural language, `/export-pdf`, and a click on an older report, using a lock on the saved report to reuse its export. The job generates the PDF independently of the conversation turn.
 
-`BuildReportDocument` reads the saved Markdown, chart payloads and the user’s settings for the assistant. The worker serves a temporary local print view to headless Chrome or Chromium with an isolated profile, controlled through the Chrome DevTools Protocol. The header and footer of every page are CSS page margin boxes. That view uses VERA’s existing Markdown citation rules and chart components. `ReportExportController` exposes status, retries and the authenticated download under the conversation route.
+`BuildReportDocument` reads the saved Markdown, chart payloads and the user’s settings for the assistant. The worker serves a temporary local print view to headless Chrome or Chromium with an isolated profile, controlled through the Chrome DevTools Protocol. The header and footer of every page are CSS page margin boxes. That view uses VERA’s existing Markdown citation rules and chart components. `ReportExportController` exposes status, retries and the authenticated download under the conversation route. `tests/Feature/Reports/RenderPdf.test.js` prints a report with Chrome and needs the production Vite build.
 
 ---
 
 ## Conversation Memory
 
-The history sent to the model has a limit. For an agent in the web chat, it also includes the tools they called and what each one returned. In worlds it has only the messages, because residents' own actions are in their activity log. A conversation's `long_term_memory` is a written summary of what came before, added to the system prompt, so the assistant remembers older events. The user can write it, ask for a summary, or turn on automatic summaries on the **Memory** page.
+The history sent to the model has a limit. For an agent in the web chat, it also includes the tools they called and what each one returned. When their model has a **Context size** and the history takes more than half of it, `BuildConversationHistory` puts a short note in place of the oldest results. It does so only for results the assistant can read again: those with a `resultId`, through `open_result`, and skills and document searches, by repeating the call. The point up to which results are left out moves forward in jumps, so the provider can reuse the start of the request between them. In worlds it has only the messages, because residents' own actions are in their activity log. A conversation's `long_term_memory` is a written summary of what came before, added to the system prompt, so the assistant remembers older events. The user can write it, ask for a summary, or turn on automatic summaries on the **Memory** page.
 
 ### How Summarization Works
 

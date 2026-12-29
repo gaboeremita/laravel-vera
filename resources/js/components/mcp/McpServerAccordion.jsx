@@ -2,7 +2,7 @@ import useLoadCache from '../../hooks/useLoadCache.js';
 import Accordion from '../common/Accordion.jsx';
 import { SaveButton } from '../common/FormButtons.jsx';
 import TextField from '../common/fields/TextField.jsx';
-import { describeMcpOffers } from '../../utils/mcpConnections.js';
+import { describeMcpOffers, movesToAnotherHost } from '../../utils/mcpConnections.js';
 import McpServerRoleChecklist from './McpServerRoleChecklist.jsx';
 
 /**
@@ -14,6 +14,8 @@ import McpServerRoleChecklist from './McpServerRoleChecklist.jsx';
  */
 export default function McpServerAccordion({ server, onUpdate, onSave, onDelete, assistantId = null, assistantName = null, onConnectionChange, lacksRoles = false, addToast }) {
 	const remember = useLoadCache();
+	const isMoving = movesToAnotherHost(server);
+	const keepsToken = server.has_token && !isMoving;
 
 	return (
 		<Accordion
@@ -28,11 +30,16 @@ export default function McpServerAccordion({ server, onUpdate, onSave, onDelete,
 			<TextField
 				type="password"
 				label="Token"
-				hint={server.has_token && <span className="text-success">● set</span>}
+				hint={keepsToken && <span className="text-success">● set</span>}
 				value={server.token}
 				onChange={(token) => onUpdate({ token })}
-				placeholder={server.has_token ? '••••••••  (leave blank to keep current)' : 'The token the server gave you, if it needs one'}
+				placeholder={keepsToken ? '••••••••  (leave blank to keep current)' : 'The token the server gave you, if it needs one'}
 			/>
+			{isMoving && (
+				<p className="text-[0.75rem] text-fg-2">
+					This address is on another host or port. Saving it disconnects every assistant from the server and leaves out the saved token.
+				</p>
+			)}
 			{server.offers?.length > 0 && <p className="text-fg-3 text-xs">Offers {describeMcpOffers(server.offers)}</p>}
 			{assistantName !== null && (
 				<McpServerRoleChecklist

@@ -25,6 +25,7 @@ class FindSources
             })
             ->concat($this->fromEntries($conversation->retrievedEntries()))
             ->filter(fn (Source $source): bool => in_array($source->id, $ids, true))
+            ->unique('id')
             ->keyBy('id')
             ->collect();
     }

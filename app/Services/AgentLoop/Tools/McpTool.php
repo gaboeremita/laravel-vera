@@ -5,7 +5,6 @@ namespace App\Services\AgentLoop\Tools;
 use App\Contracts\GivenByProvider;
 use App\Helpers\ShortId;
 use App\Models\Mcp\McpServer;
-use Illuminate\Support\Str;
 use Laravel\Mcp\Client;
 use Laravel\Mcp\Client\Primitives\Tool;
 
@@ -28,7 +27,7 @@ class McpTool implements GivenByProvider
 
     public function name(): string
     {
-        return Str::slug($this->server->name, '_').'__'.$this->tool->name;
+        return $this->server->namePrefix().'__'.$this->tool->name;
     }
 
     public function description(): string
@@ -59,22 +58,28 @@ class McpTool implements GivenByProvider
      * A tool error the server reports, such as a refused query, goes back to the
      * model as the result, so it can explain or correct it rather than retry. An
      * action that waits for approval on a server that manages its assistants is
-     * named in the result, so the chat can ask the user about it. The id is for
+     * named in the result, so the chat can ask the user about it. Structured
+     * data is the result when there is some, and servers usually repeat it as
+     * text, so a text is only kept when it says something else. The id is for
      * charts, programs and citations to name the result.
      */
     public function handle(array $arguments): array
     {
         $result = $this->client->callTool($this->tool->name, $arguments);
 
+        $text = $result->text();
+        $data = $result->structuredContent === null ? null : json_encode($result->structuredContent, JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE | JSON_THROW_ON_ERROR);
+
         if ($result->isError) {
-            return ['error' => $result->text()];
+            return ['error' => $text !== '' ? $text : $data ?? 'The server gave no reason.'];
         }
 
         $actionId = $this->server->declared()->offersAdministration() ? $result->meta[self::ACTION_ID] ?? null : null;
 
         return [
             'resultId' => ShortId::make(),
-            'result' => $result->text(),
+            'result' => $data ?? $text,
+            ...($data === null || $text === '' || json_validate($text) ? [] : ['text' => $text]),
             ...($actionId === null ? [] : ['mcpAction' => ['id' => (string) $actionId, 'mcpServerId' => $this->server->id]]),
         ];
     }

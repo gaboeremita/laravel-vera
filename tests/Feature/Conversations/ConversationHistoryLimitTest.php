@@ -129,3 +129,25 @@ it('places each tool call and its result before the reply they led to, from the 
             ['role' => 'assistant', 'content' => 'line 100'],
         ]);
 });
+
+it('leaves out old results that can be read again once the history takes half of the context', function () {
+    [, $assistant, $conversation] = setUpAgentAssistant();
+    $callTool = fn (string $name, array $result) => $conversation->messages()->create([
+        'role' => 'tool_call',
+        'tool_calls' => [['id' => $name, 'name' => $name, 'arguments' => [], 'result' => $result, 'error' => null]],
+    ]);
+    $conversation->messages()->create(['role' => 'user', 'content' => 'How were sales?']);
+    $callTool('run_query', ['resultId' => 'old', 'result' => str_repeat('a', 1000)]);
+    $callTool('open_skill', ['text' => str_repeat('b', 1000)]);
+    $callTool('ask_user', ['answers' => str_repeat('c', 1000)]);
+    $callTool('run_query', ['resultId' => 'small', 'result' => '12']);
+    $callTool('run_query', ['resultId' => 'new', 'result' => str_repeat('d', 1000)]);
+    $results = fn (?int $contextSize) => collect(historyBuilder()->withToolCalls($conversation, $assistant, contextSize: $contextSize))->where('role', 'tool')->pluck('content')->values();
+    $whole = $results(null);
+
+    expect($results(1_000_000)->all())->toBe($whole->all())
+        ->and($shortened = $results(2_500))->toHaveCount(5)
+        ->and($shortened[0])->toContain('"resultId":"old"', 'open_result')->not->toContain('aaa')
+        ->and($shortened[1])->toContain('call this tool again')->not->toContain('bbb')
+        ->and($shortened->slice(2)->values()->all())->toBe($whole->slice(2)->values()->all());
+});

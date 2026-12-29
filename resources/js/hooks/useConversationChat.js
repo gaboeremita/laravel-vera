@@ -129,11 +129,12 @@ export function useConversationChat({
 		}
 	};
 
-	/** Posts a message, again when the server takes too long to answer. */
+	/** Posts a message, again when the server takes too long to answer. Every attempt has the same id, so the server answers it once. */
 	const post = async (message, voiceMode) => {
+		const requestId = crypto.randomUUID();
 		for (let attempt = 1; ; attempt++) {
 			try {
-				return await readJson(await api.post(sendUrl, { message, ...(voiceMode && { voice_mode: true }), ...getContext?.() }));
+				return await readJson(await api.post(sendUrl, { requestId, message, ...(voiceMode && { voice_mode: true }), ...getContext?.() }));
 			} catch (error) {
 				setHasError(true);
 				if (!isTimeout(error) || attempt === MAX_ATTEMPTS) throw error;

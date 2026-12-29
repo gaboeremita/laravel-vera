@@ -2,6 +2,7 @@
 
 namespace App\Actions\Mcp;
 
+use App\Exceptions\McpServerFailed;
 use App\Models\Mcp\AssistantMcpServer;
 use App\Services\Mcp\McpServerAdmin;
 
@@ -20,5 +21,19 @@ class DisconnectAssistantFromMcpServer
         }
 
         $connection->delete();
+    }
+
+    /**
+     * Forgets the connection to a server the user leaves for another one, also
+     * when it no longer answers and the assistant can't be revoked there.
+     */
+    public function leavingServer(AssistantMcpServer $connection): void
+    {
+        try {
+            $this->handle($connection);
+        } catch (McpServerFailed $exception) {
+            report($exception);
+            $connection->delete();
+        }
     }
 }

@@ -12,6 +12,7 @@ use App\Models\Conversations\Conversation;
 use App\Models\Conversations\Message;
 use App\Services\Chat\Channels\WebChat;
 use App\Services\Chat\ChatMessageHandler;
+use App\Services\Chat\ChatRequestReplies;
 use App\Services\Chat\ConversationTurnLock;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -47,15 +48,16 @@ class ChatMessageController extends Controller
         ]);
     }
 
-    public function store(SendChatMessageRequest $request, AssistantUser $assistantUser, Conversation $conversation, ChatMessageHandler $chatMessageHandler, WebChat $channel, ConversationTurnLock $turnLock): ChatReplyResource
+    public function store(SendChatMessageRequest $request, AssistantUser $assistantUser, Conversation $conversation, ChatMessageHandler $chatMessageHandler, WebChat $channel, ConversationTurnLock $turnLock, ChatRequestReplies $replies): JsonResponse
     {
-        return new ChatReplyResource($turnLock->duringUserTurn($conversation, fn (): ChatTurnReply => $chatMessageHandler->handle(new IncomingChatMessage(
+        return $replies->once($conversation, $request->requestId(), fn (): JsonResponse => (new ChatReplyResource($turnLock->duringUserTurn($conversation, fn (): ChatTurnReply => $chatMessageHandler->handle(new IncomingChatMessage(
             channel: $channel,
             assistantUser: $assistantUser,
             conversation: $conversation,
             content: $request->messageContent(),
             images: $request->images(),
             delivery: $request->delivery(),
-        ))));
+            requestId: $request->requestId(),
+        )))))->response($request));
     }
 }

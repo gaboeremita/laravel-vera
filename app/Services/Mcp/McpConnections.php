@@ -2,6 +2,7 @@
 
 namespace App\Services\Mcp;
 
+use App\DTOs\McpCapabilities;
 use App\Models\Assistants\Assistant;
 use App\Models\Mcp\AssistantMcpServer;
 use Illuminate\Support\Collection;
@@ -20,24 +21,15 @@ class McpConnections
     public function __construct(private readonly McpClientFactory $clients) {}
 
     /**
-     * @var array<int, array{connected: list<array{server: AssistantMcpServer, client: McpClient}>, unreachable: list<AssistantMcpServer>}>
+     * @var array<int, array{connected: list<array{server: AssistantMcpServer, client: McpClient, tools: Collection<string, Tool>, skills: Collection<int, array<string, mixed>>}>, unreachable: list<AssistantMcpServer>}>
      */
     private array $connections = [];
 
     /**
-     * @var array<int, Collection<string, Tool>>
-     */
-    private array $tools = [];
-
-    /**
-     * @var array<int, Collection<int, array<string, mixed>>>
-     */
-    private array $skills = [];
-
-    /**
-     * The assistant's servers that answered.
+     * The assistant's servers that answered, with the tools and skills of each
+     * that the assistant can use.
      *
-     * @return list<array{server: AssistantMcpServer, client: McpClient}>
+     * @return list<array{server: AssistantMcpServer, client: McpClient, tools: Collection<string, Tool>, skills: Collection<int, array<string, mixed>>}>
      */
     public function forAssistant(Assistant $assistant): array
     {
@@ -45,8 +37,9 @@ class McpConnections
     }
 
     /**
-     * The assistant's servers that could not be reached this turn. Each is
-     * logged, and the turn goes on without its tools.
+     * The assistant's servers that could not be reached this turn, or that
+     * failed to list what they offer. Each is logged, and the turn goes on
+     * without its tools.
      *
      * @return list<AssistantMcpServer>
      */
@@ -56,27 +49,7 @@ class McpConnections
     }
 
     /**
-     * The tools a connected server lists, asked for once.
-     *
-     * @return Collection<string, Tool>
-     */
-    public function toolsOf(Client $client): Collection
-    {
-        return $this->tools[spl_object_id($client)] ??= $client->tools();
-    }
-
-    /**
-     * The skills a connected server lists, asked for once.
-     *
-     * @return Collection<int, array<string, mixed>>
-     */
-    public function skillsOf(McpClient $client): Collection
-    {
-        return $this->skills[spl_object_id($client)] ??= $client->skills();
-    }
-
-    /**
-     * @return array{connected: list<array{server: AssistantMcpServer, client: McpClient}>, unreachable: list<AssistantMcpServer>}
+     * @return array{connected: list<array{server: AssistantMcpServer, client: McpClient, tools: Collection<string, Tool>, skills: Collection<int, array<string, mixed>>}>, unreachable: list<AssistantMcpServer>}
      */
     private function connect(Assistant $assistant): array
     {
@@ -91,7 +64,7 @@ class McpConnections
             try {
                 $client = $this->clients->connect($server->mcpServer->url, $server->accessToken());
 
-                $connections['connected'][] = ['server' => $server, 'client' => $client];
+                $connections['connected'][] = ['server' => $server, 'client' => $client, ...$this->pickedFrom($client, $server)];
             } catch (\Throwable $e) {
                 Log::warning("MCP server {$server->mcpServer->name} could not be reached: {$e->getMessage()}", ['exception' => $e]);
 
@@ -100,5 +73,23 @@ class McpConnections
         }
 
         return $this->connections[$assistant->id] = $connections;
+    }
+
+    /**
+     * What the assistant can use of what the server lists. A server is asked
+     * only for the kinds of which something is picked.
+     *
+     * @return array{tools: Collection<string, Tool>, skills: Collection<int, array<string, mixed>>}
+     */
+    private function pickedFrom(McpClient $client, AssistantMcpServer $server): array
+    {
+        $capabilities = new McpCapabilities($client->capabilities());
+        $tools = $capabilities->offersTools() ? $server->tools()->pluck('name') : new Collection;
+        $skills = $capabilities->offersSkills() ? $server->skills()->pluck('name') : new Collection;
+
+        return [
+            'tools' => $tools->isEmpty() ? $tools : $client->tools()->whereIn('name', $tools),
+            'skills' => $skills->isEmpty() ? $skills : $client->skills()->whereIn('frontmatter.name', $skills),
+        ];
     }
 }
