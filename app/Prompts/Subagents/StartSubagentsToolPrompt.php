@@ -10,7 +10,7 @@ use App\Prompts\Prompt;
  */
 class StartSubagentsToolPrompt extends Prompt
 {
-    public const string MESSAGE = 'What you tell the user now: what is being looked into. It ends your reply.';
+    public const string MESSAGE = 'What you tell the user now: what is being looked into. It ends your reply, in place of any text you write next to this call. When your instructions ask for an emotion or pose tag, it goes at its start.';
 
     public const string TASKS = 'One task per subagent. Each has one question to answer, and together they answer all of it. When the skill you follow lists the questions, use those.';
 

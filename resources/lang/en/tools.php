@@ -26,7 +26,7 @@ return [
             - "How many people can join?", answer_type number, unit "people", options "20 people" and "50 people"
             - "Who is it for?", answer_type text, options "New staff" and "Managers"
             TEXT,
-        'message' => 'A sentence or two that introduces the questions or, after a task, your complete answer.',
+        'message' => 'A sentence or two that introduces the questions or, after a task, your complete answer. It takes the place of any text you write next to this call. When your instructions ask for an emotion or pose tag, it goes at its start.',
         'next_step' => "True after finished work, to show one question's options as buttons.",
         'questions' => 'One question for each detail.',
         'decision' => 'The one thing this question decides, such as percentage, customers or period.',

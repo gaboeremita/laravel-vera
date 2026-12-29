@@ -81,8 +81,9 @@ export function useConversationChat({
 			const data = await loadLatest();
 			const added = data.messages.filter(({ id }) => id > afterMessageId).map((message) => storedMessage(message, portrait));
 			setMessages((current) => [...current.filter(({ id }) => !added.some((message) => message.id === id)), ...added]);
-			const { emotion } = added.at(-1) ?? {};
+			const { emotion, pose } = added.at(-1) ?? {};
 			if (emotion) onEmotion?.(emotion);
+			if (pose) onPose?.(pose);
 			setHasError(false);
 		} catch (error) {
 			setHasError(true);

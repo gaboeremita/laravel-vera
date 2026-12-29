@@ -49,9 +49,9 @@ it('gives a question without its decision, or with an unknown answer type, back 
     expect(toolResultSentBack())->toContain('decision')->toContain('answer_type');
 });
 
-it('says text written next to the questions once when the message repeats it', function () {
+it('leaves out text written next to the questions, whose message takes its place', function () {
     $toolStep = toolCallResponse('call_1', 'ask_user', ['message' => 'A cat it is.', 'questions' => [['decision' => 'style', 'question' => 'Which art style?', 'answer_type' => 'text', 'options' => [['label' => 'Toon'], ['label' => 'Realistic']]]]]);
-    $toolStep['choices'][0]['message']['content'] = 'A cat it is.';
+    $toolStep['choices'][0]['message']['content'] = 'A cat, then. Which art style would you like?';
     Http::fake(['fake-llm.test/*' => Http::response($toolStep)]);
 
     ($this->send)('I need a cat model')->assertSuccessful()->assertJsonPath('content', "A cat it is.\n\nWhich art style?");

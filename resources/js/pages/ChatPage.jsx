@@ -47,20 +47,25 @@ function menuItemsFor(assistantId, conversationId) {
 /** Plays one voice reply at a time, and none once the chat closes. */
 function useReplyPlayer() {
 	const player = useRef(null);
+	const [isPlaying, setIsPlaying] = useState(false);
 
 	useEffect(() => () => player.current?.pause(), []);
 
 	const play = async (audio) => {
 		player.current?.pause();
-		player.current = await playRecording(audio);
+		const started = await playRecording(audio);
+		player.current = started;
+		setIsPlaying(true);
+		// A recording that reaches its end pauses as well.
+		started.addEventListener('pause', () => { if (player.current === started) setIsPlaying(false); }, { once: true });
 	};
 
-	return { play, pause: () => player.current?.pause() };
+	return { isPlaying, play, pause: () => player.current?.pause() };
 }
 
 function Conversation({ conversationId }) {
 	const navigate = useNavigate();
-	const { assistantId, assistantName, setCurrentEmotion, setCurrentPose, emotionNames, poseNames, portraitType, addToast, conversations, renameConversation, setActiveConversationId } = useOutletContext();
+	const { assistantId, assistantName, setCurrentEmotion, setCurrentPose, setLoopingPose, emotionNames, poseNames, portraitType, addToast, conversations, renameConversation, setActiveConversationId } = useOutletContext();
 	const [input, setInput] = useDraft(`chatDraft:${assistantId}:${conversationId}`);
 	const [image, setImage] = useState(null);
 	const [voiceMuted, setVoiceMuted] = useState(false);
@@ -111,6 +116,13 @@ function Conversation({ conversationId }) {
 		setActiveConversationId(conversationId);
 		return () => setActiveConversationId(null);
 	}, [conversationId, setActiveConversationId]);
+
+	const isTalking = replies.isPlaying || (live !== null && !live.isBeforeText);
+	const loopingPose = isTalking ? 'talk' : isLoading ? 'thinking' : null;
+	useEffect(() => {
+		setLoopingPose(loopingPose);
+		return () => setLoopingPose(null);
+	}, [loopingPose, setLoopingPose]);
 
 	useLayoutEffect(() => {
 		if (isAtBottom.current) scrollRef.current.scrollTop = scrollRef.current.scrollHeight;

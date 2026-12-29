@@ -42,6 +42,22 @@ export function blendBoneQuaternions(body, from, to, progress) {
 	}
 }
 
+/** How a VRM stands: the rotation of every bone and where the hips are. */
+export function captureStance(vrm) {
+	return { rotations: captureBoneQuaternions(vrm), hipsPosition: boneNode(vrm, 'hips').position.clone() };
+}
+
+export function applyStance(vrm, { rotations, hipsPosition }) {
+	applyBoneQuaternions(vrm, rotations);
+	boneNode(vrm, 'hips').position.copy(hipsPosition);
+}
+
+/** Moves a VRM from one stance to another, `progress` going from 0 to 1. */
+export function blendStances(vrm, from, to, progress) {
+	blendBoneQuaternions(vrm, from.rotations, to.rotations, progress);
+	boneNode(vrm, 'hips').position.lerpVectors(from.hipsPosition, to.hipsPosition, progress);
+}
+
 /**
  * The left upper arm's z rotation that lowers a T-posed arm to a relaxed stance; the right arm takes the negative. VRM
  * 0.x and VRM 1.0 normalized arms turn opposite ways about z, so the sign follows the file's version.

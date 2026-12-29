@@ -10,7 +10,7 @@ use App\Prompts\Prompt;
  */
 class DeliverReportToolPrompt extends Prompt
 {
-    public const string REPORT = 'The complete report in Markdown, from its title to its sources, with what the user asked for, or each part your skill asks for when you opened one, and the line of each chart you chose in its place. When your instructions ask for an emotion tag, it goes before the title.';
+    public const string REPORT = 'The complete report in Markdown, from its title to its sources, with what the user asked for, or each part your skill asks for when you opened one, and the line of each chart you chose in its place. When your instructions ask for an emotion or pose tag, it goes before the title.';
 
     public const string TITLE_FIRST = 'Start the report with its title, on a line that begins with "# ".';
 

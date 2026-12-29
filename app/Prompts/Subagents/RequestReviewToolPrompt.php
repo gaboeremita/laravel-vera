@@ -9,7 +9,7 @@ use App\Prompts\Prompt;
  */
 class RequestReviewToolPrompt extends Prompt
 {
-    public const string MESSAGE = 'What you tell the user now: that the answer is being checked. It ends your reply.';
+    public const string MESSAGE = 'What you tell the user now: that the answer is being checked. It ends your reply, in place of any text you write next to this call. When your instructions ask for an emotion or pose tag, it goes at its start.';
 
     public const string QUESTION = 'The question the answer is for, complete on its own, with the names, dates and definitions from this conversation written out.';
 

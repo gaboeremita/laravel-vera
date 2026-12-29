@@ -4,6 +4,7 @@ namespace App\Http\Controllers\Api\Conversations;
 
 use App\Actions\Reports\DeleteReportExports;
 use App\Http\Controllers\Controller;
+use App\Jobs\GenerateAvatarBackground;
 use App\Models\Assistants\AssistantUser;
 use App\Models\Conversations\Conversation;
 use Illuminate\Http\JsonResponse;
@@ -20,6 +21,7 @@ class ConversationController extends Controller
     {
         $conversation = $assistantUser->conversations()->create(['title' => Conversation::NEW_TITLE]);
         $conversation->messages()->create(['role' => 'assistant', 'content' => $assistantUser->assistant->opening_message ?? '']);
+        GenerateAvatarBackground::dispatchForOpening($assistantUser, $conversation);
 
         return response()->json($conversation, 201);
     }

@@ -25,7 +25,7 @@ VERA lets you configure AI assistants and talk with them in the web app, Discord
 
 - **Voice mode** lets you speak to an assistant and hear the replies, and **dictation** writes what you say in the message input.
 - **Images and videos** can be created in the chat.
-- **3D avatars** give an assistant a body in the chat.
+- **3D avatars** give an assistant a body in the chat. Each new conversation gets a background generated from its opening scene.
 - **Worlds** are 3D places you explore, where assistants and NPCs live, with items and quests.
 
 **Appearance**
@@ -575,7 +575,7 @@ A **quest** (WORLD tab) has steps, conditions to complete or fail it, and a desc
 Assistants with a portrait image express themselves with emotions, and those with a 3D avatar with poses. Both are managed on the assistant's page, in a regular set and a restricted one.
 
 - **Emotions** have an image and an optional video. An `[emotion: name]` tag in the reply picks the one to show.
-- **Poses** have a facial expression and an optional animation (VRMA or FBX), with one version per posture. A `[pose: name]` tag in the reply plays one.
+- **Poses** have a facial expression and an optional animation (VRMA or FBX), with one version per posture. A `[pose: name]` tag in the reply plays one, and the prompt asks for one in every reply. In the chat, a standing pose named `thinking` repeats while the assistant works on a reply, and one named `talk` while its text arrives or it is read aloud.
 
 The model receives both sets in every conversation, with the restricted one in its own group. The assistant's prompt decides when they use it.
 

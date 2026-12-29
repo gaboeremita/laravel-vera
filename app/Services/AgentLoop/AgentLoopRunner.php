@@ -134,6 +134,11 @@ class AgentLoopRunner
                     return new ModelRunResult($closingTool->closingReply(), $toolCallsSummary, $this->joinThinking([...$thinkingSteps, ...$earlierReplies]), $usage);
                 }
                 if ($closingTool !== null) {
+                    // The closing reply is the text of this step, so what the model wrote next to the call goes with its thinking.
+                    if (filled($response->content)) {
+                        $thinkingSteps[] = array_pop($earlierReplies);
+                    }
+
                     return new ModelRunResult($this->joinReply($earlierReplies, $closingTool->closingReply()), $toolCallsSummary, $this->joinThinking($thinkingSteps), $usage);
                 }
             }

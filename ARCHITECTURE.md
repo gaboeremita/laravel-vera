@@ -293,7 +293,7 @@ A prompt is a tree of sections. `promptTree.js` holds the functions that change 
 
 ### Portrait
 
-`Portrait` shows the active assistant. An image assistant shows the picture or video of the current emotion. A 3D avatar assistant shows their VRM model in `VrmAvatar`, playing the current pose.
+`Portrait` shows the active assistant. An image assistant shows the picture or video of the current emotion. A 3D avatar assistant shows their VRM model in `VrmAvatar`, playing the current pose. Between poses the `default` one repeats. In the chat, `thinking` repeats while the assistant works on a reply, and `talk` while its text arrives or it is read aloud.
 
 ### Live Updates
 
@@ -829,7 +829,7 @@ Subagents and the reviewer can open the same skills and use their code. Picking 
 - **Step limit.** Each tool call is a step. The limit is `AGENT_STEP_LIMIT` (25), or the assistant's own `agent_config.step_limit`. A long task gets `AGENT_LONG_TASK_STEP_LIMIT` (50) when that is higher. A task is long when a tool that implements `App\Contracts\StartsLongTask` says so, when the assistant continues after its subagents, and when a subagent does it. `open_skill` says so for a skill whose header has `long-task: 'true'`, also when it was opened earlier in the conversation.
 - **Running out of steps.** Every tool result tells the model how many steps are left, and the last five also ask it to finish. When none are left, the model is told that its turn is over and writes its final reply. The app adds a line under it that says the answer is incomplete, and `messages.limit_reached` shows the button that continues. A subagent [pauses](#subagents).
 - **Running out of time.** A run with a deadline in its `RunAllowance` starts no step after it and ends the same way. Subagents have one, and so does the assistant that continues after them.
-- **Ending the turn.** A tool that implements `App\Contracts\EndsTurn` can end the turn with its own reply. `ask_user` does, and the answers are the user's next message. So do the tools that start subagents. The reply of a tool that implements `App\Contracts\GivesWholeReply` is all the user reads, and what the model wrote before it goes with its thinking. A tool that implements `App\Contracts\RequiredToFinish` is the only way to end the run: a message without a tool call gets its reminder, and the run stops at the attempts limit when the model keeps leaving the tool out.
+- **Ending the turn.** A tool that implements `App\Contracts\EndsTurn` can end the turn with its own reply. `ask_user` does, and the answers are the user's next message. So do the tools that start subagents. Their reply takes the place of what the model wrote in the same step, and follows what it wrote in earlier ones. The reply of a tool that implements `App\Contracts\GivesWholeReply` is all the user reads, and what the model wrote before it goes with its thinking. A tool that implements `App\Contracts\RequiredToFinish` is the only way to end the run: a message without a tool call gets its reminder, and the run stops at the attempts limit when the model keeps leaving the tool out.
 - **Recording.** The loop reports each tool call to an `App\Contracts\RecordsAgentRun`. A `Conversation` keeps them as messages and a `Subagent` in its own row.
 - **Timeout.** Each call is limited to the tool's `timeoutSeconds()` (`AGENT_TOOL_TIMEOUT`, 60 s). The image and video tools allow more, based on the timeout of the model they wait for. The limit is applied with `pcntl_alarm`, so the `pcntl` extension is required. A queue worker limits its jobs with the same alarm, so the time the job has left is set again after each call. When the job has less time left than the tool allows, the job's limit stays in place. `ToolExecutor` applies the limit and the retries, for the loop and for the tools a program calls.
 - **Retries.** A failing call is tried up to `AGENT_TOOL_RETRY_ATTEMPTS` times (3). After that, the error goes to the model, which can try something else. The loop ends when the same call, with the same arguments, has failed that many times, the way it does when the steps run out.
@@ -894,6 +894,8 @@ An assistant with `shows_sources` says where its statements come from, in the we
 After the command, `ReactToChatEvent` writes the assistant's reply to having sent the image. With the tool, the model writes its reply after the tool returns.
 
 `ComposeGenerationRequest` builds the request that describes an image, a video or an avatar background. It has the assistant's prompt without the sections about writing replies, their memory, matching archive entries, the prompts of the image or video provider and model, the last 20 messages, and the task.
+
+A background is generated when a web conversation starts with an assistant shown as a 3D model (`GenerateAvatarBackground::dispatchForOpening`, with `OpeningScenePrompt` as the request), and when the user or the assistant asks for another one.
 
 ### Video Generation
 

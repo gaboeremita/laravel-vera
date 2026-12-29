@@ -1,6 +1,6 @@
 import { useRef, useEffect, useEffectEvent, useCallback, useState } from 'react';
 import { Canvas, useFrame, useThree } from '@react-three/fiber';
-import { AnimationMixer, LoopOnce, LoopRepeat, Vector3 } from 'three';
+import { AnimationMixer, LoopOnce, LoopRepeat, MathUtils, Vector3 } from 'three';
 import { VRMUtils } from '@pixiv/three-vrm';
 import veraAvatar from '../../../images/vera-avatar.png';
 import defaultFloor from '../../../images/avatar-background-default-floor.png';
@@ -9,12 +9,13 @@ import useAvatarBackground from '../../hooks/useAvatarBackground.js';
 import { createHologram, findOrnaments, moveOrnaments } from '../../utils/hologram.js';
 import { hoverBob } from '../../utils/hover.js';
 import { loadPoseClip } from '../../utils/poseClipCache.js';
-import { applyBoneQuaternions, blendBoneQuaternions, captureBoneQuaternions, relaxArms } from '../../utils/boneQuaternions.js';
+import { applyStance, blendStances, captureStance, relaxArms } from '../../utils/boneQuaternions.js';
+import { facingForward } from '../../utils/facing.js';
 import { EXPRESSION_HOLD_SECONDS, easeExpressions } from '../../utils/vrmExpressions.js';
 import { createVrmLoader } from '../../utils/vrmLoader.js';
 import AvatarBackground from './AvatarBackground.jsx';
 
-const POSE_BLEND_SECONDS = 0.25;
+const POSE_BLEND_SECONDS = 0.6;
 /** A Mixamo pose of a single frame lasts about 0.033 s, so it is held like an expression; real animations are longer than this. */
 const STATIC_CLIP_SECONDS = 0.5;
 const EYE_LINE_FROM_TOP = 0.28;
@@ -109,7 +110,7 @@ function VrmScene({ vrmUrl, hovers, shimmers, emotion, blendshapes, poseBlendsha
 		const mixer = new AnimationMixer(vrm.scene);
 		mixer.addEventListener('finished', (event) => {
 			const startTransition = () => {
-				poseBlendFromRef.current = captureBoneQuaternions(vrm);
+				poseBlendFromRef.current = captureStance(vrm);
 				event.action.stop();
 
 				if (defaultActionRef.current && defaultPoseAnimationUrlRef.current) {
@@ -150,21 +151,22 @@ function VrmScene({ vrmUrl, hovers, shimmers, emotion, blendshapes, poseBlendsha
 			const mixer = ensureMixer(vrm);
 
 			// While a triggered pose plays, the loop is only prepared, since two actions
-			// on the same bones add up. The 'finished' handler starts it.
-			const takesOverNow = !posePlayingRef.current;
+			// on the same bones add up. The 'finished' handler starts it. Until that
+			// pose's file has loaded, the previous loop still moves the body.
+			const takesOverNow = !posePlayingRef.current || defaultLoopActiveRef.current;
 			if (takesOverNow) {
-				poseBlendFromRef.current = captureBoneQuaternions(vrm);
+				poseBlendFromRef.current = captureStance(vrm);
 			}
 
 			defaultActionRef.current?.stop();
-			const action = mixer.clipAction(clip);
+			const action = mixer.clipAction(facingForward(clip, vrm));
 			action.setLoop(LoopRepeat, Infinity);
 			defaultActionRef.current = action;
 
 			if (takesOverNow) {
 				action.play();
 				defaultLoopActiveRef.current = true;
-				poseBlendRef.current = { active: true, mode: 'in', elapsed: 0, resumingDefault: false };
+				poseBlendRef.current = { active: true, mode: 'in', elapsed: 0, resumingDefault: true };
 			}
 		},
 		[ensureMixer, hovers]
@@ -194,7 +196,7 @@ function VrmScene({ vrmUrl, hovers, shimmers, emotion, blendshapes, poseBlendsha
 				hologramRef.current = shimmers ? createHologram(vrm) : null;
 
 				relaxArms(vrm);
-				restPoseRef.current = captureBoneQuaternions(vrm);
+				restPoseRef.current = captureStance(vrm);
 
 				if (defaultPoseAnimationUrlRef.current) {
 					void startDefaultLoopOnLoad(vrm, defaultPoseAnimationUrlRef.current);
@@ -256,7 +258,7 @@ function VrmScene({ vrmUrl, hovers, shimmers, emotion, blendshapes, poseBlendsha
 		loadedDefaultUrlRef.current = null;
 		if (defaultActionRef.current) {
 			if (defaultLoopActiveRef.current) {
-				poseBlendFromRef.current = captureBoneQuaternions(vrm);
+				poseBlendFromRef.current = captureStance(vrm);
 				poseBlendRef.current = { active: true, mode: 'out', elapsed: 0 };
 			}
 			defaultActionRef.current.stop();
@@ -296,12 +298,11 @@ function VrmScene({ vrmUrl, hovers, shimmers, emotion, blendshapes, poseBlendsha
 
 			const mixer = ensureMixer(vrm);
 
+			// Captured first, because stopping an action puts the bones back at rest.
+			poseBlendFromRef.current = captureStance(vrm);
 			defaultActionRef.current?.stop();
 			defaultLoopActiveRef.current = false;
-
 			poseActionRef.current?.stop();
-
-			poseBlendFromRef.current = captureBoneQuaternions(vrm);
 			poseBlendRef.current = { active: true, mode: 'in', elapsed: 0, resumingDefault: false };
 
 			poseClipDurationRef.current = clip.duration;
@@ -366,6 +367,9 @@ function VrmScene({ vrmUrl, hovers, shimmers, emotion, blendshapes, poseBlendsha
 			}
 		}
 
+		// The mixer only writes a bone when its animation moves it, so each bone
+		// goes back to where the animation left it before the blend.
+		if (poseBlendRef.current.target) applyStance(vrm, poseBlendRef.current.target);
 		mixerRef.current?.update(delta);
 
 		// Blends from the captured pose into the animation, or out to the rest pose.
@@ -374,12 +378,13 @@ function VrmScene({ vrmUrl, hovers, shimmers, emotion, blendshapes, poseBlendsha
 			blend.elapsed += delta;
 			const t = Math.min(blend.elapsed / POSE_BLEND_SECONDS, 1);
 
-			blendBoneQuaternions(vrm, poseBlendFromRef.current, blend.mode === 'in' ? null : restPoseRef.current ?? new Map(), t);
+			blend.target = blend.mode === 'in' ? captureStance(vrm) : restPoseRef.current;
+			blendStances(vrm, poseBlendFromRef.current, blend.target, MathUtils.smoothstep(t, 0, 1));
 
 			if (t >= 1) {
 				blend.active = false;
+				blend.target = null;
 				if (blend.mode === 'out') {
-					if (restPoseRef.current) applyBoneQuaternions(vrm, restPoseRef.current);
 					posePlayingRef.current = false;
 				} else if (blend.mode === 'in' && blend.resumingDefault) {
 					posePlayingRef.current = false;

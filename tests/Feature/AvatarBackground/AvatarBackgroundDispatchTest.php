@@ -1,6 +1,7 @@
 <?php
 
 use App\Jobs\GenerateAvatarBackground;
+use App\Models\Assistants\VrmFile;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Http;
@@ -67,43 +68,39 @@ test('loading an older page of messages does not trigger background generation',
     Queue::assertNotPushed(GenerateAvatarBackground::class);
 });
 
-test('a conversation with no opening message never dispatches a background from the first user message', function () {
-    [$user, $assistant, $conversation] = setUpAgentAssistant('assistant', [
+test('a new conversation with a 3D avatar dispatches one background for the place of the opening message', function (string $openingMessage) {
+    [$user, $assistant] = setUpAgentAssistant('assistant', [
         'portrait_type' => 'avatar3d',
-        'opening_message' => '',
+        'opening_message' => $openingMessage,
     ]);
+    $assistant->vrm()->save(VrmFile::factory()->make());
 
     Queue::fake();
     fakeTurn(finalAnswerResponse('Hello.'));
 
-    $storeResponse = $this->actingAs($user)->postJson(
-        route('conversations.store', ['assistant' => $assistant->id])
-    );
-    $newConversationId = $storeResponse->json('id');
+    $conversationId = $this->actingAs($user)->postJson(route('conversations.store', ['assistant' => $assistant->id]))
+        ->assertCreated()
+        ->json('id');
 
     $this->actingAs($user)->postJson(
-        route('conversations.sendMessage', ['assistant' => $assistant->id, 'conversation' => $newConversationId]),
+        route('conversations.sendMessage', ['assistant' => $assistant->id, 'conversation' => $conversationId]),
         ['message' => ['content' => 'hey, where are we?']],
     )->assertSuccessful();
 
-    Queue::assertNotPushed(GenerateAvatarBackground::class);
-});
+    Queue::assertPushed(GenerateAvatarBackground::class, 1);
+    Queue::assertPushed(GenerateAvatarBackground::class, fn (GenerateAvatarBackground $job) => $job->conversation->id === $conversationId
+        && str_contains($job->description, $openingMessage));
+})->with([
+    'with an opening message' => 'You enter The Space Bar.',
+    'without an opening message' => '',
+]);
 
-test('a non-empty opening message never dispatches a background on its own', function () {
-    [$user, $assistant, $conversation] = setUpAgentAssistant('assistant', ['portrait_type' => 'avatar3d']);
+test('a new conversation with a 3D avatar that has no model yet does not dispatch a background', function () {
+    [$user, $assistant] = setUpAgentAssistant('assistant', ['portrait_type' => 'avatar3d']);
 
     Queue::fake();
-    fakeTurn(finalAnswerResponse('Hello.'));
 
-    $storeResponse = $this->actingAs($user)->postJson(
-        route('conversations.store', ['assistant' => $assistant->id])
-    );
-    $newConversationId = $storeResponse->json('id');
-
-    $this->actingAs($user)->postJson(
-        route('conversations.sendMessage', ['assistant' => $assistant->id, 'conversation' => $newConversationId]),
-        ['message' => ['content' => 'hi there']],
-    )->assertSuccessful();
+    $this->actingAs($user)->postJson(route('conversations.store', ['assistant' => $assistant->id]))->assertCreated();
 
     Queue::assertNotPushed(GenerateAvatarBackground::class);
 });
