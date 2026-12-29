@@ -48,8 +48,9 @@ class RequestReportExport
 
     public function complete(Message $question, Message $reply): ?ReportExport
     {
-        if ($reply->isDeliveredReport()) {
-            return $this->forReport($reply, $question);
+        $export = $reply->isDeliveredReport() ? $this->forReport($reply, $question) : null;
+        if ($export !== null) {
+            return $export;
         }
 
         $exportId = collect($reply->tool_calls)->last(

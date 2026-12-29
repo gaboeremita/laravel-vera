@@ -52,6 +52,29 @@ it('opens a PDF request from a slash command with a report brief', function () {
     Queue::assertPushed(GenerateReportPdf::class);
 });
 
+it('instructs the assistant to register the PDF again when finishing a clarified slash command', function () {
+    [$user, $assistant, $conversation] = setUpAgentAssistant();
+    Queue::fake([GenerateReportPdf::class]);
+    $report = "# Sales\n\nLast quarter improved.";
+    fakeTurn(
+        toolCallResponse('call_1', 'ask_user', ['message' => 'I can do that.', 'questions' => [
+            ['decision' => 'period', 'question' => 'Which period?', 'answer_type' => 'text'],
+        ]]),
+        toolCallResponse('call_2', 'export_report_pdf', ['mode' => 'new']),
+        finalAnswerResponse($report),
+    );
+
+    $url = route('conversations.sendMessage', ['assistant' => $assistant, 'conversation' => $conversation]);
+    $this->actingAs($user)->postJson($url, ['message' => ['content' => '/export-pdf sales by region']])
+        ->assertOk()->assertJsonPath('reportExport.status', 'waiting_for_report');
+    $this->postJson($url, ['message' => ['content' => 'Last quarter.']])
+        ->assertOk()->assertJsonPath('content', $report)->assertJsonPath('reportExport.status', 'queued');
+
+    $tool = collect(Http::recorded()[1][0]['tools'])->firstWhere('function.name', 'export_report_pdf');
+    expect($tool['function']['description'])->toContain('call this tool again with mode new', 'clarification', 'step limit');
+    Queue::assertPushed(GenerateReportPdf::class, 1);
+});
+
 it('carries only the originating PDF request into a subagent continuation', function () {
     [$user, $assistant, $conversation] = setUpAgentAssistant();
     Queue::fake([GenerateReportPdf::class]);
@@ -178,7 +201,7 @@ it('registers a full review PDF only when the assistant calls the export tool', 
     $connection->skills()->create(['name' => 'sales-performance-review']);
     fakeMcpServer($server->url, offeringSkills(), skills: [
         'sales-performance-review' => ['SKILL.md' => 'Before handing in the finished report, call export_report_pdf with mode new.'],
-    ], skillMetadata: ['sales-performance-review' => ['long-task' => 'true', 'deliver-pdf' => 'true']]);
+    ], skillMetadata: ['sales-performance-review' => ['long-task' => 'true']]);
     $report = "# Sales\n\nThe quarter improved.";
     fakeTurn(
         toolCallResponse('call_1', 'open_skill', ['skill' => 'office__sales-performance-review']),
@@ -239,7 +262,7 @@ it('shows an older report without a PDF and reuses its export across repeated co
     expect(ReportExport::sole()->id)->toBe($record['id']);
 });
 
-it('points a natural-language request for an existing report at the same PDF', function () {
+it('returns the existing report export even when the same turn delivers a new report', function () {
     [$user, $assistant, $conversation] = setUpAgentAssistant();
     Queue::fake([GenerateReportPdf::class]);
     $report = $conversation->messages()->create([
@@ -251,14 +274,18 @@ it('points a natural-language request for an existing report at the same PDF', f
     $url = route('conversations.sendMessage', $params);
     $record = $this->actingAs($user)
         ->postJson($url, ['message' => ['content' => '/export-pdf']])->assertOk()->json('reportExport');
-    $request = 'Export the Sales Review as PDF.';
-    fakeTurn(toolCallResponse('call_1', 'export_report_pdf', ['mode' => 'title', 'title' => 'Sales Review']), finalAnswerResponse('The PDF is under the report.'));
+    $newReport = "# Quarterly Sales\n\nSales increased.";
+    fakeTurn(
+        toolCallResponse('call_1', 'export_report_pdf', ['mode' => 'title', 'title' => 'Sales Review']),
+        toolCallResponse('call_2', 'deliver_report', ['report' => $newReport]),
+    );
 
-    $this->postJson($url, [
-        'message' => ['content' => $request],
-    ])->assertOk()->assertJsonMissingPath('assistantMessageId')
+    $response = $this->postJson($url, [
+        'message' => ['content' => 'Export the Sales Review as PDF and write a new quarterly sales report.'],
+    ])->assertOk()->assertJsonPath('content', $newReport)
         ->assertJsonPath('reportExport.id', $record['id'])
         ->assertJsonPath('reportExport.reportMessageId', $report->id);
 
+    expect($response->json('assistantMessageId'))->toBe($conversation->messages()->deliveredReports()->latest('id')->firstOrFail()->id);
     Queue::assertPushed(GenerateReportPdf::class, 1);
 });

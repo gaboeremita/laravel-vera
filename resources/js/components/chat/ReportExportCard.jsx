@@ -103,7 +103,7 @@ export default function ReportExportCard({ assistantId, conversationId, content 
 					: (
 						<button type="button" onClick={retry} disabled={isPreparing} className={BUTTON}>
 							{shown !== 'failed' && <Download size={14} aria-hidden="true" />}
-							{BUTTON_LABELS[shown] ?? 'DOWNLOAD PDF'}
+							{BUTTON_LABELS[shown]}
 						</button>
 					)}
 			>
