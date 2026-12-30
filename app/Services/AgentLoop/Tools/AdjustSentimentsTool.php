@@ -62,7 +62,7 @@ class AdjustSentimentsTool implements AgentTool
 
         $this->sentiment->adjust($changes);
 
-        return ['status' => 'adjusted', 'sentiments' => $this->sentiment->scores(), 'note' => 'Done; carry on.'];
+        return ['status' => 'adjusted', 'sentiments' => $this->sentiment->scores()];
     }
 
     public function timeoutSeconds(): int

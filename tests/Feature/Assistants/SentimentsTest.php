@@ -38,7 +38,7 @@ it('tells the resident how they feel about the user in each of the world\'s sent
         ->toContain('Right now: awe 0, debt 0. Read each value against its scale')
         ->toContain('Keep the numbers to yourself')
         ->toContain('call adjust_sentiments in that same reply')
-        ->and(array_keys($tools->firstWhere('function.name', 'adjust_sentiments')['function']['parameters']['properties']))->toBe(['awe', 'debt', 'reason'])
+        ->and(array_keys($tools->firstWhere('function.name', 'adjust_sentiments')['function']['parameters']['properties']))->toBe(['awe', 'debt', 'reason', 'needsResult'])
         ->and(Sentiment::inSession($session, $resident)->scores())->toBe(['awe' => 2.0, 'debt' => 1.5]);
 });
 

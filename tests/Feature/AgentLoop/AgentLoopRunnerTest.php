@@ -185,6 +185,92 @@ test('text written alongside a tool call is kept in the final reply', function (
     expect($response->json('content'))->toBe("*glances at the clock*\n\nToday is a great day.");
 });
 
+test('a reply written with a tool call whose result the model does not need ends the turn', function () {
+    [$user, $assistant, $conversation] = setUpAgentAssistant();
+
+    $toolStep = toolCallResponse('call_1', 'get_current_datetime', ['needsResult' => false]);
+    $toolStep['choices'][0]['message']['content'] = 'Good to see you.';
+
+    Http::fake(['fake-llm.test/*' => Http::sequence()->push($toolStep)->push(finalAnswerResponse('It is good to see you.'))]);
+
+    $response = $this->actingAs($user)->postJson(
+        route('conversations.sendMessage', ['assistant' => $assistant->id, 'conversation' => $conversation->id]),
+        ['message' => ['content' => 'Hello']],
+    );
+
+    $response->assertSuccessful();
+    expect($response->json('content'))->toBe('Good to see you.')
+        ->and($response->json('tool_calls.0.arguments'))->toBe([])
+        ->and($conversation->messages()->where('role', 'tool_call')->sole()->tool_calls[0]['arguments'])->toBe([]);
+    Http::assertSentCount(1);
+});
+
+test('the model goes on after a tool call that leaves its reply open', function (string $tool, array $arguments, ?string $text, string $reply) {
+    [$user, $assistant, $conversation] = setUpAgentAssistant();
+
+    $toolStep = toolCallResponse('call_1', $tool, $arguments);
+    $toolStep['choices'][0]['message']['content'] = $text;
+
+    Http::fake(['fake-llm.test/*' => Http::sequence()->push($toolStep)->push(finalAnswerResponse('It is 234.'))]);
+
+    $response = $this->actingAs($user)->postJson(
+        route('conversations.sendMessage', ['assistant' => $assistant->id, 'conversation' => $conversation->id]),
+        ['message' => ['content' => 'What is 78 times 3?']],
+    );
+
+    $response->assertSuccessful();
+    expect($response->json('content'))->toBe($reply);
+    Http::assertSentCount(2);
+})->with([
+    'a result the model needs' => ['basic_calculator', ['expression' => '78 * 3', 'needsResult' => true], 'One moment.', "One moment.\n\nIt is 234."],
+    'no text' => ['basic_calculator', ['expression' => '78 * 3', 'needsResult' => false], null, 'It is 234.'],
+    'a call that failed' => ['basic_calculator', ['expression' => 'seventy', 'needsResult' => false], 'One moment.', "One moment.\n\nIt is 234."],
+]);
+
+test('the model goes on when a tool returns an error whose result it did not need', function () {
+    [, $assistant, $conversation] = setUpAgentAssistant();
+    $refusingTool = new class implements AgentTool
+    {
+        public function name(): string
+        {
+            return 'save_note';
+        }
+
+        public function description(): string
+        {
+            return 'Saves a note.';
+        }
+
+        public function parameters(): array
+        {
+            return ['type' => 'object', 'properties' => new stdClass];
+        }
+
+        public function handle(array $arguments): array
+        {
+            return ['error' => 'Permission denied.'];
+        }
+
+        public function timeoutSeconds(): int
+        {
+            return 5;
+        }
+
+        public function retryAttempts(): int
+        {
+            return 1;
+        }
+    };
+    $toolStep = toolCallResponse('call_1', 'save_note', ['needsResult' => false]);
+    $toolStep['choices'][0]['message']['content'] = 'Saved.';
+    Http::fake(['fake-llm.test/*' => Http::sequence()->push($toolStep)->push(finalAnswerResponse('It was refused.'))]);
+
+    $result = (new AgentLoopRunner(app(LlmManager::class)->forModel(AiModel::sole()), [$refusingTool]))
+        ->run($assistant, [['role' => 'user', 'content' => 'Save this.']], $conversation);
+
+    expect($result->content)->toBe("Saved.\n\nIt was refused.");
+});
+
 test('two dependent tool calls are resolved in one exchange', function () {
     [$user, $assistant, $conversation] = setUpAgentAssistant();
 

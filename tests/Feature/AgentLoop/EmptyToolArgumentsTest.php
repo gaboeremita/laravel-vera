@@ -52,6 +52,8 @@ it("gives the model an MCP server's tool without arguments with its properties a
     Http::assertSent(function ($request) {
         $tool = collect(json_decode($request->body())->tools ?? [])->firstWhere('function.name', 'office__list_measures');
 
-        return $tool !== null && $tool->function->parameters->properties == new stdClass;
+        $properties = $tool?->function->parameters->properties;
+
+        return is_object($properties) && array_keys(get_object_vars($properties)) === ['needsResult'];
     });
 });

@@ -61,7 +61,7 @@ class GrantFlagTool implements AgentTool
 
         QuestFlagChanged::dispatch($this->session->id);
 
-        return ['status' => 'granted', 'note' => 'Done; carry on in character.'];
+        return ['status' => 'granted'];
     }
 
     /**
