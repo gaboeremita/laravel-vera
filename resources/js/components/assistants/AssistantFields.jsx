@@ -67,9 +67,8 @@ export default function AssistantFields({ details, onChange, isNpc, isNew, model
 
 			{showSubagentModel && (
 				<ModelSelect
-					label="Model for subagents"
-					hint="(every subagent runs on it)"
-					emptyLabel="— The assistant's own model —"
+					label="Subagent model"
+					emptyLabel="Same as assistant"
 					providers={aiProviders}
 					requiresTools
 					value={modelVoice.subagentsModelId}
@@ -79,9 +78,8 @@ export default function AssistantFields({ details, onChange, isNpc, isNew, model
 
 			{showReviewerModel && (
 				<ModelSelect
-					label="Model for the reviewer"
-					hint="(it checks full reports, and other answers when you ask)"
-					emptyLabel="— The assistant's own model —"
+					label="Reviewer model"
+					emptyLabel="Same as assistant"
 					providers={aiProviders}
 					requiresTools
 					value={modelVoice.reviewerModelId}

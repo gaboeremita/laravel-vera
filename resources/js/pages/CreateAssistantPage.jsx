@@ -101,7 +101,7 @@ export default function CreateAssistantPage({ kind = 'assistant' }) {
 			await finishCreating(created.id);
 			addToast(`${kindName} created`, 'success');
 		} catch (error) {
-			const unsaved = isNpc ? 'its model and voice could not be saved' : 'its models for subagents and the reviewer or its model file could not be saved';
+			const unsaved = isNpc ? 'its model and voice could not be saved' : 'its subagent model, reviewer model or 3D model file could not be saved';
 			addToast(`${kindName} created, but ${unsaved}${error.message ? ` (${error.message})` : ''}. Set them on the edit screen.`, 'error');
 		}
 		if (hasBrandingChanges(branding)) {
