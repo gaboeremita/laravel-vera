@@ -17,6 +17,13 @@ export interface RequestError extends Error {
 /** The messages of a failed validation, by the field each is about. */
 export type FieldErrors = Record<string, string[]>;
 
+/** A request to the server. It reads unless `method` says otherwise, and a `FormData` body is sent as a form. */
+export interface ServerRequest {
+	url: string;
+	method?: 'GET' | 'POST' | 'PUT' | 'PATCH' | 'DELETE';
+	body?: unknown;
+}
+
 type FormValue = string | number | boolean | Blob | null | undefined;
 
 function request(url: string, options: RequestOptions = {}): Promise<Response> {
@@ -38,6 +45,10 @@ function requestWithForm(url: string, method: string, formData: FormData): Promi
 		headers: { 'Accept': 'application/json' },
 		body: formData,
 	});
+}
+
+export function sendRequest({ url, method = 'GET', body }: ServerRequest): Promise<Response> {
+	return body instanceof FormData ? requestWithForm(url, method, body) : request(url, { method, body: JSON.stringify(body) });
 }
 
 export const api = {

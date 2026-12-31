@@ -60,6 +60,7 @@ node --test 'tests/Feature/**/*.test.ts'
 - Components live in `resources/js/components/`. Check for an existing one before writing a new one.
 - Pages live in `resources/js/pages/`. Each page maps to a route in `app.tsx`.
 - Hooks live in `resources/js/hooks/`. They hold the state and API calls that pages and components use.
+- The Redux store lives in `resources/js/store/`. `.ai/rules/redux.md` says what belongs in it.
 - Use `resources/js/utils/api.ts` for all API calls. It sends the CSRF token and the session cookie.
 
 ## Where Code Goes

@@ -5,6 +5,7 @@ Before planning or editing, find the row whose globs match the file's path and r
 | Applies to | Rule file |
 | --- | --- |
 | resources/js/** | .ai/rules/frontend.md |
+| resources/js/** | .ai/rules/redux.md |
 | app/**, resources/js/**, routes/**, database/**, tests/** | .ai/rules/general.md |
 | database/migrations/** | .ai/rules/migrations.md |
 | app/Models/**, database/migrations/** | .ai/rules/models.md |

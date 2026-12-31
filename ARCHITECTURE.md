@@ -72,6 +72,7 @@ Both halves are organized by domain, with the same names where they match: `Ai`,
 | `resources/js/pages` | One component per route in `app.tsx` |
 | `resources/js/components` | Components, by domain |
 | `resources/js/hooks` | State and API calls |
+| `resources/js/store` | The Redux store: state that components share, and the cache of what the server sends |
 | `resources/js/utils` | Functions without state, including the `api.ts` fetch wrapper |
 
 [CONTRIBUTING.md](./CONTRIBUTING.md#where-code-goes) says which folder new code belongs in.

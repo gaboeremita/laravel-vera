@@ -57,6 +57,18 @@ export default defineConfig([
 		},
 	},
 	{
+		files: ["resources/js/**/*.{ts,tsx}"],
+		ignores: ["resources/js/store/hooks.ts", "resources/js/store/serverApi.ts"],
+		rules: {
+			"no-restricted-imports": ["error", {
+				paths: [
+					{ name: "react-redux", importNames: ["useDispatch", "useSelector", "useStore"], message: "Use the typed hooks in store/hooks.ts." },
+					...["@reduxjs/toolkit/query", "@reduxjs/toolkit/query/react"].map((name) => ({ name, importNames: ["createApi", "fetchBaseQuery"], message: "Add endpoints to serverApi with injectEndpoints." })),
+				],
+			}],
+		},
+	},
+	{
 		files: ["tests/**/*.ts"],
 		rules: {
 			"@typescript-eslint/no-floating-promises": ["error", { allowForKnownSafeCalls: [{ from: "package", name: "test", package: "node:test" }] }],
