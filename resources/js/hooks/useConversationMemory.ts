@@ -2,7 +2,8 @@ import { useState, useEffect, useEffectEvent } from 'react';
 import { route } from 'ziggy-js';
 import { api, readJson } from '../utils/api.ts';
 import { failureReason, reportChange } from '../utils/reportChange.ts';
-import type { AddToast } from './useToast.ts';
+import { useAppDispatch } from '../store/hooks.ts';
+import { toastShown } from '../store/toasts.ts';
 
 type SummaryMode = 'since_last' | 'full';
 
@@ -42,7 +43,8 @@ interface ConversationMemory {
 const POLL_INTERVAL_MS = 5000;
 
 /** A conversation's long-term memory, and the summarizing that fills it. Nothing can be changed while a summary is being written. */
-export default function useConversationMemory(addToast: AddToast, assistantId: number | string, conversationId: number | string): ConversationMemory {
+export default function useConversationMemory(assistantId: number | string, conversationId: number | string): ConversationMemory {
+	const dispatch = useAppDispatch();
 	const [memory, setMemory] = useState('');
 	const [pendingCount, setPendingCount] = useState(0);
 	const [isLoading, setIsLoading] = useState(true);
@@ -72,14 +74,14 @@ export default function useConversationMemory(addToast: AddToast, assistantId: n
 				const data = await fetchMemory();
 				if (isCurrent) showMemory(data);
 			} catch (error) {
-				if (isCurrent) addToast(failureReason(error, 'Failed to load memory'), 'error');
+				if (isCurrent) dispatch(toastShown(failureReason(error, 'Failed to load memory'), 'error'));
 			} finally {
 				if (isCurrent) setIsLoading(false);
 			}
 		};
 		void load();
 		return () => { isCurrent = false; };
-	}, [assistantId, conversationId, addToast]);
+	}, [assistantId, conversationId, dispatch]);
 
 	// A summary can also start on its own, and still be running when the user opens this page.
 	useEffect(() => {
@@ -91,7 +93,7 @@ export default function useConversationMemory(addToast: AddToast, assistantId: n
 				const data = await fetchMemory();
 				if (!isCurrent) return;
 				showMemory(data);
-				if (!data.is_summarizing) addToast('Memory summarized', 'success');
+				if (!data.is_summarizing) dispatch(toastShown('Memory summarized', 'success'));
 			} catch (error) {
 				console.error('[useConversationMemory] could not check the summary', error);
 			}
@@ -102,7 +104,7 @@ export default function useConversationMemory(addToast: AddToast, assistantId: n
 			isCurrent = false;
 			clearInterval(poll);
 		};
-	}, [isLocked, assistantId, conversationId, addToast]);
+	}, [isLocked, assistantId, conversationId, dispatch]);
 
 	const update = async (changes: Partial<SavedMemory>) => {
 		const response = await api.put(urlFor('update'), changes);
@@ -110,33 +112,33 @@ export default function useConversationMemory(addToast: AddToast, assistantId: n
 		return readJson<SavedMemory>(response);
 	};
 
-	const save = () => reportChange(addToast, { success: 'Memory saved', failure: 'Failed to save memory', setIsBusy: setIsSaving }, async () => {
+	const save = () => dispatch(reportChange({ success: 'Memory saved', failure: 'Failed to save memory', setIsBusy: setIsSaving }, async () => {
 		const saved = await update({ long_term_memory: memory });
 		setMemory(saved.long_term_memory ?? '');
-	});
+	}));
 
-	const toggleAutoSummarize = () => reportChange(addToast, { failure: 'Failed to update setting', setIsBusy: setIsTogglingAutoSummarize }, async () => {
+	const toggleAutoSummarize = () => dispatch(reportChange({ failure: 'Failed to update setting', setIsBusy: setIsTogglingAutoSummarize }, async () => {
 		const saved = await update({ auto_summarize_enabled: !autoSummarizeEnabled });
 		setAutoSummarizeEnabled(!!saved.auto_summarize_enabled);
-	});
+	}));
 
-	const summarize = (mode: SummaryMode) => reportChange(addToast, { failure: 'Failed to queue summarization', setIsBusy: setIsSummarizing }, async () => {
+	const summarize = (mode: SummaryMode) => dispatch(reportChange({ failure: 'Failed to queue summarization', setIsBusy: setIsSummarizing }, async () => {
 		const data = await readJson<SummaryRequest>(await api.post(urlFor('summarize'), { mode }));
 		if (data.queued) {
-			addToast('Summarizing in the background — this may take a moment to appear', 'success');
+			dispatch(toastShown('Summarizing in the background — this may take a moment to appear', 'success'));
 		} else if (data.already_summarizing) {
-			addToast('Already summarizing in the background', 'error');
+			dispatch(toastShown('Already summarizing in the background', 'error'));
 		} else {
-			addToast('Nothing new to summarize', 'success');
+			dispatch(toastShown('Nothing new to summarize', 'success'));
 		}
 		if (data.queued || data.already_summarizing) setIsLocked(true);
-	});
+	}));
 
-	const forceUnlock = () => reportChange(addToast, { success: 'Lock cleared', failure: 'Failed to clear lock', setIsBusy: setIsUnlocking }, async () => {
+	const forceUnlock = () => dispatch(reportChange({ success: 'Lock cleared', failure: 'Failed to clear lock', setIsBusy: setIsUnlocking }, async () => {
 		const data = await readJson<Pick<SavedMemory, 'long_term_memory'>>(await api.post(urlFor('unlock')));
 		setMemory(data.long_term_memory ?? '');
 		setIsLocked(false);
-	});
+	}));
 
 	return {
 		memory,

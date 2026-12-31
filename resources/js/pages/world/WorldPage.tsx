@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import type { ComponentProps, ReactNode } from 'react';
-import { useNavigate, useOutletContext, useParams, useSearchParams } from 'react-router-dom';
+import { useNavigate, useParams, useSearchParams } from 'react-router-dom';
 import { playRecording } from '../../utils/speech.ts';
 import useCreatorMenu from '../../hooks/world/useCreatorMenu.ts';
 import useCreatorResidents from '../../hooks/world/useCreatorResidents.ts';
@@ -62,6 +62,8 @@ import QuestTracker from '../../components/world/quests/QuestTracker.tsx';
 import ConversationObserverPanel from '../../components/world/residents/ConversationObserverPanel.tsx';
 import ResidentClickPicker from '../../components/world/residents/ResidentClickPicker.tsx';
 import WorldResidents from '../../components/world/residents/WorldResidents.tsx';
+import { useAppDispatch } from '../../store/hooks.ts';
+import { worldEntered, worldLeft } from '../../store/portrait.ts';
 import { greetingResident } from '../../components/world/residents/greetOnArrival.ts';
 import type { CreatorContext } from '../../components/world/creator/creatorContext.ts';
 import type { PerformanceStats } from '../../components/world/environment/PerformanceProbe.tsx';
@@ -70,7 +72,6 @@ import type { MovementMode } from '../../components/world/navigation/playerMotio
 import type { CreatorMenuState } from '../../hooks/world/useCreatorMenu.ts';
 import type { CreatorResidents, ResidentMenu, ScreenPoint } from '../../hooks/world/useCreatorResidents.ts';
 import type { PlayerLocation } from '../../hooks/world/usePlayerActivities.ts';
-import type { LayoutContext } from '../../layouts/AuthenticatedLayout.tsx';
 import type { CurrentWorld, Narration, RegionLayout, Resident, WorldObject, WorldSession } from '../../types/world.ts';
 
 const DIRECT_CONTROL = { reason: 'direct control' };
@@ -175,7 +176,7 @@ export default function WorldPage() {
 	const [searchParams] = useSearchParams();
 	const sessionId = searchParams.get('session');
 	const navigate = useNavigate();
-	const { addToast, setHidePortrait } = useOutletContext<LayoutContext>();
+	const dispatch = useAppDispatch();
 	const exit = useCallback(() => void navigate(`/worlds/${worldId}/sessions`), [navigate, worldId]);
 
 	const [paused, setPaused] = useState(false);
@@ -199,7 +200,7 @@ export default function WorldPage() {
 	const offscreenIndicator = useRef<HTMLDivElement>(null);
 	const focusLabel = useRef<HTMLDivElement>(null);
 
-	const { world, region, session, status, arrivalFacing, objectStates, residentNames, allResidents, isSessionLoaded, enterRegion, handleReady, handleSceneError, setShimmering, setFrozen, setResidentState, applyObjectState } = useCurrentWorld({ worldId, sessionId, addToast });
+	const { world, region, session, status, arrivalFacing, objectStates, residentNames, allResidents, isSessionLoaded, enterRegion, handleReady, handleSceneError, setShimmering, setFrozen, setResidentState, applyObjectState } = useCurrentWorld({ worldId, sessionId });
 	const layout = world?.layout;
 	const isReady = status === 'ready';
 	const live = useLiveWorld(layout);
@@ -211,38 +212,38 @@ export default function WorldPage() {
 	});
 
 	const showNarration = (title: string, body: Narration) => setNarration({ key: Date.now(), title, narration: body.narration, succeeded: body.succeeded, changes: changeLines(body.changes) });
-	const { knownFacts, applyLearnedFacts, forgetFact } = useKnownFacts(worldId, sessionId, addToast);
-	const { inventory, applyInventory, examineItem, tryItem, busyItemId, receivedMadeItem, dismissReceivedMadeItem } = useInventory({ worldId, sessionId, addToast, onNarration: showNarration, onLearnedFacts: applyLearnedFacts });
-	const quests = useQuests(worldId, sessionId, addToast, applyInventory);
-	const creator = useCreatorMenu({ worldId, sessionId, initiallyUnlocked: Boolean(session?.creatorUnlocked), addToast });
+	const { knownFacts, applyLearnedFacts, forgetFact } = useKnownFacts(worldId, sessionId);
+	const { inventory, applyInventory, examineItem, tryItem, busyItemId, receivedMadeItem, dismissReceivedMadeItem } = useInventory({ worldId, sessionId, onNarration: showNarration, onLearnedFacts: applyLearnedFacts });
+	const quests = useQuests(worldId, sessionId, applyInventory);
+	const creator = useCreatorMenu({ worldId, sessionId, initiallyUnlocked: Boolean(session?.creatorUnlocked) });
 
 	const clearTheWayForChat = useCallback(() => {
 		setPickedResidentId(null);
 		setIsMapOpen(false);
 	}, []);
-	const chat = useResidentChat({ worldId, sessionId, live, addToast, onOpen: clearTheWayForChat, onInventory: applyInventory, onQuestRun: quests.applyRun });
+	const chat = useResidentChat({ worldId, sessionId, live, onOpen: clearTheWayForChat, onInventory: applyInventory, onQuestRun: quests.applyRun });
 	const chatResident = chat.resident;
 	const isChatting = chatResident !== null;
 	const chatResidentId = chatResident?.id ?? null;
-	const talks = useResidentTalks({ enabled: isReady, paused, voiceEnabled, worldId, sessionId, residents: world?.residents, live, chatResident, onShimmeringChange: setShimmering, addToast });
+	const talks = useResidentTalks({ enabled: isReady, paused, voiceEnabled, worldId, sessionId, residents: world?.residents, live, chatResident, onShimmeringChange: setShimmering });
 	const overhearing = useOverhearing({ live, conversations: talks.conversations, isChatting });
-	const creatorResidents = useCreatorResidents({ worldId, sessionId, world, live, talks, chat, creator, setResidentState, setFrozen, addToast });
-	const travel = useWorldTravel({ worldId, sessionId, world, region, isReady, live, saving, chat, creator, creatorResidents, enterRegion, onLeaveRegion: forgetLocation, addToast });
+	const creatorResidents = useCreatorResidents({ worldId, sessionId, world, live, talks, chat, creator, setResidentState, setFrozen });
+	const travel = useWorldTravel({ worldId, sessionId, world, region, isReady, live, saving, chat, creator, creatorResidents, enterRegion, onLeaveRegion: forgetLocation });
 
 	const isFrozen = paused || creator.open;
 	const autonomy = { enabled: isReady, paused: isFrozen, residents: world?.residents, regionId: world?.regionId, layout, chatResidentId, live };
-	useResidentAgency({ ...autonomy, worldId, sessionId, talks, addToast, frozenResidentIds: session?.frozenResidentIds });
+	useResidentAgency({ ...autonomy, worldId, sessionId, talks, frozenResidentIds: session?.frozenResidentIds });
 	useResidentRoutes({ ...autonomy, isBusy: talks.isBusy });
-	const act = useResidentActions({ worldId, sessionId, world, live, addToast });
+	const act = useResidentActions({ worldId, sessionId, world, live });
 	const player = usePlayerActivities({
 		world, worldId, sessionId, location, focusedObject, objectStates, residentNames, inventory, live, chat,
-		onInventory: applyInventory, onLearnedFacts: applyLearnedFacts, onNarration: showNarration, onObjectState: applyObjectState, addToast,
+		onInventory: applyInventory, onLearnedFacts: applyLearnedFacts, onNarration: showNarration, onObjectState: applyObjectState,
 	});
 
 	useEffect(() => {
-		setHidePortrait(true);
-		return () => setHidePortrait(false);
-	}, [setHidePortrait]);
+		dispatch(worldEntered());
+		return () => { dispatch(worldLeft()); };
+	}, [dispatch]);
 
 	if (player.cardKey && player.cardKey !== lastCardKey) setLastCardKey(player.cardKey);
 	if (isReady && world && session && session.id !== greetedSessionId) {
@@ -384,7 +385,7 @@ export default function WorldPage() {
 
 			{chatResident && sessionId && (
 				<div className="absolute left-5 top-16 bottom-5 z-20 w-[min(26rem,40%)] min-w-72">
-					<WorldChat key={chatResidentId} world={world} sessionId={sessionId} resident={chatResident} live={live} chat={chat} inventory={inventory} onInventory={applyInventory} onLearnedFacts={applyLearnedFacts} onAction={(action, text) => void act(chatResident, action, { narration: text })} onPlayVoice={playVoice} addToast={addToast} />
+					<WorldChat key={chatResidentId} world={world} sessionId={sessionId} resident={chatResident} live={live} chat={chat} inventory={inventory} onInventory={applyInventory} onLearnedFacts={applyLearnedFacts} onAction={(action, text) => void act(chatResident, action, { narration: text })} onPlayVoice={playVoice} />
 				</div>
 			)}
 			{chatResident && <OffscreenIndicator ref={offscreenIndicator} name={chatResident.assistant.name} />}

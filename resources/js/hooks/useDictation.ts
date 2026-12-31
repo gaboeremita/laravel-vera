@@ -3,13 +3,13 @@ import { recordMicrophone } from '../utils/microphone.ts';
 import type { MicrophoneRecording } from '../utils/microphone.ts';
 import { failureReason } from '../utils/reportChange.ts';
 import { transcribeSpeech } from '../utils/speech.ts';
-import type { AddToast } from './useToast.ts';
+import { useAppDispatch } from '../store/hooks.ts';
+import { toastShown } from '../store/toasts.ts';
 
 type OnWords = (words: string) => void;
 
 interface DictationOptions {
 	assistantId: number | string;
-	addToast: AddToast;
 }
 
 export interface Dictation {
@@ -40,7 +40,8 @@ export interface FieldDictation {
  * from `start` to `stop`, and gives the field everything the user said. Each
  * field takes part through useDictationField.
  */
-export function useDictation({ assistantId, addToast }: DictationOptions): Dictation {
+export function useDictation({ assistantId }: DictationOptions): Dictation {
+	const dispatch = useAppDispatch();
 	const [fieldId, setFieldId] = useState<string | null>(null);
 	const [stream, setStream] = useState<MediaStream | null>(null);
 	const [isTranscribing, setIsTranscribing] = useState(false);
@@ -60,9 +61,9 @@ export function useDictation({ assistantId, addToast }: DictationOptions): Dicta
 			const words = await transcribeSpeech(assistantId, recording);
 			if (signal.aborted) return;
 			if (words) onWords(words);
-			else addToast('No words were heard in the dictation', 'error');
+			else dispatch(toastShown('No words were heard in the dictation', 'error'));
 		} catch (error) {
-			if (!signal.aborted) addToast(failureReason(error, 'Unable to dictate'), 'error');
+			if (!signal.aborted) dispatch(toastShown(failureReason(error, 'Unable to dictate'), 'error'));
 		} finally {
 			setStream(null);
 			setIsTranscribing(false);

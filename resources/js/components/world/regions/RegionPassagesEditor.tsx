@@ -6,8 +6,8 @@ import Accordion from '../../common/Accordion.tsx';
 import ConfirmationModal from '../../common/ConfirmationModal.tsx';
 import PassageSelect from './PassageSelect.tsx';
 import { passageKey, passageLabel, partnersByPassage } from '../../../utils/world/passages.ts';
+import { useAppDispatch } from '../../../store/hooks.ts';
 import type { PassageEnd, RegionPassages } from '../../../utils/world/passages.ts';
-import type { AddToast } from '../../../hooks/useToast.ts';
 import type { Region } from '../../../types/world.ts';
 
 interface RegionPassagesEditorProps {
@@ -16,7 +16,6 @@ interface RegionPassagesEditorProps {
 	regions: RegionPassages[];
 	spawn: PassageEnd | null;
 	onLinksChange: () => Promise<unknown>;
-	addToast: AddToast;
 }
 
 /** A link that takes its target away from the passage it was linked to. */
@@ -26,19 +25,20 @@ interface PendingLink {
 	previousPartner: PassageEnd;
 }
 
-export default function RegionPassagesEditor({ worldId, region, regions, spawn, onLinksChange, addToast }: RegionPassagesEditorProps) {
+export default function RegionPassagesEditor({ worldId, region, regions, spawn, onLinksChange }: RegionPassagesEditorProps) {
+	const dispatch = useAppDispatch();
 	const [collapsed, setCollapsed] = useState(false);
 	const [pendingLink, setPendingLink] = useState<PendingLink | null>(null);
 	const passages = region.layout?.passages ?? [];
 	const partners = partnersByPassage(regions);
 
-	const saveLink = (passageId: string, target: PassageEnd | null) => reportChange(addToast, { failure: 'Unable to save the link' }, async () => {
+	const saveLink = (passageId: string, target: PassageEnd | null) => dispatch(reportChange({ failure: 'Unable to save the link' }, async () => {
 		const params = { world: worldId, region: region.id, passage: passageId };
 		await ensureOk(target
 			? await api.put(route('worlds.regions.passages.link.update', params), { targetRegionId: target.regionId, targetPassageId: target.passageId })
 			: await api.delete(route('worlds.regions.passages.link.destroy', params)));
 		await onLinksChange();
-	});
+	}));
 
 	const choose = (passageId: string, target: PassageEnd | null) => {
 		const targetPartner = target ? partners.get(passageKey(target.regionId, target.passageId)) : null;

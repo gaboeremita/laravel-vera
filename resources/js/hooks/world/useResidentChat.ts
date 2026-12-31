@@ -5,9 +5,10 @@ import type { QuestOffer, SessionQuestRun } from '../../types/quests.ts';
 import type { HandoverRequest, Inventory, Resident } from '../../types/world.ts';
 import { api, readJson } from '../../utils/api.ts';
 import { failureReason } from '../../utils/reportChange.ts';
-import type { AddToast } from '../useToast.ts';
 import type { LiveWorld } from './useLiveWorld.ts';
 import { CONVERSATION_END_DISTANCE, conversationRangeState } from '../../components/world/residents/conversationRange.ts';
+import { useAppDispatch } from '../../store/hooks.ts';
+import { toastShown } from '../../store/toasts.ts';
 
 /** A line the user says as the chat with a resident opens. */
 interface OpeningLine {
@@ -20,7 +21,6 @@ interface ResidentChatOptions {
 	worldId: number | string;
 	sessionId: number | string | null;
 	live: LiveWorld;
-	addToast: AddToast;
 	onOpen: () => void;
 	onInventory: (inventory: Inventory) => void;
 	onQuestRun: (run: SessionQuestRun) => void;
@@ -53,7 +53,8 @@ export interface ResidentChat {
  * server, and `actionSender` then says it in the chat. Walking too far away
  * ends the chat.
  */
-export default function useResidentChat({ worldId, sessionId, live, addToast, onOpen, onInventory, onQuestRun }: ResidentChatOptions): ResidentChat {
+export default function useResidentChat({ worldId, sessionId, live, onOpen, onInventory, onQuestRun }: ResidentChatOptions): ResidentChat {
+	const dispatch = useAppDispatch();
 	const { playerState, residentPositions } = live;
 	const [resident, setResident] = useState<Resident | null>(null);
 	const [openingLine, setOpeningLine] = useState<OpeningLine | null>(null);
@@ -66,12 +67,12 @@ export default function useResidentChat({ worldId, sessionId, live, addToast, on
 
 	const open = useCallback((nextResident: Resident) => {
 		if (!sessionId) {
-			addToast(`Open a session of this world to talk with ${nextResident.assistant.name}`, 'error');
+			dispatch(toastShown(`Open a session of this world to talk with ${nextResident.assistant.name}`, 'error'));
 			return;
 		}
 		setResident(nextResident);
 		onOpen();
-	}, [sessionId, addToast, onOpen]);
+	}, [sessionId, dispatch, onOpen]);
 
 	const openWithLine = useCallback((nextResident: Resident, text: string) => {
 		open(nextResident);
@@ -98,7 +99,7 @@ export default function useResidentChat({ worldId, sessionId, live, addToast, on
 			if (foot && position) {
 				const range = conversationRangeState(Math.hypot(foot.x - position.x, foot.z - position.z));
 				if (range === 'ended') {
-					addToast(`${resident.assistant.name} is out of talking range (more than ${CONVERSATION_END_DISTANCE} m away)`, 'info');
+					dispatch(toastShown(`${resident.assistant.name} is out of talking range (more than ${CONVERSATION_END_DISTANCE} m away)`, 'info'));
 					close();
 					return;
 				}
@@ -108,7 +109,7 @@ export default function useResidentChat({ worldId, sessionId, live, addToast, on
 		};
 		frame = requestAnimationFrame(checkRange);
 		return () => cancelAnimationFrame(frame);
-	}, [resident, playerState, residentPositions, close, addToast]);
+	}, [resident, playerState, residentPositions, close, dispatch]);
 
 	const sendAnswer = async <Answer extends { line: string }>(url: string, accept: boolean): Promise<Answer | null> => {
 		setIsAnswering(true);
@@ -117,7 +118,7 @@ export default function useResidentChat({ worldId, sessionId, live, addToast, on
 			actionSender.current?.(body.line);
 			return body;
 		} catch (error) {
-			addToast(failureReason(error, 'Unable to send your answer'), 'error');
+			dispatch(toastShown(failureReason(error, 'Unable to send your answer'), 'error'));
 			return null;
 		} finally {
 			setIsAnswering(false);

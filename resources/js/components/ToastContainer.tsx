@@ -1,6 +1,14 @@
-import type { Toast } from '../hooks/useToast.ts';
+import { useNavigate } from 'react-router-dom';
+import { useAppDispatch, useAppSelector } from '../store/hooks.ts';
+import { toastDismissed } from '../store/toasts.ts';
+import type { Toast } from '../store/toasts.ts';
 
-export default function ToastContainer({ toasts, onDismiss }: { toasts: Toast[]; onDismiss: (id: number) => void }) {
+export default function ToastContainer() {
+	const navigate = useNavigate();
+	const dispatch = useAppDispatch();
+	const toasts = useAppSelector((state) => state.toasts);
+	const dismiss = (toast: Toast) => dispatch(toastDismissed(toast.id));
+
 	if (toasts.length === 0) return null;
 
 	return (
@@ -26,8 +34,8 @@ export default function ToastContainer({ toasts, onDismiss }: { toasts: Toast[];
 					{toast.action && (
 						<button
 							onClick={() => {
-								toast.action?.onClick();
-								onDismiss(toast.id);
+								if (toast.action) void navigate(toast.action.path);
+								dismiss(toast);
 							}}
 							className={`shrink-0 cursor-pointer tracking-[0.15em] uppercase text-[0.6rem] font-bold transition-colors ${
 								toast.type === "error"
@@ -40,7 +48,7 @@ export default function ToastContainer({ toasts, onDismiss }: { toasts: Toast[];
 					)}
 
 					<button
-						onClick={() => onDismiss(toast.id)}
+						onClick={() => dismiss(toast)}
 						className={`shrink-0 cursor-pointer text-[0.7rem] transition-colors ${
 							toast.type === "error"
 								? "text-danger/50 hover:text-danger"

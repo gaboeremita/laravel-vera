@@ -1,24 +1,18 @@
-import { useCallback, useMemo } from 'react';
+import { useMemo } from 'react';
 import type { ReactNode } from 'react';
-import { useNavigate, useOutletContext, useParams } from 'react-router-dom';
-import { route } from 'ziggy-js';
+import { useNavigate, useParams } from 'react-router-dom';
 import CitedMarkdown from '../components/chat/CitedMarkdown.tsx';
 import Header from '../components/Header.tsx';
 import { SourcesContext } from '../contexts/sources.ts';
-import useServerData from '../hooks/useServerData.ts';
 import useSources from '../hooks/useSources.ts';
-import { api, readJson } from '../utils/api.ts';
+import { useAllConversationsQuery, useTranscriptQuery } from '../store/conversationBrowser.ts';
 import { pageStatus } from '../utils/pageStatus.ts';
-import type { AddToast } from '../hooks/useToast.ts';
-import type { LayoutContext } from '../layouts/AuthenticatedLayout.tsx';
-import type { ConversationSummary, ConversationTranscript } from '../types/chat.ts';
+import type { ConversationSummary } from '../types/chat.ts';
 
 const partyNames = (conversation: ConversationSummary) => [conversation.owner?.name, conversation.counterpart?.name].filter(Boolean).join(' & ');
 
-const loadConversations = async () => (await readJson<{ data: ConversationSummary[] }>(await api.get(route('conversation-browser.index')))).data;
-
 /** The assistant in a chat of the user, or null when two assistants talk. */
-function userChatAssistantOf(conversation: ConversationSummary | null) {
+function userChatAssistantOf(conversation: ConversationSummary | undefined) {
 	if (!conversation) return null;
 	const { owner, counterpart } = conversation;
 	if (owner?.type === 'user') return counterpart;
@@ -31,25 +25,18 @@ function Placeholder({ children }: { children: ReactNode }) {
 
 interface AssistantSourcesProps {
 	assistantId: number;
-	conversationId: number | string;
-	addToast: AddToast;
+	conversationId: number;
 	children: ReactNode;
 }
 
 /** Lets the messages inside open the sources the assistant cites. */
-function AssistantSources({ assistantId, conversationId, addToast, children }: AssistantSourcesProps) {
-	return <SourcesContext value={useSources(assistantId, conversationId, addToast)}>{children}</SourcesContext>;
+function AssistantSources({ assistantId, conversationId, children }: AssistantSourcesProps) {
+	return <SourcesContext value={useSources(assistantId, conversationId)}>{children}</SourcesContext>;
 }
 
-interface TranscriptProps {
-	conversationId: number | string;
-	addToast: AddToast;
-}
-
-function Transcript({ conversationId, addToast }: TranscriptProps) {
+function Transcript({ conversationId }: { conversationId: number }) {
 	const navigate = useNavigate();
-	const load = useCallback(async () => (await readJson<{ data: ConversationTranscript }>(await api.get(route('conversation-browser.show', { conversation: conversationId })))).data, [conversationId]);
-	const { data: conversation, isLoading } = useServerData<ConversationTranscript | null>(load, { initial: null, failure: 'Could not load the conversation', addToast });
+	const { data: conversation, isLoading } = useTranscriptQuery(conversationId);
 
 	const charts = useMemo(() => conversation?.messages.flatMap((message) => message.charts), [conversation]);
 	const userChatAssistant = userChatAssistantOf(conversation);
@@ -76,7 +63,7 @@ function Transcript({ conversationId, addToast }: TranscriptProps) {
 			</div>
 			<div className="flex-1 space-y-3 overflow-y-auto p-5 custom-scrollbar">
 				{userChatAssistant
-					? <AssistantSources assistantId={userChatAssistant.id} conversationId={conversationId} addToast={addToast}>{messages}</AssistantSources>
+					? <AssistantSources assistantId={userChatAssistant.id} conversationId={conversationId}>{messages}</AssistantSources>
 					: messages}
 			</div>
 		</>
@@ -90,8 +77,7 @@ function Transcript({ conversationId, addToast }: TranscriptProps) {
 export default function AllConversationsPage() {
 	const { conversationId } = useParams();
 	const navigate = useNavigate();
-	const { addToast } = useOutletContext<LayoutContext>();
-	const { data: conversations, isLoading } = useServerData(loadConversations, { initial: [], failure: 'Could not load the conversations', addToast });
+	const { data: conversations = [], isLoading } = useAllConversationsQuery();
 
 	return (
 		<>
@@ -115,7 +101,7 @@ export default function AllConversationsPage() {
 					))}
 				</div>
 				<div className="flex flex-1 min-w-0 flex-col">
-					{conversationId ? <Transcript key={conversationId} conversationId={conversationId} addToast={addToast} /> : <Placeholder>PICK A CONVERSATION</Placeholder>}
+					{conversationId ? <Transcript key={conversationId} conversationId={Number(conversationId)} /> : <Placeholder>PICK A CONVERSATION</Placeholder>}
 				</div>
 			</div>
 		</>

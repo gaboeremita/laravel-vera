@@ -1,16 +1,10 @@
 import { useState } from 'react';
-import { useNavigate, useOutletContext } from 'react-router-dom';
-import { route } from 'ziggy-js';
+import { useNavigate } from 'react-router-dom';
 import ArchiveCard from '../components/archives/ArchiveCard.tsx';
 import CardListPage from '../components/common/CardListPage.tsx';
 import { DeleteConfirmation } from '../components/common/ConfirmationModal.tsx';
-import useServerData from '../hooks/useServerData.ts';
-import { api, ensureOk, readJson } from '../utils/api.ts';
-import { reportChange } from '../utils/reportChange.ts';
-import type { LayoutContext } from '../layouts/AuthenticatedLayout.tsx';
+import { useArchivesQuery, useDeleteArchiveMutation } from '../store/archives.ts';
 import type { ArchiveSummary } from '../types/archives.ts';
-
-const loadArchives = async () => readJson<ArchiveSummary[]>(await api.get(route('archives.index')));
 
 function deleteQuestion({ name, assistantNames }: ArchiveSummary) {
 	const question = `Delete "${name}"? Its entries and documents are deleted with it.`;
@@ -20,15 +14,14 @@ function deleteQuestion({ name, assistantNames }: ArchiveSummary) {
 
 export default function ArchivesPage() {
 	const navigate = useNavigate();
-	const { addToast } = useOutletContext<LayoutContext>();
-	const { data: archives, setData: setArchives, isLoading } = useServerData(loadArchives, { initial: [], failure: 'Failed to load archives', addToast });
+	const { data: archives = [], isLoading } = useArchivesQuery();
+	const [deleteArchive] = useDeleteArchiveMutation();
 	const [deleteTarget, setDeleteTarget] = useState<ArchiveSummary | null>(null);
 
-	const confirmDelete = (archive: ArchiveSummary) => reportChange(addToast, { success: 'Archive deleted', failure: 'Failed to delete archive' }, async () => {
+	const confirmDelete = (archive: ArchiveSummary) => {
 		setDeleteTarget(null);
-		await ensureOk(await api.delete(route('archives.destroy', { archive: archive.id })));
-		setArchives((current) => current.filter(({ id }) => id !== archive.id));
-	});
+		void deleteArchive(archive.id);
+	};
 
 	return (
 		<>
@@ -38,7 +31,7 @@ export default function ArchivesPage() {
 				))}
 			</CardListPage>
 
-			{deleteTarget && <DeleteConfirmation title="Delete archive" message={deleteQuestion(deleteTarget)} onConfirm={() => void confirmDelete(deleteTarget)} onCancel={() => setDeleteTarget(null)} />}
+			{deleteTarget && <DeleteConfirmation title="Delete archive" message={deleteQuestion(deleteTarget)} onConfirm={() => confirmDelete(deleteTarget)} onCancel={() => setDeleteTarget(null)} />}
 		</>
 	);
 }

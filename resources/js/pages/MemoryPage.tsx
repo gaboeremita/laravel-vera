@@ -9,7 +9,7 @@ import type { AssistantContext } from '../layouts/AssistantLayout.tsx';
 export default function MemoryPage() {
 	const { id } = useParams() as { id: string };
 	const navigate = useNavigate();
-	const { addToast, assistantId } = useOutletContext<AssistantContext>();
+	const { assistantId } = useOutletContext<AssistantContext>();
 
 	const {
 		memory,
@@ -27,7 +27,7 @@ export default function MemoryPage() {
 		summarizeAsFarAsPossible,
 		forceUnlock,
 		toggleAutoSummarize,
-	} = useConversationMemory(addToast, assistantId, id);
+	} = useConversationMemory(assistantId, id);
 
 	const backToChat = () => void navigate(`/assistants/${assistantId}/conversations/${id}`);
 
@@ -138,7 +138,7 @@ export default function MemoryPage() {
 					<span className="text-fg-3 text-[0.7rem] tracking-[0.15em] uppercase block">
 						Summarization Prompt
 					</span>
-					<AssistantMemoryPromptEditor assistantId={assistantId} addToast={addToast} />
+					<AssistantMemoryPromptEditor assistantId={assistantId} />
 				</div>
 			</div>
 		</>

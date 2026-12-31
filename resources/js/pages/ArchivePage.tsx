@@ -1,26 +1,16 @@
-import { useCallback } from 'react';
+import { useState } from 'react';
 import { useNavigate, useOutletContext, useParams } from 'react-router-dom';
-import { route } from 'ziggy-js';
 import ArchiveEditor from '../components/archives/ArchiveEditor.tsx';
 import Header from '../components/Header.tsx';
-import useServerData from '../hooks/useServerData.ts';
-import { api, readJson } from '../utils/api.ts';
+import useFreshAnswer from '../hooks/useFreshAnswer.ts';
+import { useArchiveQuery } from '../store/archives.ts';
 import { toEntryRows } from '../utils/archiveEntries.ts';
 import { getAssistantMenuItems } from '../utils/assistantMenu.tsx';
 import { pageStatus } from '../utils/pageStatus.ts';
 import type { EditedArchive } from '../components/archives/ArchiveEditor.tsx';
-import type { OptionalAssistantContext } from '../layouts/AssistantLayout.tsx';
-import type { ArchiveEntry } from '../utils/archiveEntries.ts';
+import type { AssistantContext } from '../layouts/AssistantLayout.tsx';
+import type { Archive } from '../store/archives.ts';
 import type { PageStatus } from '../utils/pageStatus.ts';
-
-/** An archive as the server sends it, with its entries. */
-interface SavedArchive {
-	name: string;
-	description: string | null;
-	entries: ArchiveEntry[];
-	retrieval_limit: number | null;
-	drafting_model_id: number | null;
-}
 
 interface ArchiveHeaderProps {
 	status: PageStatus;
@@ -29,7 +19,7 @@ interface ArchiveHeaderProps {
 
 function ArchiveHeader({ status, counter }: ArchiveHeaderProps) {
 	const navigate = useNavigate();
-	const { assistantId } = useOutletContext<OptionalAssistantContext>();
+	const assistantId = useOutletContext<AssistantContext | undefined>()?.assistantId;
 
 	return (
 		<Header
@@ -44,35 +34,47 @@ function ArchiveHeader({ status, counter }: ArchiveHeaderProps) {
 	);
 }
 
-function ArchiveLoader({ archiveId }: { archiveId: number | string }) {
-	const { addToast } = useOutletContext<OptionalAssistantContext>();
-	const load = useCallback(async () => {
-		const { name, description, entries, retrieval_limit: retrievalLimit, drafting_model_id: draftingModelId } = await readJson<SavedArchive>(await api.get(route('archives.show', { archive: archiveId })));
-		return { name, description: description ?? '', retrievalLimit, entries: toEntryRows(entries), removedEntryIds: [], draftingModelId };
-	}, [archiveId]);
-	const { data: archive, setData: setArchive, isLoading } = useServerData<EditedArchive | null>(load, { initial: null, failure: 'Failed to load archive', addToast });
+function ArchiveForm({ saved }: { saved: Archive }) {
+	const [archive, setArchive] = useState<EditedArchive>(() => ({
+		name: saved.name,
+		description: saved.description ?? '',
+		retrievalLimit: saved.retrieval_limit,
+		entries: toEntryRows(saved.entries),
+		removedEntryIds: [],
+		draftingModelId: saved.drafting_model_id,
+	}));
 
 	return (
 		<>
-			<ArchiveHeader status={pageStatus({ isLoading })} counter={archive ? `ENTRIES: ${archive.entries.length}` : null} />
-			{archive ? (
-				<ArchiveEditor archiveId={archiveId} archive={archive} setArchive={(update) => setArchive((current) => current && update(current))} addToast={addToast} />
-			) : (
-				<div className="flex-1 p-5">
-					{isLoading
-						? <span className="text-fg-3 text-sm cursor-effect">Loading...</span>
-						: <p className="text-danger text-sm">The archive couldn't be loaded. Reload the page to try again.</p>}
-				</div>
-			)}
+			<ArchiveHeader status={pageStatus()} counter={`ENTRIES: ${archive.entries.length}`} />
+			<ArchiveEditor archiveId={saved.id} archive={archive} setArchive={setArchive} />
+		</>
+	);
+}
+
+function ArchiveLoader({ archiveId }: { archiveId: number }) {
+	const archive = useArchiveQuery(archiveId);
+	const { isLoading, hasFailed } = useFreshAnswer(archive);
+
+	if (archive.data && !isLoading && !hasFailed) return <ArchiveForm saved={archive.data} />;
+
+	return (
+		<>
+			<ArchiveHeader status={pageStatus({ isLoading })} />
+			<div className="flex-1 p-5">
+				{isLoading
+					? <span className="text-fg-3 text-sm cursor-effect">Loading...</span>
+					: <p className="text-danger text-sm">The archive couldn't be loaded. Reload the page to try again.</p>}
+			</div>
 		</>
 	);
 }
 
 /** An archive, opened from the list of archives or from inside an assistant that uses it, whose menu it then shows. */
 export default function ArchivePage() {
-	const context = useOutletContext<OptionalAssistantContext>();
+	const context = useOutletContext<AssistantContext | undefined>();
 	const params = useParams();
-	const archiveId = params.archiveId ?? context.archiveId;
+	const archiveId = Number(params.archiveId ?? context?.archiveId);
 
 	if (archiveId) return <ArchiveLoader key={archiveId} archiveId={archiveId} />;
 

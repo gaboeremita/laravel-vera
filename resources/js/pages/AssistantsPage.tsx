@@ -1,19 +1,18 @@
 import { useState, useEffect } from 'react';
-import { useNavigate, useOutletContext } from 'react-router-dom';
+import { useNavigate } from 'react-router-dom';
 import AssistantCard from '../components/assistants/AssistantCard.tsx';
 import CardListPage from '../components/common/CardListPage.tsx';
 import { DeleteConfirmation } from '../components/common/ConfirmationModal.tsx';
-import useAssistants from '../hooks/useAssistants.ts';
+import { useAssistantsQuery, useDeleteAssistantMutation } from '../store/assistants.ts';
 import { timeAgo } from '../utils/timeAgo.ts';
-import type { AssistantSummary } from '../hooks/useAssistants.ts';
-import type { LayoutContext } from '../layouts/AuthenticatedLayout.tsx';
+import type { AssistantSummary } from '../store/assistants.ts';
 
 const CLOCK_INTERVAL_MS = 60000;
 
 export default function AssistantsPage() {
 	const navigate = useNavigate();
-	const { addToast } = useOutletContext<LayoutContext>();
-	const { assistants, isLoading, deleteAssistant } = useAssistants(addToast);
+	const { data: assistants = [], isLoading } = useAssistantsQuery();
+	const [deleteAssistant] = useDeleteAssistantMutation();
 	const [deleteTarget, setDeleteTarget] = useState<AssistantSummary | null>(null);
 	const [now, setNow] = useState(() => Date.now());
 

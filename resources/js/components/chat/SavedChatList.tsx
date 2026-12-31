@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import type { KeyboardEvent, ReactNode } from 'react';
 import { Pencil, Trash2 } from 'lucide-react';
-import type { SavedChat } from '../../hooks/useSavedChats.ts';
+import type { SavedChat } from '../../store/savedChats.ts';
 import { DeleteConfirmation } from '../common/ConfirmationModal.tsx';
 import { timeAgo } from '../../utils/timeAgo.ts';
 import TitleField from './TitleField.tsx';

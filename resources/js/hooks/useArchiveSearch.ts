@@ -1,6 +1,6 @@
+import { skipToken } from '@reduxjs/toolkit/query/react';
 import { useEffect, useState } from 'react';
-import { route } from 'ziggy-js';
-import { api, readJson } from '../utils/api.ts';
+import { useArchiveSearchQuery } from '../store/archives.ts';
 import type { EntryRow } from '../utils/archiveEntries.ts';
 
 interface ArchiveSearch {
@@ -12,6 +12,9 @@ interface ArchiveSearch {
 const MIN_QUERY_LENGTH = 2;
 const SEARCH_DELAY_MS = 400;
 const SEARCHED_FIELDS = ['title', 'content', 'keywords', 'tags'] as const;
+const NONE_RANKED: number[] = [];
+
+const isLongEnough = (query: string) => query.trim().length >= MIN_QUERY_LENGTH;
 
 /**
  * The entries of an archive that match what the user typed: the ones holding
@@ -19,44 +22,18 @@ const SEARCHED_FIELDS = ['title', 'content', 'keywords', 'tags'] as const;
  * has ranked them. Entries that match both ways come first. An archive that
  * isn't saved yet, without an id, is searched by its words only.
  */
-export default function useArchiveSearch(archiveId: number | string | null, entries: EntryRow[], query: string): ArchiveSearch {
+export default function useArchiveSearch(archiveId: number | null, entries: EntryRow[], query: string): ArchiveSearch {
 	const words = query.trim().toLowerCase();
-	const isLongEnough = words.length >= MIN_QUERY_LENGTH;
-	const [rankedIds, setRankedIds] = useState<number[]>([]);
-	const [isSearching, setIsSearching] = useState(false);
-
-	const [wasLongEnough, setWasLongEnough] = useState(isLongEnough);
-	if (isLongEnough !== wasLongEnough) {
-		setWasLongEnough(isLongEnough);
-		if (!isLongEnough) {
-			setRankedIds([]);
-			setIsSearching(false);
-		}
-	}
+	const [askedQuery, setAskedQuery] = useState('');
+	const isRanked = archiveId !== null && isLongEnough(query);
+	const { data = NONE_RANKED, isFetching, isError } = useArchiveSearchQuery(isRanked && isLongEnough(askedQuery) ? { archiveId, query: askedQuery } : skipToken);
+	const rankedIds = isRanked && !isError ? data : NONE_RANKED;
+	const isSearching = isRanked && isFetching;
 
 	useEffect(() => {
-		if (!isLongEnough || archiveId === null) return undefined;
-
-		let isCurrent = true;
-		const search = async () => {
-			setIsSearching(true);
-			try {
-				const { results } = await readJson<{ results: { id: number }[] }>(await api.get(route('archives.search', { archive: archiveId, q: query })));
-				if (isCurrent) setRankedIds(results.map(({ id }) => id));
-			} catch (error) {
-				console.error('[useArchiveSearch] could not search by meaning', error);
-				if (isCurrent) setRankedIds([]);
-			} finally {
-				if (isCurrent) setIsSearching(false);
-			}
-		};
-		const timer = setTimeout(() => void search(), SEARCH_DELAY_MS);
-
-		return () => {
-			isCurrent = false;
-			clearTimeout(timer);
-		};
-	}, [query, archiveId, isLongEnough]);
+		const timer = setTimeout(() => setAskedQuery(query), SEARCH_DELAY_MS);
+		return () => clearTimeout(timer);
+	}, [query]);
 
 	if (!words) return { matches: entries, isSemanticMatch: () => false, isSearching };
 

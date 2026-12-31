@@ -1,10 +1,10 @@
 import { useCallback, useState } from 'react';
 import useServerData from '../../hooks/useServerData.ts';
-import type { AddToast } from '../../hooks/useToast.ts';
 import { changedColumnsFirst } from '../../utils/changeRequests.ts';
 import type { ChangedRow } from '../../utils/changeRequests.ts';
 import { reportChange } from '../../utils/reportChange.ts';
 import { Table, TableCell, TableHead, TableHeader } from '../common/Table.tsx';
+import { useAppDispatch } from '../../store/hooks.ts';
 
 interface ChangedValueProps extends ChangedRow {
 	column: string;
@@ -15,7 +15,6 @@ interface ChangeRequestRowsProps {
 	loadRows: (offset: number) => Promise<ChangedRow[]>;
 	total: number;
 	generated: string[];
-	addToast: AddToast;
 }
 
 const FAILURE = 'Failed to load the rows';
@@ -34,15 +33,16 @@ function ChangedValue({ before, after, column, isGenerated }: ChangedValueProps)
 }
 
 /** The rows a change affects, before and after, some at a time. `loadRows(offset)` gets them from the offset on. */
-export default function ChangeRequestRows({ loadRows, total, generated, addToast }: ChangeRequestRowsProps) {
+export default function ChangeRequestRows({ loadRows, total, generated }: ChangeRequestRowsProps) {
+	const dispatch = useAppDispatch();
 	const loadFirst = useCallback(() => loadRows(0), [loadRows]);
-	const { data: rows, setData: setRows, isLoading } = useServerData<ChangedRow[]>(loadFirst, { initial: [], failure: FAILURE, addToast });
+	const { data: rows, setData: setRows, isLoading } = useServerData<ChangedRow[]>(loadFirst, { initial: [], failure: FAILURE });
 	const [isLoadingMore, setIsLoadingMore] = useState(false);
 
-	const loadMore = () => reportChange(addToast, { failure: FAILURE, setIsBusy: setIsLoadingMore }, async () => {
+	const loadMore = () => dispatch(reportChange({ failure: FAILURE, setIsBusy: setIsLoadingMore }, async () => {
 		const more = await loadRows(rows.length);
 		setRows((current) => [...current, ...more]);
-	});
+	}));
 
 	if (isLoading) return <p className="text-fg-3 text-xs cursor-effect">Loading rows...</p>;
 	if (rows.length === 0) return <p className="text-danger text-xs">Couldn't load the rows.</p>;

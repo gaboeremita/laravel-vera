@@ -1,10 +1,7 @@
 import { useState } from 'react';
-import { route } from 'ziggy-js';
-import type { Assistant, SavedEmotion } from '../types/assistants.ts';
-import { api, ensureOk, readJson, toFormData } from '../utils/api.ts';
+import { useAddEmotionMutation, useDeleteEmotionMutation, useReplaceEmotionImageMutation } from '../store/emotions.ts';
+import type { Assistant } from '../types/assistants.ts';
 import { previewUrlOf } from '../utils/imagePreview.ts';
-import { reportChange } from '../utils/reportChange.ts';
-import type { AddToast } from './useToast.ts';
 
 /** An emotion as the form shows it, whether it is saved or not. */
 export interface EmotionInForm {
@@ -27,44 +24,30 @@ interface StagedEmotions extends EmotionLibrary {
 	hasDefault: boolean;
 }
 
-interface EditedEmotion extends SavedEmotion {
-	restricted: boolean;
-}
-
 interface StagedEmotion extends EmotionInForm {
 	image: File;
 }
 
 const isDefault = ({ name }: EmotionInForm) => name === 'default';
 
-const withChanges = <Emotion extends EmotionInForm>(emotions: Emotion[], changed: EmotionInForm, changes: Partial<Emotion>) => emotions.map((emotion) => (emotion.id === changed.id ? { ...emotion, ...changes } : emotion));
-
 /** A saved assistant's emotion images. Each change is saved to the server at once. */
-export function useSavedEmotions(assistant: Pick<Assistant, 'id' | 'emotions' | 'restricted_emotions'>, addToast: AddToast): EmotionLibrary {
-	const [emotions, setEmotions] = useState<EditedEmotion[]>(() => [
-		...assistant.emotions.map((emotion) => ({ ...emotion, restricted: false })),
-		...assistant.restricted_emotions.map((emotion) => ({ ...emotion, restricted: true })),
-	]);
-	const urlOf = (emotion: EmotionInForm, action: 'update' | 'destroy') => route(`assistants.emotions.${action}`, { assistant: assistant.id, emotion: emotion.id });
+export function useSavedEmotions({ id: assistantId, emotions, restricted_emotions: restrictedEmotions }: Pick<Assistant, 'id' | 'emotions' | 'restricted_emotions'>): EmotionLibrary {
+	const [addEmotion] = useAddEmotionMutation();
+	const [replaceEmotionImage] = useReplaceEmotionImageMutation();
+	const [deleteEmotion] = useDeleteEmotionMutation();
 
-	const add = (name: string, image: File, restricted = false) => reportChange(addToast, { success: restricted ? 'Restricted emotion added' : 'Emotion added', failure: 'Failed to add emotion' }, async () => {
-		const body = toFormData({ name, image, restricted: restricted ? '1' : null });
-		const added = await readJson<SavedEmotion>(await api.postForm(route('assistants.emotions.store', { assistant: assistant.id }), body));
-		setEmotions((current) => [...current, { ...added, restricted }]);
-		return { ...added, restricted };
-	});
-
-	const replaceImage = (emotion: EmotionInForm, image: File) => reportChange(addToast, { success: 'Image updated', failure: 'Failed to update emotion' }, async () => {
-		const saved = await readJson<SavedEmotion>(await api.postForm(urlOf(emotion, 'update'), toFormData({ image })));
-		setEmotions((current) => withChanges(current, emotion, saved));
-	});
-
-	const remove = (emotion: EmotionInForm) => reportChange(addToast, { success: 'Emotion deleted', failure: 'Failed to delete emotion' }, async () => {
-		await ensureOk(await api.delete(urlOf(emotion, 'destroy')));
-		setEmotions((current) => current.filter(({ id }) => id !== emotion.id));
-	});
-
-	return { emotions, add, replaceImage, remove };
+	return {
+		emotions: [
+			...emotions.map((emotion) => ({ ...emotion, restricted: false })),
+			...restrictedEmotions.map((emotion) => ({ ...emotion, restricted: true })),
+		],
+		add: async (name, image, restricted = false) => {
+			const { data: added } = await addEmotion({ assistantId, name, image, restricted });
+			return added ? { ...added, restricted } : null;
+		},
+		replaceImage: ({ id }, image) => replaceEmotionImage({ assistantId, emotionId: id, image }),
+		remove: ({ id }) => deleteEmotion({ assistantId, emotionId: id }),
+	};
 }
 
 /** The emotion images chosen for an assistant that is not created yet, which `appendTo` sends along with it. */
@@ -83,7 +66,7 @@ export function useStagedEmotions(): StagedEmotions {
 
 	const replaceImage = (emotion: EmotionInForm, image: File) => {
 		releaseImage(emotion);
-		setEmotions((current) => withChanges(current, emotion, { image, image_url: previewUrlOf(image) }));
+		setEmotions((current) => current.map((entry) => (entry.id === emotion.id ? { ...entry, image, image_url: previewUrlOf(image) } : entry)));
 	};
 
 	const remove = (emotion: EmotionInForm) => {

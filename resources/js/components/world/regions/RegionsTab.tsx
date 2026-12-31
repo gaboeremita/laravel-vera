@@ -10,7 +10,8 @@ import WorldTrackEditor from '../WorldTrackEditor.tsx';
 import WorldResidentsEditor from '../residents/WorldResidentsEditor.tsx';
 import RegionObjectsEditor from './RegionObjectsEditor.tsx';
 import { DeleteConfirmation } from '../../common/ConfirmationModal.tsx';
-import type { AddToast } from '../../../hooks/useToast.ts';
+import { useAppDispatch } from '../../../store/hooks.ts';
+import { toastShown } from '../../../store/toasts.ts';
 import type { WorldInventoryConfig } from '../../../hooks/world/useWorldInventoryConfig.ts';
 import type { Region, RegionSettings, RegionSummary, Resident, World } from '../../../types/world.ts';
 import type { LayoutWarning } from '../../../utils/world/layoutWarnings.ts';
@@ -31,7 +32,6 @@ interface RegionsTabProps {
 	inventoryConfig: WorldInventoryConfig;
 	onWorldReload: () => Promise<unknown>;
 	onResidentsChange: (change: (residents: Resident[]) => Resident[]) => void;
-	addToast: AddToast;
 }
 
 interface RegionEditorProps extends RegionsTabProps {
@@ -51,7 +51,8 @@ function hasWarning(region: RegionSummary) {
 
 const fetchRegion = async (worldId: number, regionId: number) => readJson<Region>(await api.get(route('worlds.regions.show', { world: worldId, region: regionId })));
 
-function RegionEditor({ world, inventoryConfig, regionId, onSaved, onDeleted, onWorldReload, onResidentsChange, addToast }: RegionEditorProps) {
+function RegionEditor({ world, inventoryConfig, regionId, onSaved, onDeleted, onWorldReload, onResidentsChange }: RegionEditorProps) {
+	const dispatch = useAppDispatch();
 	const [value, setValue] = useState<RegionDraft | SavedRegion | null>(regionId === null ? NEW_REGION : null);
 	const [environment, setEnvironment] = useState<File | null>(null);
 	const [isSaving, setIsSaving] = useState(false);
@@ -65,39 +66,39 @@ function RegionEditor({ world, inventoryConfig, regionId, onSaved, onDeleted, on
 				const region = await fetchRegion(world.id, regionId);
 				if (isCurrent) setValue(toValue(region));
 			} catch (error) {
-				if (isCurrent) addToast(failureReason(error, 'Failed to load region'), 'error');
+				if (isCurrent) dispatch(toastShown(failureReason(error, 'Failed to load region'), 'error'));
 			}
 		};
 		void load();
 		return () => { isCurrent = false; };
-	}, [addToast, regionId, world.id]);
+	}, [dispatch, regionId, world.id]);
 
-	const reloadTerms = () => reportChange(addToast, { failure: 'Failed to reload region' }, async () => {
+	const reloadTerms = () => dispatch(reportChange({ failure: 'Failed to reload region' }, async () => {
 		if (regionId === null) return;
 		const { activityTerms } = await fetchRegion(world.id, regionId);
 		setValue((current) => current && { ...current, activityTerms });
-	});
+	}));
 
-	const save = () => reportChange(addToast, { success: 'Region saved', failure: 'Failed to save region', setIsBusy: setIsSaving }, async () => {
+	const save = () => dispatch(reportChange({ success: 'Region saved', failure: 'Failed to save region', setIsBusy: setIsSaving }, async () => {
 		if (!value) return;
 		const { name, slug, description, assistantContextPrompt, npcContextPrompt, settings } = value;
 		const form = toFormData({ name, slug, description, assistantContextPrompt, npcContextPrompt, settings: JSON.stringify(settings), environment });
 		const saved = await readJson<SaveRegionResponse>(regionId === null
 			? await api.postForm(route('worlds.regions.store', { world: world.id }), form)
 			: await api.patchForm(route('worlds.regions.update', { world: world.id, region: regionId }), form));
-		reportLayoutWarnings(saved.layoutWarnings, addToast);
-		if (saved.removedLinks?.length) addToast(`Links removed for passages no longer in the environment: ${saved.removedLinks.join(', ')}`, 'error');
+		dispatch(reportLayoutWarnings(saved.layoutWarnings));
+		if (saved.removedLinks?.length) dispatch(toastShown(`Links removed for passages no longer in the environment: ${saved.removedLinks.join(', ')}`, 'error'));
 		setEnvironment(null);
 		setValue(toValue(saved));
 		await onSaved(saved.id);
-	});
+	}));
 
-	const remove = () => reportChange(addToast, { success: 'Region deleted', failure: 'Failed to delete region' }, async () => {
+	const remove = () => dispatch(reportChange({ success: 'Region deleted', failure: 'Failed to delete region' }, async () => {
 		if (regionId === null) return;
 		setConfirmingDelete(false);
 		await ensureOk(await api.delete(route('worlds.regions.destroy', { world: world.id, region: regionId })));
 		await onDeleted();
-	});
+	}));
 
 	if (!value) return <p className="text-fg-3 text-xs">Loading region...</p>;
 
@@ -119,14 +120,14 @@ function RegionEditor({ world, inventoryConfig, regionId, onSaved, onDeleted, on
 				onEnvironmentChange={setEnvironment}
 				isSaving={isSaving}
 				onSubmit={() => void save()}
-				imagesEditor={savedRegion && <WorldImagesEditor routePrefix="worlds.regions.image" routeParams={{ world: world.id, region: savedRegion.id }} cardImageUrl={savedRegion.cardImageUrl} portraitImageUrl={savedRegion.portraitImageUrl} addToast={addToast} />}
-				trackEditor={savedRegion && <WorldTrackEditor worldId={world.id} regionId={savedRegion.id} trackOriginalName={savedRegion.trackOriginalName} addToast={addToast} />}
+				imagesEditor={savedRegion && <WorldImagesEditor routePrefix="worlds.regions.image" routeParams={{ world: world.id, region: savedRegion.id }} cardImageUrl={savedRegion.cardImageUrl} portraitImageUrl={savedRegion.portraitImageUrl} />}
+				trackEditor={savedRegion && <WorldTrackEditor worldId={world.id} regionId={savedRegion.id} trackOriginalName={savedRegion.trackOriginalName} />}
 			>
 				{savedRegion && (
 					<>
-						<RegionPassagesEditor worldId={world.id} region={savedRegion} regions={world.regions} spawn={spawn} onLinksChange={onWorldReload} addToast={addToast} />
-						<RegionObjectsEditor worldId={world.id} region={savedRegion} residents={world.residents.filter((resident) => resident.regionId === savedRegion.id)} inventoryConfig={inventoryConfig} onTermsChange={reloadTerms} addToast={addToast} />
-						<WorldResidentsEditor worldId={world.id} region={savedRegion} residents={world.residents} regionNames={regionNames} inventoryConfig={inventoryConfig} onResidentsChange={onResidentsChange} addToast={addToast} />
+						<RegionPassagesEditor worldId={world.id} region={savedRegion} regions={world.regions} spawn={spawn} onLinksChange={onWorldReload} />
+						<RegionObjectsEditor worldId={world.id} region={savedRegion} residents={world.residents.filter((resident) => resident.regionId === savedRegion.id)} inventoryConfig={inventoryConfig} onTermsChange={reloadTerms} />
+						<WorldResidentsEditor worldId={world.id} region={savedRegion} residents={world.residents} regionNames={regionNames} inventoryConfig={inventoryConfig} onResidentsChange={onResidentsChange} />
 					</>
 				)}
 			</RegionForm>
@@ -142,7 +143,7 @@ function RegionEditor({ world, inventoryConfig, regionId, onSaved, onDeleted, on
 	);
 }
 
-export default function RegionsTab({ world, inventoryConfig, onWorldReload, onResidentsChange, addToast }: RegionsTabProps) {
+export default function RegionsTab({ world, inventoryConfig, onWorldReload, onResidentsChange }: RegionsTabProps) {
 	const [selectedId, setSelectedId] = useState(world.regions[0]?.id ?? null);
 
 	const selectSaved = async (regionId: number) => {
@@ -176,7 +177,7 @@ export default function RegionsTab({ world, inventoryConfig, onWorldReload, onRe
 					+ ADD REGION
 				</button>
 			</div>
-			<RegionEditor key={selectedId ?? 'new'} world={world} inventoryConfig={inventoryConfig} regionId={selectedId} onSaved={selectSaved} onDeleted={afterDelete} onWorldReload={onWorldReload} onResidentsChange={onResidentsChange} addToast={addToast} />
+			<RegionEditor key={selectedId ?? 'new'} world={world} inventoryConfig={inventoryConfig} regionId={selectedId} onSaved={selectSaved} onDeleted={afterDelete} onWorldReload={onWorldReload} onResidentsChange={onResidentsChange} />
 		</div>
 	);
 }

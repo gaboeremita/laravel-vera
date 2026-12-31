@@ -1,14 +1,11 @@
-import { route } from 'ziggy-js';
-import useLoadCache from '../../hooks/useLoadCache.ts';
-import type { SavedMcpServer } from '../../hooks/useMcpServers.ts';
-import useMcpServerTools from '../../hooks/useMcpServerTools.ts';
-import useServerData from '../../hooks/useServerData.ts';
-import type { AddToast } from '../../hooks/useToast.ts';
-import { api, readJson } from '../../utils/api.ts';
+import { skipToken } from '@reduxjs/toolkit/query/react';
+import { useMcpServersQuery, useMcpServerToolsQuery } from '../../store/mcpServers.ts';
+import type { SavedMcpServer } from '../../store/mcpServers.ts';
+import { useToolGroupsQuery } from '../../store/tools.ts';
 import type { AssistantDetails } from '../../utils/assistantDetails.ts';
 import { NOT_WANTED } from '../../utils/mcpConnections.ts';
 import type { McpConnection } from '../../utils/mcpConnections.ts';
-import { loadToolGroups, pickedFromServer, startingToolNames, toolsIn, withPickedTools } from '../../utils/tools.ts';
+import { pickedFromServer, startingToolNames, toolsIn, withPickedTools } from '../../utils/tools.ts';
 import type { PickableTool, ToolGroup as Group, ToolsByServer } from '../../utils/tools.ts';
 import McpServerRoleChecklist from '../mcp/McpServerRoleChecklist.tsx';
 import ToolGroup from './ToolGroup.tsx';
@@ -18,14 +15,12 @@ interface ToolsSectionProps {
 	details: AssistantDetails;
 	onChange: (change: (current: AssistantDetails) => Partial<AssistantDetails>) => void;
 	isNpc: boolean;
-	assistantId?: number | string | null;
+	assistantId?: number | null;
 	connectedMcpServerIds: number[];
-	addToast: AddToast;
 }
 
-const loadMcpServers = async () => readJson<SavedMcpServer[]>(await api.get(route('mcp-servers.index')));
-
 const NO_TOOLS: never[] = [];
+const NOTHING_LISTED: ToolsByServer = {};
 
 function serverToolsNote(listed: ToolsByServer[number] | undefined, isConnected: boolean) {
 	if (!listed) return <p className="text-fg-3 text-xs cursor-effect">Loading tools...</p>;
@@ -44,11 +39,13 @@ function serverToolsNote(listed: ToolsByServer[number] | undefined, isConnected:
  * function of the current details, so changes made while a server answers
  * aren't lost.
  */
-export default function ToolsSection({ details, onChange, isNpc, assistantId = null, connectedMcpServerIds, addToast }: ToolsSectionProps) {
-	const { data: allGroups, isLoading } = useServerData(loadToolGroups, { initial: NO_TOOLS, failure: 'Failed to load the tools', addToast });
-	const { data: servers } = useServerData(loadMcpServers, { initial: NO_TOOLS, failure: 'Failed to load the MCP servers', addToast });
-	const serverTools = useMcpServerTools(servers, details.mcpConnections, connectedMcpServerIds, assistantId, addToast);
-	const remember = useLoadCache();
+export default function ToolsSection({ details, onChange, isNpc, assistantId = null, connectedMcpServerIds }: ToolsSectionProps) {
+	const { data: allGroups = NO_TOOLS, isLoading } = useToolGroupsQuery();
+	const { data: servers = NO_TOOLS } = useMcpServersQuery();
+	const wantedServers = servers
+		.filter(({ id }) => details.mcpConnections[id]?.wanted)
+		.map(({ id, name, url }) => ({ id, name, url, isConnected: connectedMcpServerIds.includes(id) }));
+	const { data: serverTools = NOTHING_LISTED } = useMcpServerToolsQuery(wantedServers.length > 0 ? { assistantId, servers: wantedServers } : skipToken);
 	const isAgent = details.mode === 'agent';
 	const startingTools = startingToolNames(allGroups, isNpc);
 
@@ -79,8 +76,6 @@ export default function ToolsSection({ details, onChange, isNpc, assistantId = n
 						isConnected={isConnected}
 						value={connection}
 						onChange={changeConnection(server.id)}
-						remember={remember}
-						addToast={addToast}
 					/>
 					{connection.wanted && serverToolsNote(listed, isConnected)}
 				</>

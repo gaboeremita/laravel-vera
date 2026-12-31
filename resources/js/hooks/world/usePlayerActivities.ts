@@ -3,7 +3,6 @@ import { route } from 'ziggy-js';
 import type { Activity, CurrentWorld, ExchangedItem, Inventory, InventoryChanges, KnownFact, Narration, ObjectState, OccupiedSpots, SessionObjectState, Spot, WorldObject, Zone, ActivityTerms, Floor } from '../../types/world.ts';
 import { api, readJson } from '../../utils/api.ts';
 import { failureReason } from '../../utils/reportChange.ts';
-import type { AddToast } from '../useToast.ts';
 import type { LiveWorld } from './useLiveWorld.ts';
 import type { ActivityLines } from './useOnlookers.ts';
 import type { ResidentChat } from './useResidentChat.ts';
@@ -18,6 +17,8 @@ import { KEY_PRIORITY } from '../../components/world/navigation/worldKeys.ts';
 import { openingActivityId } from '../../utils/world/activityResponses.ts';
 import useOnlookers from './useOnlookers.ts';
 import { useKeyShortcuts } from './useWorldKeys.ts';
+import { useAppDispatch } from '../../store/hooks.ts';
+import { toastShown } from '../../store/toasts.ts';
 
 const ACTIVITY_MS = 3000;
 const OCCUPANCY_REFRESH_MS = 500;
@@ -91,7 +92,6 @@ interface PlayerActivitiesOptions {
 	onLearnedFacts: (learnedFacts: KnownFact[]) => void;
 	onNarration: (title: string, body: Narration) => void;
 	onObjectState: (objectState: SessionObjectState) => void;
-	addToast: AddToast;
 }
 
 export interface PlayerActivities {
@@ -137,7 +137,8 @@ function linesFor(activity: Activity, object: WorldObject | null, action: string
  * of them or the zone they are in, what an activity asks of them before it
  * starts, and the activity they are doing.
  */
-export function usePlayerActivities({ world, worldId, sessionId, location, focusedObject, objectStates, residentNames, inventory, live, chat, onInventory, onLearnedFacts, onNarration, onObjectState, addToast }: PlayerActivitiesOptions): PlayerActivities {
+export function usePlayerActivities({ world, worldId, sessionId, location, focusedObject, objectStates, residentNames, inventory, live, chat, onInventory, onLearnedFacts, onNarration, onObjectState }: PlayerActivitiesOptions): PlayerActivities {
+	const dispatch = useAppDispatch();
 	const { playerState, playerCommands, residentPositions, occupiedSpots } = live;
 	const layout = world?.layout;
 	const [card, setCard] = useState<OpenCard | null>(null);
@@ -158,7 +159,7 @@ export function usePlayerActivities({ world, worldId, sessionId, location, focus
 	const cardZone = card?.kind === 'zone' && location?.zone?.id === card.id ? location.zone : null;
 	if (card && !cardObject && !cardZone) setCard(null);
 
-	const tellOnlookers = useOnlookers({ world, worldId, sessionId, live, chat, residentNames, addToast });
+	const tellOnlookers = useOnlookers({ world, worldId, sessionId, live, chat, residentNames });
 
 	const detailsOf = (object: WorldObject, heldInventory: Inventory | null) => ({ activityTerms: world?.activityTerms ?? NOTHING, inventory: heldInventory, objectState: objectStates[object.id], occupancy, residentNames });
 	const buildCard = () => {
@@ -187,14 +188,14 @@ export function usePlayerActivities({ world, worldId, sessionId, location, focus
 				const { takeable } = await readJson<{ takeable: ExchangedItem[] }>(await api.get(`${route('worlds.sessions.objects.show', { world: worldId, session: sessionId, object: cardObjectId })}?regionId=${regionId}`));
 				if (!cancelled) setStock({ objectId: cardObjectId, takeable });
 			} catch {
-				if (!cancelled) addToast('Unable to see what is here to take', 'error');
+				if (!cancelled) dispatch(toastShown('Unable to see what is here to take', 'error'));
 			}
 		};
 		void load();
 		return () => {
 			cancelled = true;
 		};
-	}, [cardObjectId, sessionId, worldId, regionId, stockVersion, addToast]);
+	}, [cardObjectId, sessionId, worldId, regionId, stockVersion, dispatch]);
 
 	const isCardOpen = card !== null;
 	useEffect(() => {
@@ -224,7 +225,7 @@ export function usePlayerActivities({ world, worldId, sessionId, location, focus
 		try {
 			onInventory((await readJson<{ inventory: Inventory }>(await api.post(route('worlds.sessions.objects.take', { world: worldId, session: sessionId, object: cardObjectId }), { regionId, itemId: item.itemId }))).inventory);
 		} catch (error) {
-			addToast(failureReason(error, `Unable to take ${item.name}`), 'error');
+			dispatch(toastShown(failureReason(error, `Unable to take ${item.name}`), 'error'));
 		} finally {
 			setStockVersion((version) => version + 1);
 		}
@@ -242,7 +243,7 @@ export function usePlayerActivities({ world, worldId, sessionId, location, focus
 			if (answer.objectState) onObjectState(answer.objectState);
 			return answer;
 		} catch (error) {
-			addToast(failureReason(error, `Unable to ${wanted.name.toLowerCase()}`), 'error');
+			dispatch(toastShown(failureReason(error, `Unable to ${wanted.name.toLowerCase()}`), 'error'));
 			return null;
 		}
 	};

@@ -5,14 +5,13 @@ import { previewUrlOf } from '../../utils/imagePreview.ts';
 import { reportChange } from '../../utils/reportChange.ts';
 import { FIELD_LABEL } from '../../utils/formFieldStyles.ts';
 import { ImageUploadField } from '../common/fields/UploadFields.tsx';
-import type { AddToast } from '../../hooks/useToast.ts';
+import { useAppDispatch } from '../../store/hooks.ts';
 
 interface WorldImagesEditorProps {
 	routePrefix: 'worlds.image' | 'worlds.regions.image';
 	routeParams: { world: number; region?: number };
 	cardImageUrl: string | null | undefined;
 	portraitImageUrl: string | null | undefined;
-	addToast: AddToast;
 }
 
 interface ImageUpload {
@@ -23,16 +22,17 @@ interface ImageUpload {
 	label: string;
 }
 
-export default function WorldImagesEditor({ routePrefix, routeParams, cardImageUrl, portraitImageUrl, addToast }: WorldImagesEditorProps) {
+export default function WorldImagesEditor({ routePrefix, routeParams, cardImageUrl, portraitImageUrl }: WorldImagesEditorProps) {
+	const dispatch = useAppDispatch();
 	const [cardPreview, setCardPreview] = useState(cardImageUrl ?? null);
 	const [portraitPreview, setPortraitPreview] = useState(portraitImageUrl ?? null);
 	const [isUploadingCard, setIsUploadingCard] = useState(false);
 	const [isUploadingPortrait, setIsUploadingPortrait] = useState(false);
 
-	const upload = ({ kind, image, setPreview, setIsBusy, label }: ImageUpload) => reportChange(addToast, { success: `${label} image updated`, failure: `Failed to upload ${label.toLowerCase()} image`, setIsBusy }, async () => {
+	const upload = ({ kind, image, setPreview, setIsBusy, label }: ImageUpload) => dispatch(reportChange({ success: `${label} image updated`, failure: `Failed to upload ${label.toLowerCase()} image`, setIsBusy }, async () => {
 		await readJson(await api.postForm(route(`${routePrefix}.${kind}.store`, { ...routeParams }), toFormData({ image })));
 		setPreview(previewUrlOf(image));
-	});
+	}));
 
 	return (
 		<div>

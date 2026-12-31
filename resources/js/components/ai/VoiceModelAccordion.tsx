@@ -1,5 +1,4 @@
 import { useState } from 'react';
-import { route } from 'ziggy-js';
 import { voiceNames } from '../../utils/providerPayloads.ts';
 import CollapsibleSection from '../common/CollapsibleSection.tsx';
 import JsonField from '../common/fields/JsonField.tsx';
@@ -9,7 +8,7 @@ import ModelFrame, { SaveModelButton } from './ModelFrame.tsx';
 import type { ModelAccordionProps } from './providerTypes.ts';
 import VoicePromptEditor from './VoicePromptEditor.tsx';
 
-export default function VoiceModelAccordion({ type, provider, model, isActive, activeVoice, onUpdate, onSave, onDelete, onSelectVoice, onDeselect, addToast }: ModelAccordionProps) {
+export default function VoiceModelAccordion({ type, provider, model, isActive, activeVoice, onUpdate, onSave, onDelete, onSelectVoice, onDeselect }: ModelAccordionProps) {
 	const savedVoice = isActive ? activeVoice ?? '' : '';
 	const [voiceInput, setVoiceInput] = useState(savedVoice);
 	const [lastSavedVoice, setLastSavedVoice] = useState(savedVoice);
@@ -77,8 +76,7 @@ export default function VoiceModelAccordion({ type, provider, model, isActive, a
 						label="Model Prompt"
 						hint="injected into voice-mode conversations while this model is active"
 						prompt={typeof model.prompt === 'string' ? null : model.prompt}
-						url={route('voice-models.update', { provider: provider.id, model: model.id })}
-						addToast={addToast}
+						owner={{ providerId: provider.id, modelId: model.id }}
 					/>
 				</>
 			)}

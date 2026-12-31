@@ -1,6 +1,5 @@
-import { useEffect, useEffectEvent, useState } from 'react';
-import { useNavigate, useOutletContext, useParams } from 'react-router-dom';
-import { route } from 'ziggy-js';
+import { useState } from 'react';
+import { Navigate, useNavigate, useParams } from 'react-router-dom';
 import AssistantFields from '../components/assistants/AssistantFields.tsx';
 import AssistantModelFiles from '../components/assistants/AssistantModelFiles.tsx';
 import EmotionSections from '../components/assistants/EmotionSections.tsx';
@@ -12,83 +11,89 @@ import Header from '../components/Header.tsx';
 import PromptTreeEditor from '../components/prompts/PromptTreeEditor.tsx';
 import { useSavedEmotions } from '../hooks/useAssistantEmotions.ts';
 import { useSavedPoses } from '../hooks/useAssistantPoses.ts';
-import usePrompt from '../hooks/usePrompt.ts';
-import { api, readJson } from '../utils/api.ts';
+import useAssistantPrompt from '../hooks/useAssistantPrompt.ts';
+import useFreshAnswer from '../hooks/useFreshAnswer.ts';
 import { carriesClips } from '../utils/assistantBody.ts';
 import { assistantPayload, toAssistantDetails, withChanges } from '../utils/assistantDetails.ts';
 import { FIELD_LABEL } from '../utils/formFieldStyles.ts';
-import { hasConnectionWithoutRoles, loadMcpConnections, syncMcpConnections } from '../utils/mcpConnections.ts';
+import { hasConnectionWithoutRoles, toMcpConnections } from '../utils/mcpConnections.ts';
 import { modelVoiceSettings, toModelVoice } from '../utils/modelVoiceSettings.ts';
 import { pageStatus } from '../utils/pageStatus.ts';
-import { failureReason, reportChange } from '../utils/reportChange.ts';
+import { failureReason } from '../utils/reportChange.ts';
 import { toSentimentRows } from '../utils/sentiments.ts';
-import type { AddToast } from '../hooks/useToast.ts';
-import type { LayoutContext } from '../layouts/AuthenticatedLayout.tsx';
+import { useAssistantQuery, useUpdateAssistantMutation } from '../store/assistants.ts';
+import { useAppDispatch } from '../store/hooks.ts';
+import { useConnectedMcpServerIdsQuery, useSyncMcpConnectionsMutation } from '../store/mcpConnections.ts';
+import { usePromptQuery } from '../store/prompts.ts';
+import { useSettingsQuery, useUpdateSettingsMutation } from '../store/settings.ts';
+import { toastShown } from '../store/toasts.ts';
 import type { Assistant, AssistantKind } from '../types/assistants.ts';
-import type { DetailsChange } from '../utils/assistantDetails.ts';
-import type { McpConnections } from '../utils/mcpConnections.ts';
-import type { ModelVoice, ModelVoiceSettings } from '../utils/modelVoiceSettings.ts';
-
-/** An assistant with what is saved apart from it. */
-interface SavedAssistant {
-	assistant: Assistant;
-	modelVoice: ModelVoice;
-	mcpConnections: McpConnections;
-}
+import type { Settings } from '../store/settings.ts';
+import type { AssistantPayload, DetailsChange } from '../utils/assistantDetails.ts';
+import type { ModelVoice } from '../utils/modelVoiceSettings.ts';
+import type { PromptSections } from '../utils/promptTree.ts';
 
 interface EditFormProps {
 	assistant: Assistant;
-	savedModelVoice: ModelVoice;
-	savedMcpConnections: McpConnections;
-	prompt: ReturnType<typeof usePrompt>;
+	settings: Settings;
+	connectedMcpServerIds: number[];
+	prompt: PromptSections | null;
+	hasPromptFailed: boolean;
 	isNpc: boolean;
 	onBack: () => void;
-	addToast: AddToast;
 }
 
-/** The models and voice are part of the settings. An assistant chooses most of them on pages of their own. */
-async function loadModelVoice(assistantId: number) {
-	return toModelVoice(await readJson<ModelVoiceSettings>(await api.get(route('settings.show', { assistant: assistantId }))));
-}
-
-function EditForm({ assistant, savedModelVoice, savedMcpConnections, prompt, isNpc, onBack, addToast }: EditFormProps) {
-	const [details, setDetails] = useState(() => toAssistantDetails(assistant, savedMcpConnections));
-	const [connectedMcpServerIds, setConnectedMcpServerIds] = useState(() => Object.keys(savedMcpConnections).map(Number));
-	const [modelVoice, setModelVoice] = useState(savedModelVoice);
+function EditForm({ assistant, settings, connectedMcpServerIds, prompt, hasPromptFailed, isNpc, onBack }: EditFormProps) {
+	const dispatch = useAppDispatch();
+	const [details, setDetails] = useState(() => toAssistantDetails(assistant, toMcpConnections(connectedMcpServerIds)));
 	const [isSaving, setIsSaving] = useState(false);
-	const emotions = useSavedEmotions(assistant, addToast);
-	const poses = useSavedPoses(assistant, addToast);
+	const [updateAssistant] = useUpdateAssistantMutation();
+	const [updateSettings] = useUpdateSettingsMutation();
+	const [syncMcpConnections] = useSyncMcpConnectionsMutation();
+	const promptTree = useAssistantPrompt(assistant.id, prompt);
+	const emotions = useSavedEmotions(assistant);
+	const poses = useSavedPoses(assistant);
 
 	const hasAvatar = details.portraitType === 'avatar3d';
 	const bringsItsPoses = carriesClips(assistant.body);
 	const changeDetails = (changes: DetailsChange) => setDetails((current) => withChanges(current, changes));
 
-	const saveModelVoice = (changes: Partial<ModelVoice>) => reportChange(addToast, { success: 'Saved', failure: 'Failed to save the choice' }, async () => {
-		await readJson(await api.put(route('settings.update', { assistant: assistant.id }), modelVoiceSettings(changes)));
-		setModelVoice((current) => ({ ...current, ...changes }));
+	/** The models and voice are part of the settings. An assistant chooses most of them on pages of their own. */
+	const saveModelVoice = (changes: Partial<ModelVoice>) => updateSettings({
+		assistantId: assistant.id,
+		changes: modelVoiceSettings(changes),
+		messages: { success: 'Saved', failure: 'Failed to save the choice' },
 	});
+
+	/** Saves the details and then the MCP server connections. Returns what went wrong, or null. */
+	const send = async (payload: AssistantPayload) => {
+		const { error } = await updateAssistant({ assistantId: assistant.id, payload });
+		if (error) return failureReason(error, `Failed to save the ${isNpc ? 'NPC' : 'assistant'}`);
+		if (!isNpc) changeDetails({ sentiments: toSentimentRows(payload.sentimentDefinitions) });
+
+		const { data: synced } = await syncMcpConnections({ assistantId: assistant.id, connectedIds: connectedMcpServerIds, connections: details.mcpConnections });
+		if (!synced) return null;
+		changeDetails((current) => ({
+			mcpConnections: Object.fromEntries(Object.entries(current.mcpConnections).map(([serverId, connection]) => [serverId, { ...connection, wanted: synced.ids.includes(Number(serverId)) }])),
+		}));
+		return synced.failure === null ? null : `Saved, but an MCP server connection failed: ${synced.failure || 'the server gave no reason'}`;
+	};
 
 	const save = async () => {
 		const payload = assistantPayload(details, isNpc);
 		if (!payload.name || !payload.slug) {
-			addToast('Name and slug are required', 'error');
+			dispatch(toastShown('Name and slug are required', 'error'));
 			return;
 		}
 		if (hasConnectionWithoutRoles(details.mcpConnections, connectedMcpServerIds)) {
-			addToast('Pick at least one role for each MCP server you connect', 'error');
+			dispatch(toastShown('Pick at least one role for each MCP server you connect', 'error'));
 			return;
 		}
 
-		await reportChange(addToast, { success: `${isNpc ? 'NPC' : 'Assistant'} saved`, failure: `Failed to save the ${isNpc ? 'NPC' : 'assistant'}`, setIsBusy: setIsSaving }, async () => {
-			await readJson(await api.patch(route('assistants.update', { assistant: assistant.id }), payload));
-			if (!isNpc) changeDetails({ sentiments: toSentimentRows(payload.sentimentDefinitions) });
-			const { ids, failure } = await syncMcpConnections(assistant.id, connectedMcpServerIds, details.mcpConnections);
-			setConnectedMcpServerIds(ids);
-			changeDetails((current) => ({
-				mcpConnections: Object.fromEntries(Object.entries(current.mcpConnections).map(([serverId, connection]) => [serverId, { ...connection, wanted: ids.includes(Number(serverId)) }])),
-			}));
-			if (failure) throw new Error(`Saved, but an MCP server connection failed: ${failureReason(failure, 'the server gave no reason')}`);
-		});
+		setIsSaving(true);
+		const failure = await send(payload);
+		setIsSaving(false);
+		dispatch(failure === null ? toastShown(`${isNpc ? 'NPC' : 'Assistant'} saved`, 'success') : toastShown(failure, 'error'));
 	};
 
 	return (
@@ -108,17 +113,16 @@ function EditForm({ assistant, savedModelVoice, savedMcpConnections, prompt, isN
 					onChange={changeDetails}
 					isNpc={isNpc}
 					isNew={false}
-					modelVoice={modelVoice}
+					modelVoice={toModelVoice(settings)}
 					onModelVoiceChange={saveModelVoice}
-					promptSections={prompt.promptTree.sections}
+					promptSections={promptTree.sections}
 					assistantId={assistant.id}
 					connectedMcpServerIds={connectedMcpServerIds}
-					addToast={addToast}
 				>
 					<div hidden={!hasAvatar} className="space-y-4">
 						<CheckboxField label="Hovers" checked={details.hovers} onChange={(hovers) => changeDetails({ hovers })} />
 						<CheckboxField label="Shimmers" checked={details.shimmers} onChange={(shimmers) => changeDetails({ shimmers })} />
-						<AssistantModelFiles assistant={assistant} onModelUploaded={async () => { if (bringsItsPoses) await poses.reload(); }} addToast={addToast} />
+						<AssistantModelFiles assistant={assistant} />
 					</div>
 					{!hasAvatar && <EmotionSections library={emotions} />}
 					{hasAvatar && bringsItsPoses && (
@@ -132,10 +136,10 @@ function EditForm({ assistant, savedModelVoice, savedMcpConnections, prompt, isN
 				</AssistantFields>
 
 				<FormSection title="Prompt">
-					{prompt.failedToLoad ? (
+					{hasPromptFailed ? (
 						<p className="text-danger text-sm">The prompt couldn't be loaded. Reload the page to try again.</p>
 					) : (
-						<PromptTreeEditor promptTree={prompt.promptTree} jsonRows={20} />
+						<PromptTreeEditor promptTree={promptTree} jsonRows={20} />
 					)}
 				</FormSection>
 			</div>
@@ -143,41 +147,21 @@ function EditForm({ assistant, savedModelVoice, savedMcpConnections, prompt, isN
 	);
 }
 
-export default function EditAssistantPage({ kind = 'assistant' }: { kind?: AssistantKind }) {
-	const assistantId = Number(useParams().assistantId);
+/** Loads an assistant with what is saved apart from it. When that fails, the user goes back to the list. */
+function EditLoader({ assistantId, isNpc }: { assistantId: number; isNpc: boolean }) {
 	const navigate = useNavigate();
-	const { addToast } = useOutletContext<LayoutContext>();
-	const isNpc = kind === 'world_npc';
+	const { data: assistant, ...assistantQuery } = useAssistantQuery(assistantId);
+	const { data: settings, ...settingsQuery } = useSettingsQuery(assistantId);
+	const { data: connectedMcpServerIds, ...connectionsQuery } = useConnectedMcpServerIdsQuery(assistantId);
+	const { data: prompt, ...promptQuery } = usePromptQuery(assistantId);
+	const { isLoading, hasFailed } = useFreshAnswer(assistantQuery, settingsQuery, connectionsQuery);
+	const { isLoading: isPromptLoading, hasFailed: hasPromptFailed } = useFreshAnswer(promptQuery);
 	const collectionPath = isNpc ? '/npcs' : '/assistants';
-	const [saved, setSaved] = useState<SavedAssistant | null>(null);
-	const prompt = usePrompt(assistantId, addToast);
-
-	const giveUp = useEffectEvent((error: unknown) => {
-		addToast(failureReason(error, `Failed to load the ${isNpc ? 'NPC' : 'assistant'}`), 'error');
-		void navigate(collectionPath, { replace: true });
-	});
-
-	useEffect(() => {
-		let isCurrent = true;
-		const load = async () => {
-			try {
-				const [assistant, modelVoice, mcpConnections] = await Promise.all([
-					api.get(route('assistants.show', { assistant: assistantId })).then((response) => readJson<Assistant>(response)),
-					loadModelVoice(assistantId),
-					loadMcpConnections(assistantId),
-				]);
-				if (isCurrent) setSaved({ assistant, modelVoice, mcpConnections });
-			} catch (error) {
-				if (isCurrent) giveUp(error);
-			}
-		};
-		void load();
-		return () => { isCurrent = false; };
-	}, [assistantId, isNpc]);
-
 	const leave = () => void navigate(collectionPath);
 
-	if (saved?.assistant.id !== assistantId || prompt.isLoading) {
+	if (hasFailed) return <Navigate to={collectionPath} replace />;
+
+	if (isLoading || isPromptLoading || !assistant || !settings || !connectedMcpServerIds) {
 		return (
 			<>
 				<Header status={pageStatus({ isLoading: true })} onBack={leave}>
@@ -190,5 +174,11 @@ export default function EditAssistantPage({ kind = 'assistant' }: { kind?: Assis
 		);
 	}
 
-	return <EditForm key={assistantId} assistant={saved.assistant} savedModelVoice={saved.modelVoice} savedMcpConnections={saved.mcpConnections} prompt={prompt} isNpc={isNpc} onBack={leave} addToast={addToast} />;
+	return <EditForm assistant={assistant} settings={settings} connectedMcpServerIds={connectedMcpServerIds} prompt={prompt ?? null} hasPromptFailed={hasPromptFailed} isNpc={isNpc} onBack={leave} />;
+}
+
+export default function EditAssistantPage({ kind = 'assistant' }: { kind?: AssistantKind }) {
+	const assistantId = Number(useParams().assistantId);
+
+	return <EditLoader key={assistantId} assistantId={assistantId} isNpc={kind === 'world_npc'} />;
 }

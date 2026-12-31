@@ -5,13 +5,11 @@ import { api, readJson } from '../../../utils/api.ts';
 import Accordion from '../../common/Accordion.tsx';
 import SelectField from '../../common/fields/SelectField.tsx';
 import useServerData from '../../../hooks/useServerData.ts';
-import type { AddToast } from '../../../hooks/useToast.ts';
 
 /** The sessions of a world a log can be opened for. */
 export interface LoggedSessions {
 	worldId: number | string;
 	sessions: { id: number; title: string | null }[];
-	addToast: AddToast;
 }
 
 interface LogSource<Entry> {
@@ -24,16 +22,15 @@ interface LogSource<Entry> {
 interface EntriesProps<Entry> extends LogSource<Entry> {
 	worldId: number | string;
 	sessionId: number;
-	addToast: AddToast;
 }
 
 interface SessionLogProps<Entry> extends LogSource<Entry>, LoggedSessions {
 	label: string;
 }
 
-function Entries<Entry extends { id: number }>({ routeName, worldId, sessionId, emptyMessage, failure, Row, addToast }: EntriesProps<Entry>) {
+function Entries<Entry extends { id: number }>({ routeName, worldId, sessionId, emptyMessage, failure, Row }: EntriesProps<Entry>) {
 	const load = useCallback(async () => readJson<Entry[]>(await api.get(route(routeName, { world: worldId, session: sessionId }))), [routeName, worldId, sessionId]);
-	const { data: entries, isLoading } = useServerData<Entry[] | null>(load, { initial: null, failure, addToast });
+	const { data: entries, isLoading } = useServerData<Entry[] | null>(load, { initial: null, failure });
 
 	if (isLoading) return <p className="text-fg-3 text-xs">Loading...</p>;
 	if (entries === null) return null;
@@ -43,7 +40,7 @@ function Entries<Entry extends { id: number }>({ routeName, worldId, sessionId, 
 }
 
 /** What was recorded in one of a world's sessions, chosen by the user. It is loaded when the log is opened. */
-export default function SessionLog<Entry extends { id: number }>({ label, routeName, worldId, sessions, emptyMessage, failure, Row, addToast }: SessionLogProps<Entry>) {
+export default function SessionLog<Entry extends { id: number }>({ label, routeName, worldId, sessions, emptyMessage, failure, Row }: SessionLogProps<Entry>) {
 	const [collapsed, setCollapsed] = useState(true);
 	const [chosenId, setChosenId] = useState<number | null>(null);
 
@@ -60,7 +57,7 @@ export default function SessionLog<Entry extends { id: number }>({ label, routeN
 						{sessions.map((session) => <option key={session.id} value={session.id}>{session.title || `Session ${session.id}`}</option>)}
 					</SelectField>
 				</div>
-				<Entries key={sessionId} routeName={routeName} worldId={worldId} sessionId={sessionId} emptyMessage={emptyMessage} failure={failure} Row={Row} addToast={addToast} />
+				<Entries key={sessionId} routeName={routeName} worldId={worldId} sessionId={sessionId} emptyMessage={emptyMessage} failure={failure} Row={Row} />
 			</Accordion>
 		</div>
 	);

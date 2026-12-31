@@ -1,9 +1,8 @@
 import { useState } from 'react';
-import { route } from 'ziggy-js';
 import type { Assistant, ExpressionWeight, Posture, SavedPose } from '../types/assistants.ts';
-import { api, ensureOk, readJson, toFormData } from '../utils/api.ts';
-import { reportChange } from '../utils/reportChange.ts';
-import type { AddToast } from './useToast.ts';
+import { useAppDispatch } from '../store/hooks.ts';
+import { useAddPoseMutation, useDeletePoseAnimationMutation, useDeletePoseMutation, useUpdatePoseMutation, useUploadPoseAnimationMutation } from '../store/poses.ts';
+import { toastShown } from '../store/toasts.ts';
 
 /** A pose as the form shows it, whether it is saved or not. A default pose that nothing was set for has only its name and posture. */
 export interface PoseInForm extends Partial<Omit<SavedPose, 'id'>> {
@@ -39,10 +38,6 @@ export interface PoseLibrary {
 	deleteAnimation: (pose: PoseInForm) => unknown;
 }
 
-interface SavedPoses extends PoseLibrary {
-	reload: () => Promise<void | null>;
-}
-
 interface StagedPoses extends PoseLibrary {
 	appendTo: (formData: FormData) => void;
 }
@@ -55,77 +50,43 @@ interface StagedPose extends Omit<SavedPose, 'id'> {
 const NO_ANIMATION = { animation_url: null, animation_original_name: null };
 const EMPTY_POSE = { restricted: false, hold: false, vrm_blendshapes: null, file: null, ...NO_ANIMATION };
 
-const isDefault = ({ name }: PoseInForm) => name === 'default';
-
 const withPose = <Pose extends PoseInForm>(poses: Pose[], saved: Pose) => (poses.some(({ id }) => id === saved.id)
 	? poses.map((pose) => (pose.id === saved.id ? { ...pose, ...saved } : pose))
 	: [...poses, saved]);
 
-/**
- * A saved assistant's poses. Each change is saved to the server at once. The
- * default pose of a posture has routes of its own, which create it when the
- * assistant has none yet.
- */
-export function useSavedPoses(assistant: Pick<Assistant, 'id' | 'poses'>, addToast: AddToast): SavedPoses {
-	const [poses, setPoses] = useState(assistant.poses);
-	const ofAssistant = { assistant: assistant.id };
-	const keep = (saved: SavedPose) => setPoses((current) => withPose(current, saved));
+/** A saved assistant's poses. Each change is saved to the server at once. */
+export function useSavedPoses({ id: assistantId, poses }: Pick<Assistant, 'id' | 'poses'>): PoseLibrary {
+	const [addPose] = useAddPoseMutation();
+	const [updatePose] = useUpdatePoseMutation();
+	const [deletePose] = useDeletePoseMutation();
+	const [uploadPoseAnimation] = useUploadPoseAnimationMutation();
+	const [deletePoseAnimation] = useDeletePoseAnimationMutation();
 
-	const uploadAnimation = (pose: PoseInForm, animation: File) => reportChange(addToast, { success: 'Pose animation uploaded', failure: 'Failed to upload pose animation' }, async () => {
-		const response = isDefault(pose) || pose.id === undefined
-			? await api.postForm(route('assistants.poses.default.animation.store', ofAssistant), toFormData({ animation, posture: pose.posture }))
-			: await api.postForm(route('assistants.poses.animation.store', { ...ofAssistant, pose: pose.id }), toFormData({ animation }));
-		keep({ ...pose, ...await readJson<SavedPose>(response) });
-	});
+	const uploadAnimation = (pose: PoseInForm, animation: File) => uploadPoseAnimation({ assistantId, pose, animation });
 
-	const add = async ({ name, posture, blendshapes, file = null, restricted = false, hold = false }: NewPose) => {
-		const added = await reportChange(addToast, { success: restricted ? 'Restricted pose added' : 'Pose added', failure: 'Failed to add pose' }, async () => {
-			const pose = await readJson<SavedPose>(await api.post(route('assistants.poses.store', ofAssistant), { name, posture, restricted, hold, vrm_blendshapes: blendshapes }));
-			keep(pose);
-			return pose;
-		});
-		if (added && file) await uploadAnimation(added, file);
-		return added;
+	return {
+		poses,
+		add: async ({ name, posture, blendshapes, file = null, restricted = false, hold = false }) => {
+			const { data: added } = await addPose({ assistantId, name, posture, restricted, hold, vrm_blendshapes: blendshapes });
+			if (added && file) await uploadAnimation(added, file);
+			return added ?? null;
+		},
+		update: async (pose, { blendshapes, name = pose.name, posture = pose.posture, hold = pose.hold }) => (await updatePose({ assistantId, pose, name, posture, hold, vrm_blendshapes: blendshapes })).data ?? null,
+		remove: async ({ id }) => { if (id !== undefined) await deletePose({ assistantId, poseId: id }); },
+		uploadAnimation,
+		deleteAnimation: (pose) => deletePoseAnimation({ assistantId, pose }),
 	};
-
-	const update = (pose: PoseInForm, { blendshapes, name = pose.name, posture = pose.posture, hold = pose.hold }: PoseChanges) => reportChange(addToast, { success: 'Pose saved', failure: 'Failed to save pose' }, async () => {
-		const response = isDefault(pose) || pose.id === undefined
-			? await api.post(route('assistants.poses.default.update', ofAssistant), { posture, vrm_blendshapes: blendshapes })
-			: await api.post(route('assistants.poses.update', { ...ofAssistant, pose: pose.id }), { name, posture, hold, vrm_blendshapes: blendshapes });
-		const saved = await readJson<SavedPose>(response);
-		keep(saved);
-		return saved;
-	});
-
-	const remove = (pose: PoseInForm) => reportChange(addToast, { success: 'Pose deleted', failure: 'Failed to delete pose' }, async () => {
-		if (pose.id === undefined) return;
-		await ensureOk(await api.delete(route('assistants.poses.destroy', { ...ofAssistant, pose: pose.id })));
-		setPoses((current) => current.filter(({ id }) => id !== pose.id));
-	});
-
-	const deleteAnimation = (pose: PoseInForm) => reportChange(addToast, { success: 'Pose animation deleted', failure: 'Failed to delete pose animation' }, async () => {
-		await ensureOk(await api.delete(isDefault(pose) || pose.id === undefined
-			? route('assistants.poses.default.animation.destroy', { ...ofAssistant, posture: pose.posture })
-			: route('assistants.poses.animation.destroy', { ...ofAssistant, pose: pose.id })));
-		setPoses((current) => current.map((item) => (item.id === pose.id ? { ...item, ...NO_ANIMATION } : item)));
-	});
-
-	/** Reads the poses again, after a new model file brought its own. */
-	const reload = () => reportChange(addToast, { failure: 'Failed to load the poses' }, async () => {
-		setPoses((await readJson<Assistant>(await api.get(route('assistants.show', { assistant: assistant.id })))).poses);
-	});
-
-	return { poses, add, update, remove, uploadAnimation, deleteAnimation, reload };
 }
 
 /** The poses made for an assistant that is not created yet, which `appendTo` sends along with it. */
-export function useStagedPoses(addToast: AddToast): StagedPoses {
+export function useStagedPoses(): StagedPoses {
+	const dispatch = useAppDispatch();
 	const [poses, setPoses] = useState<StagedPose[]>([]);
 
 	/** Keeps a pose unless another one of its posture has the name already. Returns it, or null. */
 	const keep = (pose: PoseInForm) => {
 		if (poses.some(({ id, name, posture }) => id !== pose.id && name === pose.name && posture === pose.posture)) {
-			addToast(`A ${pose.posture} pose named "${pose.name}" already exists`, 'error');
+			dispatch(toastShown(`A ${pose.posture} pose named "${pose.name}" already exists`, 'error'));
 			return null;
 		}
 		const kept: StagedPose = { ...EMPTY_POSE, ...pose, id: pose.id ?? crypto.randomUUID() };

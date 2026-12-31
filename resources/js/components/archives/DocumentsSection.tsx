@@ -1,14 +1,10 @@
-import { useCallback, useState } from 'react';
+import { useState } from 'react';
 import { Link } from 'react-router-dom';
-import { route } from 'ziggy-js';
 import useReloadWhile from '../../hooks/useReloadWhile.ts';
-import useServerData from '../../hooks/useServerData.ts';
-import type { AddToast } from '../../hooks/useToast.ts';
+import { useSaveDraftingModelMutation } from '../../store/archives.ts';
+import { useAddDocumentsMutation, useDeleteDocumentMutation, useDocumentsQuery, useDraftAllDocumentsMutation } from '../../store/documents.ts';
 import type { ArchiveDocument } from '../../types/archives.ts';
-import { api, ensureOk, readJson } from '../../utils/api.ts';
-import { addDocuments, draftAllDocuments, saveDraftingModel } from '../../utils/archiveDocuments.ts';
 import { fileSize } from '../../utils/fileSize.ts';
-import { reportChange } from '../../utils/reportChange.ts';
 import { timeAgo } from '../../utils/timeAgo.ts';
 import ConfirmationModal, { DeleteConfirmation } from '../common/ConfirmationModal.tsx';
 import type { ModalOption } from '../common/ConfirmationModal.tsx';
@@ -20,8 +16,7 @@ import DraftingStatus from './DraftingStatus.tsx';
 type AddChoice = 'add' | 'replaceAll' | 'cancel';
 
 interface DocumentsSectionProps extends DraftingModelChoice {
-	archiveId: number | string;
-	addToast: AddToast;
+	archiveId: number;
 }
 
 interface DraftingProgress {
@@ -43,46 +38,36 @@ function draftAllLabel({ documents, hasUndrafted, isDrafting }: DraftingProgress
 }
 
 /** The Markdown files of an archive and the model that drafts entries from them. Every change here takes effect at once. */
-export default function DocumentsSection({ archiveId, aiProviders, draftingModelId, onDraftingModelChange, addToast }: DocumentsSectionProps) {
-	const load = useCallback(async () => readJson<ArchiveDocument[]>(await api.get(route('archives.documents.index', { archive: archiveId }))), [archiveId]);
-	const { data: documents, setData: setDocuments, isLoading, reload } = useServerData(load, { initial: [], failure: 'Failed to load documents', addToast });
+export default function DocumentsSection({ archiveId, aiProviders, draftingModelId, onDraftingModelChange }: DocumentsSectionProps) {
+	const { data: documents = [], isLoading, refetch } = useDocumentsQuery(archiveId);
+	const [saveDraftingModel] = useSaveDraftingModelMutation();
+	const [addDocuments, { isLoading: isAdding }] = useAddDocumentsMutation();
+	const [draftAllDocuments, { isLoading: isStarting }] = useDraftAllDocumentsMutation();
+	const [deleteDocument] = useDeleteDocumentMutation();
 	const [pickedFiles, setPickedFiles] = useState<File[] | null>(null);
-	const [isAdding, setIsAdding] = useState(false);
-	const [isStarting, setIsStarting] = useState(false);
 	const [deleteTarget, setDeleteTarget] = useState<ArchiveDocument | null>(null);
 
 	const hasUndrafted = documents.some(({ draftingStatus }) => draftingStatus === null || draftingStatus === 'failed');
 	const isDrafting = documents.some(({ draftingStatus }) => draftingStatus === 'drafting');
 
-	useReloadWhile(isDrafting, reload);
+	useReloadWhile(isDrafting, refetch);
 
-	const chooseModel = (id: number | null) => reportChange(addToast, { success: 'Drafting model saved', failure: 'Failed to save the drafting model' }, async () => {
-		await saveDraftingModel(archiveId, id);
-		onDraftingModelChange(id);
-	});
+	const chooseModel = async (id: number | null) => {
+		const { error } = await saveDraftingModel({ archiveId, draftingModelId: id, success: 'Drafting model saved' });
+		if (!error) onDraftingModelChange(id);
+	};
 
-	const add = (files: File[], replacesAll: boolean) => reportChange(addToast, { failure: 'Failed to add the files', setIsBusy: setIsAdding }, async () => {
-		addToast(await addDocuments(archiveId, files, replacesAll), 'success');
-		await reload();
-	});
-
-	const draftAll = () => reportChange(addToast, { failure: 'Failed to draft the documents', setIsBusy: setIsStarting }, async () => {
-		addToast(await draftAllDocuments(archiveId), 'success');
-		await reload();
-	});
-
-	const pick = (files: File[]) => (documents.length > 0 ? setPickedFiles(files) : void add(files, false));
+	const pick = (files: File[]) => (documents.length > 0 ? setPickedFiles(files) : void addDocuments({ archiveId, files }));
 
 	const choose = (choice: AddChoice) => {
 		setPickedFiles(null);
-		if (pickedFiles && choice !== 'cancel') void add(pickedFiles, choice === 'replaceAll');
+		if (pickedFiles && choice !== 'cancel') void addDocuments({ archiveId, files: pickedFiles, replacesAll: choice === 'replaceAll' });
 	};
 
-	const deleteDocument = (document: ArchiveDocument) => reportChange(addToast, { success: 'Document deleted', failure: 'Failed to delete document' }, async () => {
+	const confirmDelete = (document: ArchiveDocument) => {
 		setDeleteTarget(null);
-		await ensureOk(await api.delete(route('archives.documents.destroy', { archive: archiveId, document: document.id })));
-		setDocuments((current) => current.filter(({ id }) => id !== document.id));
-	});
+		void deleteDocument({ archiveId, documentId: document.id });
+	};
 
 	return (
 		<>
@@ -96,7 +81,7 @@ export default function DocumentsSection({ archiveId, aiProviders, draftingModel
 				draftingModelId={draftingModelId}
 				onDraftingModelChange={(id) => void chooseModel(id)}
 				actions={
-					<button type="button" onClick={() => void draftAll()} disabled={!hasUndrafted || isStarting || isAdding} className="button-primary">
+					<button type="button" onClick={() => void draftAllDocuments(archiveId)} disabled={!hasUndrafted || isStarting || isAdding} className="button-primary">
 						{isStarting ? 'STARTING...' : draftAllLabel({ documents, hasUndrafted, isDrafting })}
 					</button>
 				}
@@ -121,7 +106,7 @@ export default function DocumentsSection({ archiveId, aiProviders, draftingModel
 					onSelect={choose}
 				/>
 			)}
-			{deleteTarget && <DeleteConfirmation title="Delete document" message={`Delete "${deleteTarget.name}"?`} onConfirm={() => void deleteDocument(deleteTarget)} onCancel={() => setDeleteTarget(null)} />}
+			{deleteTarget && <DeleteConfirmation title="Delete document" message={`Delete "${deleteTarget.name}"?`} onConfirm={() => confirmDelete(deleteTarget)} onCancel={() => setDeleteTarget(null)} />}
 		</>
 	);
 }

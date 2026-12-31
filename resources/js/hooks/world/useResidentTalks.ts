@@ -3,7 +3,6 @@ import { route } from 'ziggy-js';
 import type { Resident, ResidentAction } from '../../types/world.ts';
 import { api, errorStatus, readJson } from '../../utils/api.ts';
 import { failureReason } from '../../utils/reportChange.ts';
-import type { AddToast } from '../useToast.ts';
 import type { LiveWorld } from './useLiveWorld.ts';
 import type { ResidentsConversation, Speak } from './useResidentConversations.ts';
 import type { BusyResident } from '../../components/world/residents/conversationClaims.ts';
@@ -11,6 +10,8 @@ import type { ActionTarget } from '../../components/world/residents/residentActi
 import { createConversationClaims } from '../../components/world/residents/conversationClaims.ts';
 import { RESIDENT_BUSY } from '../../components/world/residents/residentActions.ts';
 import { useResidentConversations } from './useResidentConversations.ts';
+import { useAppDispatch } from '../../store/hooks.ts';
+import { toastShown } from '../../store/toasts.ts';
 
 const INVITE_MS = 30000;
 
@@ -31,7 +32,6 @@ interface ResidentTalksOptions {
 	live: LiveWorld;
 	chatResident: Resident | null;
 	onShimmeringChange: (shimmeringResidentIds: number[], fakeShimmeringResidentIds: number[]) => void;
-	addToast: AddToast;
 }
 
 export interface ResidentTalks {
@@ -64,7 +64,8 @@ export interface ResidentTalks {
  * holds them. The user is busy with whoever they chat with, or whoever is on
  * the way to them or waiting for an answer.
  */
-export default function useResidentTalks({ enabled, paused, voiceEnabled, worldId, sessionId, residents, live, chatResident, onShimmeringChange, addToast }: ResidentTalksOptions): ResidentTalks {
+export default function useResidentTalks({ enabled, paused, voiceEnabled, worldId, sessionId, residents, live, chatResident, onShimmeringChange }: ResidentTalksOptions): ResidentTalks {
+	const dispatch = useAppDispatch();
 	const { residentCommands, residentPositions, residentVoices, playerView, getPositions } = live;
 	const [claims] = useState(createConversationClaims);
 	const [thoughts, setThoughts] = useState<Record<number, string | null>>({});
@@ -94,7 +95,6 @@ export default function useResidentTalks({ enabled, paused, voiceEnabled, worldI
 		getView: () => playerView.current,
 		onSpeech: showSpeech,
 		onShimmeringChange,
-		addToast,
 	});
 
 	const stopConversationOf = useCallback((residentId: number) => {
@@ -135,10 +135,10 @@ export default function useResidentTalks({ enabled, paused, voiceEnabled, worldI
 		} catch (error) {
 			if (errorStatus(error) === 409) return RESIDENT_BUSY;
 			console.error(`[useResidentTalks] ${resident.assistant.name} could not start talking`, error);
-			addToast(`${resident.assistant.name} couldn't start talking (${failureReason(error, 'unknown error')})`, 'error');
+			dispatch(toastShown(`${resident.assistant.name} couldn't start talking (${failureReason(error, 'unknown error')})`, 'error'));
 			return false;
 		}
-	}, [residents, worldId, sessionId, speak, inviteUser, startConversation, addToast]);
+	}, [residents, worldId, sessionId, speak, inviteUser, startConversation, dispatch]);
 
 	useEffect(() => {
 		if (chatResidentId === null) return;

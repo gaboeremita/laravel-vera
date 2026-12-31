@@ -17,8 +17,8 @@ import { parseZoneAccess } from '../navigation/zoneAccess.ts';
 import { behaviorSettingsText, parseBehaviorSettings, withGreetOnArrival } from './behaviorSettings.ts';
 import StartingInventoryEditor from '../inventory/StartingInventoryEditor.tsx';
 import ResidentFactsEditor from '../facts/ResidentFactsEditor.tsx';
+import { useAppDispatch } from '../../../store/hooks.ts';
 import type { ResidentFacts } from '../facts/ResidentFactsEditor.tsx';
-import type { AddToast } from '../../../hooks/useToast.ts';
 import type { WorldInventoryConfig } from '../../../hooks/world/useWorldInventoryConfig.ts';
 import type { Assistant } from '../../../types/assistants.ts';
 import type { Point, Region, Resident, ResidentBehavior, Zone, ZoneAccess } from '../../../types/world.ts';
@@ -69,7 +69,6 @@ interface PlacedResidentProps {
 	inventoryConfig: WorldInventoryConfig;
 	onSave: (placement: Placement) => Promise<unknown>;
 	onRemove: () => Promise<unknown>;
-	addToast: AddToast;
 }
 
 interface WorldResidentsEditorProps {
@@ -79,7 +78,6 @@ interface WorldResidentsEditorProps {
 	regionNames: Map<number, string>;
 	inventoryConfig: WorldInventoryConfig;
 	onResidentsChange: (change: (residents: Resident[]) => Resident[]) => void;
-	addToast: AddToast;
 }
 
 const NO_CANDIDATES: Candidates = { assistants: [], npcs: [] };
@@ -225,7 +223,8 @@ function PlacementFields({ draft, setDraft, zoneAccessError, behaviorSettingsErr
 	);
 }
 
-function PlacedResident({ worldId, name, resident, otherResidents, privateZones, inventoryConfig, onSave, onRemove, addToast }: PlacedResidentProps) {
+function PlacedResident({ worldId, name, resident, otherResidents, privateZones, inventoryConfig, onSave, onRemove }: PlacedResidentProps) {
+	const dispatch = useAppDispatch();
 	const [collapsed, setCollapsed] = useState(true);
 	const [removingFacts, setRemovingFacts] = useState<{ count: number; sessions: number } | null>(null);
 	const [draft, setDraft] = useState(() => toDraft(resident));
@@ -241,11 +240,11 @@ function PlacedResident({ worldId, name, resident, otherResidents, privateZones,
 		setIsSaving(false);
 	};
 
-	const requestRemove = () => reportChange(addToast, { failure: 'Unable to check their facts' }, async () => {
+	const requestRemove = () => dispatch(reportChange({ failure: 'Unable to check their facts' }, async () => {
 		const { facts } = await readJson<ResidentFacts>(await api.get(route('worlds.residents.facts.index', { world: worldId, resident: resident.id })));
 		if (facts.length === 0) await onRemove();
 		else setRemovingFacts({ count: facts.length, sessions: facts.reduce((total, fact) => total + fact.usage, 0) });
-	});
+	}));
 
 	return (
 		<>
@@ -273,7 +272,7 @@ function PlacedResident({ worldId, name, resident, otherResidents, privateZones,
 				</div>
 				<div className="border-t border-line-1 pt-4">
 					<p className="text-fg-3 text-[0.65rem] tracking-[0.15em] mb-3">FACTS <span className="normal-case tracking-normal">— secrets they share in character when the moment is right</span></p>
-					<ResidentFactsEditor worldId={worldId} resident={resident} otherResidents={otherResidents} onFactsChange={inventoryConfig.reloadItems} addToast={addToast} />
+					<ResidentFactsEditor worldId={worldId} resident={resident} otherResidents={otherResidents} onFactsChange={inventoryConfig.reloadItems} />
 				</div>
 			</Accordion>
 			{removingFacts && (
@@ -289,9 +288,10 @@ function PlacedResident({ worldId, name, resident, otherResidents, privateZones,
 }
 
 /** Who lives in a region: every assistant and NPC that can, to add, move here, configure or remove. */
-export default function WorldResidentsEditor({ worldId, region, residents, regionNames, inventoryConfig, onResidentsChange, addToast }: WorldResidentsEditorProps) {
+export default function WorldResidentsEditor({ worldId, region, residents, regionNames, inventoryConfig, onResidentsChange }: WorldResidentsEditorProps) {
+	const dispatch = useAppDispatch();
 	const [collapsed, setCollapsed] = useState(false);
-	const { data: candidates, isLoading } = useServerData(loadCandidates, { initial: NO_CANDIDATES, failure: 'Failed to load eligible residents', addToast });
+	const { data: candidates, isLoading } = useServerData(loadCandidates, { initial: NO_CANDIDATES, failure: 'Failed to load eligible residents' });
 	const residentsByAssistantId = useMemo(() => new Map(residents.map((resident) => [resident.assistant.id, resident])), [residents]);
 	const privateZones = useMemo(() => (region.layout?.zones ?? []).filter((zone) => zone.private), [region.layout]);
 	const regionResidentCount = residents.filter((resident) => resident.regionId === region.id).length;
@@ -299,12 +299,12 @@ export default function WorldResidentsEditor({ worldId, region, residents, regio
 	const urlFor = (action: 'upsert' | 'move' | 'destroy', assistant: { id: number }) => route(`worlds.regions.residents.${action}`, { world: worldId, region: region.id, assistant: assistant.id });
 	const replaceResident = (resident: Resident) => onResidentsChange((current) => [...current.filter((item) => item.assistant.id !== resident.assistant.id), resident]);
 
-	const place = (assistant: Assistant, placement: Placement) => reportChange(addToast, { failure: 'Unable to save resident' }, async () => replaceResident(await readJson<Resident>(await api.put(urlFor('upsert', assistant), placement))));
-	const move = (assistant: Assistant) => reportChange(addToast, { failure: 'Unable to move resident' }, async () => replaceResident(await readJson<Resident>(await api.post(urlFor('move', assistant)))));
-	const remove = (resident: Resident) => reportChange(addToast, { failure: 'Unable to remove resident' }, async () => {
+	const place = (assistant: Assistant, placement: Placement) => dispatch(reportChange({ failure: 'Unable to save resident' }, async () => replaceResident(await readJson<Resident>(await api.put(urlFor('upsert', assistant), placement)))));
+	const move = (assistant: Assistant) => dispatch(reportChange({ failure: 'Unable to move resident' }, async () => replaceResident(await readJson<Resident>(await api.post(urlFor('move', assistant))))));
+	const remove = (resident: Resident) => dispatch(reportChange({ failure: 'Unable to remove resident' }, async () => {
 		await ensureOk(await api.delete(urlFor('destroy', resident.assistant)));
 		onResidentsChange((current) => current.filter((item) => item.id !== resident.id));
-	});
+	}));
 
 	const rowFor = (candidate: Assistant) => {
 		const resident = residentsByAssistantId.get(candidate.id);
@@ -323,7 +323,6 @@ export default function WorldResidentsEditor({ worldId, region, residents, regio
 				inventoryConfig={inventoryConfig}
 				onSave={(placement) => place(candidate, placement)}
 				onRemove={() => remove(resident)}
-				addToast={addToast}
 			/>
 		);
 	};

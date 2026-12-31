@@ -33,6 +33,10 @@ import type { AssistantContext } from '../layouts/AssistantLayout.tsx';
 import type { AssistantMenuItem } from '../utils/assistantMenu.tsx';
 import type { PageStatus } from '../utils/pageStatus.ts';
 import { failureReason } from '../utils/reportChange.ts';
+import { NO_EXPRESSIONS, useExpressionsQuery } from '../store/expressions.ts';
+import { useAppDispatch } from '../store/hooks.ts';
+import { conversationClosed, conversationOpened, emotionShown, loopingPoseChanged, poseStruck } from '../store/portrait.ts';
+import { toastShown } from '../store/toasts.ts';
 
 const LOAD_OLDER_WITHIN_PX = 100;
 const AT_BOTTOM_WITHIN_PX = 40;
@@ -69,8 +73,12 @@ function useReplyPlayer() {
 }
 
 function Conversation({ conversationId }: { conversationId: number }) {
+	const dispatch = useAppDispatch();
 	const navigate = useNavigate();
-	const { assistantId, assistantName, setCurrentEmotion, setCurrentPose, setLoopingPose, emotionNames, poseNames, portraitType, addToast, conversations, renameConversation, setActiveConversationId } = useOutletContext<AssistantContext>();
+	const { assistantId, assistantName, conversations, renameConversation } = useOutletContext<AssistantContext>();
+	const { data: { portrait_type: portraitType, poses, emotions } = NO_EXPRESSIONS } = useExpressionsQuery(assistantId);
+	const poseNames = useMemo(() => poses.map(({ name }) => name), [poses]);
+	const emotionNames = useMemo(() => emotions.map(({ name }) => name), [emotions]);
 	const [input, setInput] = useDraft(`chatDraft:${assistantId}:${conversationId}`);
 	const [image, setImage] = useState<string | null>(null);
 	const [voiceMuted, setVoiceMuted] = useState(false);
@@ -85,7 +93,7 @@ function Conversation({ conversationId }: { conversationId: number }) {
 		try {
 			await replies.play(await synthesizeSpeech(assistantId, text, ttsInstructions));
 		} catch (error) {
-			addToast(failureReason(error, 'Failed to play voice response'), 'error');
+			dispatch(toastShown(failureReason(error, 'Failed to play voice response'), 'error'));
 		}
 	};
 
@@ -95,8 +103,8 @@ function Conversation({ conversationId }: { conversationId: number }) {
 		portraitType,
 		poseNames,
 		emotionNames,
-		onPose: (name) => setCurrentPose({ name, triggerId: Date.now() }),
-		onEmotion: (emotion) => setCurrentEmotion(emotion ?? 'default'),
+		onPose: (name) => dispatch(poseStruck(name)),
+		onEmotion: (emotion) => dispatch(emotionShown(emotion)),
 		onReply: (text, { voiceMode, ttsInstructions }) => { if (voiceMode && !voiceMuted) void speak(text, ttsInstructions); },
 		onLoadError: () => void navigate(`/assistants/${assistantId}/conversations`, { replace: true }),
 		onResponse: ({ assistantMessageId, reportExport }) => {
@@ -109,25 +117,23 @@ function Conversation({ conversationId }: { conversationId: number }) {
 				});
 			}
 		},
-		addToast,
 	});
 	const toolCallsSoFar = useToolCallsSoFar(assistantId, conversationId, isLoading);
 	const live = useLiveReply(conversationId, isLoading, startedAt, toolCallsSoFar, { portraitType, poseNames, emotionNames });
-	const mcpActions = useMcpActions({ assistantId, messages, onAnswered: (line) => void sendMessage(line, { voiceMode: voice.isListening }), addToast });
-	const sources = useSources(assistantId, conversationId, addToast);
-	const subagents = useSubagents({ assistantId, conversationId, messages, addToast });
+	const mcpActions = useMcpActions({ assistantId, messages, onAnswered: (line) => void sendMessage(line, { voiceMode: voice.isListening }) });
+	const sources = useSources(assistantId, conversationId);
+	const subagents = useSubagents({ assistantId, conversationId, messages });
 
 	useEffect(() => {
-		setActiveConversationId(conversationId);
-		return () => setActiveConversationId(null);
-	}, [conversationId, setActiveConversationId]);
+		dispatch(conversationOpened(conversationId));
+		return () => { dispatch(conversationClosed()); };
+	}, [conversationId, dispatch]);
 
 	const isTalking = replies.isPlaying || (live !== null && !live.isBeforeText);
 	const loopingPose = isTalking ? 'talk' : isLoading ? 'thinking' : null;
 	useEffect(() => {
-		setLoopingPose(loopingPose);
-		return () => setLoopingPose(null);
-	}, [loopingPose, setLoopingPose]);
+		dispatch(loopingPoseChanged(loopingPose));
+	}, [loopingPose, dispatch]);
 
 	useLayoutEffect(() => {
 		if (isAtBottom.current && scrollRef.current) scrollRef.current.scrollTop = scrollRef.current.scrollHeight;
@@ -150,7 +156,6 @@ function Conversation({ conversationId }: { conversationId: number }) {
 		assistantId,
 		onSpoken: (words) => { if (isReady) send(words, { voiceMode: true }); },
 		onSwitch: replies.pause,
-		addToast,
 	});
 	const sendAnswer = (text: string) => send(text, { voiceMode: voice.isListening });
 	const messageDictation = useDictationField(dictation, (words) => setInput(addWords(input, words)));

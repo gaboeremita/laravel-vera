@@ -1,26 +1,20 @@
 import { useState } from 'react';
-import { useNavigate, useOutletContext } from 'react-router-dom';
-import { route } from 'ziggy-js';
-import { api, readJson } from '../../utils/api.ts';
-import { reportChange } from '../../utils/reportChange.ts';
+import { useNavigate } from 'react-router-dom';
 import Header from '../../components/Header.tsx';
 import WorldForm from '../../components/world/WorldForm.tsx';
 import { toSentimentPayload } from '../../utils/sentiments.ts';
+import { useCreateWorldMutation } from '../../store/worlds.ts';
 import type { WorldDraft } from '../../components/world/WorldForm.tsx';
-import type { LayoutContext } from '../../layouts/AuthenticatedLayout.tsx';
-import type { World } from '../../types/world.ts';
 
 export default function CreateWorldPage() {
 	const navigate = useNavigate();
-	const { addToast } = useOutletContext<LayoutContext>();
 	const [value, setValue] = useState<WorldDraft>({ name: '', slug: '', description: '', assistantContextPrompt: '', npcContextPrompt: '', sentimentDefinitions: [] });
-	const [isSaving, setIsSaving] = useState(false);
+	const [createWorld, { isLoading: isSaving }] = useCreateWorldMutation();
 
-	const save = () => reportChange(addToast, { failure: 'Failed to create world', setIsBusy: setIsSaving }, async () => {
-		const payload = { ...value, creatorPassword: value.creatorPassword || null, sentimentDefinitions: toSentimentPayload(value.sentimentDefinitions) };
-		const world = await readJson<World>(await api.post(route('worlds.store'), payload));
-		void navigate(`/worlds/${world.id}/edit`);
-	});
+	const save = async () => {
+		const { data: world } = await createWorld({ ...value, creatorPassword: value.creatorPassword || null, sentimentDefinitions: toSentimentPayload(value.sentimentDefinitions) });
+		if (world) void navigate(`/worlds/${world.id}/edit`);
+	};
 
 	return (
 		<>

@@ -1,7 +1,7 @@
 import { useRef } from 'react';
 import type { ReactNode } from 'react';
 import { Trash2 } from 'lucide-react';
-import type { SavedProvider } from '../../hooks/useProviders.ts';
+import type { SavedProvider } from '../../store/providers.ts';
 import ModelSelect from '../ai/ModelSelect.tsx';
 import IconButton from '../common/IconButton.tsx';
 import { Table, TableCell, TableHead, TableHeader } from '../common/Table.tsx';

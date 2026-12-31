@@ -1,11 +1,9 @@
 import { useState } from 'react';
 import type { ReactNode } from 'react';
-import { route } from 'ziggy-js';
-import type { AddToast } from '../../hooks/useToast.ts';
 import type { EntryDraft } from '../../types/archives.ts';
-import { api, ensureOk } from '../../utils/api.ts';
+import { useAcceptDraftMutation, useRejectDraftMutation } from '../../store/documents.ts';
+import type { DocumentOfArchive } from '../../store/documents.ts';
 import { toEntryFields, toEntryPayload } from '../../utils/archiveEntries.ts';
-import { reportChange } from '../../utils/reportChange.ts';
 import ConfirmationModal from '../common/ConfirmationModal.tsx';
 import type { ModalOption } from '../common/ConfirmationModal.tsx';
 import Markdown from '../common/Markdown.tsx';
@@ -15,9 +13,7 @@ type ReplaceChoice = 'replace' | 'cancel';
 
 interface DraftCardProps {
 	draft: EntryDraft;
-	routeParams: { archive: number | string; document: number | string };
-	onResolved: () => Promise<unknown>;
-	addToast: AddToast;
+	place: DocumentOfArchive;
 }
 
 const REPLACE_OPTIONS: ModalOption<ReplaceChoice>[] = [
@@ -35,27 +31,20 @@ function Passage({ label, children }: { label: string; children: ReactNode }) {
 }
 
 /** An entry drafted from a document, next to the text it comes from and the closest entry of the archive. The user can edit it before accepting it. */
-export default function DraftCard({ draft, routeParams, onResolved, addToast }: DraftCardProps) {
+export default function DraftCard({ draft, place }: DraftCardProps) {
 	const [fields, setFields] = useState(() => toEntryFields(draft));
-	const [isBusy, setIsBusy] = useState(false);
+	const [acceptDraft, acceptance] = useAcceptDraftMutation();
+	const [rejectDraft, rejection] = useRejectDraftMutation();
 	const [isReplacing, setIsReplacing] = useState(false);
 	const { closestEntry, excerpt, excerptFound, unsupported } = draft;
-	const params = { ...routeParams, draft: draft.id };
+	const isBusy = [acceptance, rejection].some(({ isLoading, isSuccess }) => isLoading || isSuccess);
 	const canAccept = !isBusy && fields.title.trim() !== '' && fields.content.trim() !== '';
 
-	const accept = (replacedEntryId: number | null, success: string) => reportChange(addToast, { success, failure: 'Failed to accept the draft', setIsBusy }, async () => {
-		await ensureOk(await api.post(route('archives.documents.drafts.accept', params), { ...toEntryPayload(fields), replacedEntryId }));
-		await onResolved();
-	});
-
-	const reject = () => reportChange(addToast, { success: 'Draft rejected', failure: 'Failed to reject the draft', setIsBusy }, async () => {
-		await ensureOk(await api.delete(route('archives.documents.drafts.destroy', params)));
-		await onResolved();
-	});
+	const accept = (replacedEntryId: number | null) => void acceptDraft({ ...place, draftId: draft.id, entry: toEntryPayload(fields), replacedEntryId });
 
 	const confirmReplace = (choice: ReplaceChoice) => {
 		setIsReplacing(false);
-		if (closestEntry && choice === 'replace') void accept(closestEntry.id, 'Entry replaced');
+		if (closestEntry && choice === 'replace') accept(closestEntry.id);
 	};
 
 	return (
@@ -74,9 +63,9 @@ export default function DraftCard({ draft, routeParams, onResolved, addToast }: 
 				</div>
 			</div>
 			<div className="border-t border-line-1 px-4 py-3 flex items-center justify-end gap-3">
-				<button type="button" onClick={() => void reject()} disabled={isBusy} className="text-danger/70 text-[0.7rem] tracking-[0.1em] cursor-pointer hover:text-danger transition-colors mr-auto">REJECT</button>
+				<button type="button" onClick={() => void rejectDraft({ ...place, draftId: draft.id })} disabled={isBusy} className="text-danger/70 text-[0.7rem] tracking-[0.1em] cursor-pointer hover:text-danger transition-colors mr-auto">REJECT</button>
 				{closestEntry && <button type="button" onClick={() => setIsReplacing(true)} disabled={!canAccept} className="button-primary">REPLACE CLOSEST ENTRY</button>}
-				<button type="button" onClick={() => void accept(null, 'Entry added')} disabled={!canAccept} className="button-success">ACCEPT</button>
+				<button type="button" onClick={() => accept(null)} disabled={!canAccept} className="button-success">ACCEPT</button>
 			</div>
 
 			{isReplacing && closestEntry && (

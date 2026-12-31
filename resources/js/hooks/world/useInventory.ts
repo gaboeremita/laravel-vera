@@ -3,9 +3,10 @@ import { route } from 'ziggy-js';
 import type { Inventory, InventoryItem, KnownFact, Narration } from '../../types/world.ts';
 import { api, readJson } from '../../utils/api.ts';
 import { failureReason } from '../../utils/reportChange.ts';
-import type { AddToast } from '../useToast.ts';
 import { inventoryChangeEntries, isReceivedMadeItem } from '../../components/world/inventory/inventoryChanges.ts';
 import { playSound } from '../../utils/world/soundCache.ts';
+import { useAppDispatch } from '../../store/hooks.ts';
+import { toastShown } from '../../store/toasts.ts';
 
 interface ItemRouteParams {
 	world: number | string;
@@ -16,7 +17,6 @@ interface ItemRouteParams {
 interface InventoryOptions {
 	worldId: number | string;
 	sessionId: number | string | null;
-	addToast: AddToast;
 	onNarration: (title: string, body: Narration) => void;
 	onLearnedFacts: (learnedFacts: KnownFact[]) => void;
 }
@@ -38,7 +38,8 @@ interface PlayerInventory {
  * changed; items a resident made queue up in receivedMadeItems instead, to be
  * shown one at a time.
  */
-export default function useInventory({ worldId, sessionId, addToast, onNarration, onLearnedFacts }: InventoryOptions): PlayerInventory {
+export default function useInventory({ worldId, sessionId, onNarration, onLearnedFacts }: InventoryOptions): PlayerInventory {
+	const dispatch = useAppDispatch();
 	const [inventory, setInventory] = useState<Inventory | null>(null);
 	const [receivedMadeItems, setReceivedMadeItems] = useState<InventoryItem[]>([]);
 	const [busyItemId, setBusyItemId] = useState<number | null>(null);
@@ -54,14 +55,14 @@ export default function useInventory({ worldId, sessionId, addToast, onNarration
 				inventoryRef.current = loaded;
 				setInventory(loaded);
 			} catch {
-				addToast('Failed to load your inventory', 'error');
+				dispatch(toastShown('Failed to load your inventory', 'error'));
 			}
 		};
 		void load();
 		return () => {
 			cancelled = true;
 		};
-	}, [worldId, sessionId, addToast]);
+	}, [worldId, sessionId, dispatch]);
 
 	const applyInventory = useCallback((next: Inventory | null | undefined) => {
 		if (!next) return;
@@ -69,12 +70,12 @@ export default function useInventory({ worldId, sessionId, addToast, onNarration
 		const madeItems = entries.filter(isReceivedMadeItem).flatMap((entry) => entry.item ?? []);
 		if (madeItems.length > 0) setReceivedMadeItems((current) => [...current, ...madeItems]);
 		entries.forEach((entry) => {
-			if (!isReceivedMadeItem(entry)) addToast(entry.text, 'info', { imageUrl: entry.imageUrl });
-			if (entry.delta > 0 && entry.sound) playSound(entry.sound).catch(() => addToast(`Couldn't play the sound for ${entry.text.replace(/^\+\d+ /, '')}`, 'error'));
+			if (!isReceivedMadeItem(entry)) dispatch(toastShown(entry.text, 'info', { imageUrl: entry.imageUrl }));
+			if (entry.delta > 0 && entry.sound) playSound(entry.sound).catch(() => dispatch(toastShown(`Couldn't play the sound for ${entry.text.replace(/^\+\d+ /, '')}`, 'error')));
 		});
 		inventoryRef.current = next;
 		setInventory(next);
-	}, [addToast]);
+	}, [dispatch]);
 
 	const dismissReceivedMadeItem = useCallback(() => setReceivedMadeItems((current) => current.slice(1)), []);
 
@@ -84,7 +85,7 @@ export default function useInventory({ worldId, sessionId, addToast, onNarration
 		try {
 			await act({ world: worldId, session: sessionId, item: item.itemId });
 		} catch (error) {
-			addToast(failureReason(error, failure), 'error');
+			dispatch(toastShown(failureReason(error, failure), 'error'));
 		} finally {
 			setBusyItemId(null);
 		}

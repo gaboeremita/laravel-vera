@@ -1,6 +1,5 @@
 import type { ComponentType } from 'react';
 import type { EditedModel, EditedProvider, ProviderType } from '../../hooks/useProviders.ts';
-import type { AddToast } from '../../hooks/useToast.ts';
 import type { EditedSchemaField, SchemaFieldType } from '../../utils/providerPayloads.ts';
 import LlmModelFields from './LlmModelFields.tsx';
 import ModelAccordion from './ModelAccordion.tsx';
@@ -16,7 +15,6 @@ export interface ProviderFieldsProps {
 export interface ProviderDetailsProps {
 	provider: EditedProvider;
 	providerId: number;
-	addToast: AddToast;
 }
 
 export interface ModelFieldsProps {
@@ -34,7 +32,6 @@ export interface ModelAccordionProps extends ModelFieldsProps {
 	onSelect: () => void;
 	onSelectVoice: (voice: string) => void;
 	onDeselect: () => void;
-	addToast: AddToast;
 }
 
 /** A type of AI provider with what its page shows. `ConfigurationFields`, `Details` and `ModelFields` are the form parts only some types have. */
@@ -57,9 +54,7 @@ const optionalField = (name: string, type: SchemaFieldType): EditedSchemaField =
 export const PROVIDER_TYPES: Record<'ai' | 'imageGen' | 'videoGen' | 'voice', ProviderPageType> = {
 	ai: {
 		title: 'AI Providers',
-		providersName: 'providers',
 		providerRoute: 'ai-providers',
-		modelRoute: 'ai-models',
 		modelSetting: 'ai_model_id',
 		formats: { generic: 'Generic (OpenAI-compatible)', anthropic: 'Anthropic' },
 		newProvider: { name: '', url: '', api_key: '', format: 'generic', prompt: '', config_schema: [] },
@@ -88,9 +83,7 @@ export const PROVIDER_TYPES: Record<'ai' | 'imageGen' | 'videoGen' | 'voice', Pr
 	},
 	imageGen: {
 		title: 'Image Gen Providers',
-		providersName: 'image generation providers',
 		providerRoute: 'image-gen-providers',
-		modelRoute: 'image-gen-models',
 		modelSetting: 'image_gen_model_id',
 		formats: { openrouter: 'OpenRouter', openai_compatible: 'OpenAI-Compatible (OpenAI, Ollama, ...)' },
 		newProvider: { name: '', url: '', api_key: '', format: 'openrouter', prompt: '', config_schema: [] },
@@ -107,9 +100,7 @@ export const PROVIDER_TYPES: Record<'ai' | 'imageGen' | 'videoGen' | 'voice', Pr
 	},
 	videoGen: {
 		title: 'Video Gen Providers',
-		providersName: 'video generation providers',
 		providerRoute: 'video-gen-providers',
-		modelRoute: 'video-gen-models',
 		modelSetting: 'video_gen_model_id',
 		formats: { openrouter: 'OpenRouter' },
 		newProvider: {
@@ -139,9 +130,7 @@ export const PROVIDER_TYPES: Record<'ai' | 'imageGen' | 'videoGen' | 'voice', Pr
 	},
 	voice: {
 		title: 'Voice',
-		providersName: 'voice providers',
 		providerRoute: 'voice-providers',
-		modelRoute: 'voice-models',
 		modelSetting: 'tts_model_id',
 		voiceSetting: 'tts_voice',
 		formats: {

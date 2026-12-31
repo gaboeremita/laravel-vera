@@ -2,7 +2,8 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import type * as VoiceDetection from '@ricky0123/vad-web';
 import { failureReason } from '../utils/reportChange.ts';
 import { transcribeSpeech } from '../utils/speech.ts';
-import type { AddToast } from './useToast.ts';
+import { useAppDispatch } from '../store/hooks.ts';
+import { toastShown } from '../store/toasts.ts';
 
 declare global {
 	interface Window {
@@ -13,7 +14,6 @@ declare global {
 interface VoiceModeOptions {
 	assistantId: number | string;
 	onWords: (words: string) => void;
-	addToast: AddToast;
 }
 
 export interface VoiceMode {
@@ -48,7 +48,8 @@ function voiceDetection() {
  * rather than importing @ricky0123/vad-web directly — its onnxruntime-web
  * dependency is CJS/require-based and breaks under Vite's ESM pre-bundling.
  */
-export function useVoiceMode({ assistantId, onWords, addToast }: VoiceModeOptions): VoiceMode {
+export function useVoiceMode({ assistantId, onWords }: VoiceModeOptions): VoiceMode {
+	const dispatch = useAppDispatch();
 	const [isListening, setIsListening] = useState(false);
 	const [isSpeaking, setIsSpeaking] = useState(false);
 	const [waitingPhrases, setWaitingPhrases] = useState(0);
@@ -63,7 +64,7 @@ export function useVoiceMode({ assistantId, onWords, addToast }: VoiceModeOption
 			const words = await transcribeSpeech(assistantId, recording);
 			if (words) latest.current?.onWords(words);
 		} catch (error) {
-			addToast(failureReason(error, 'Failed to transcribe audio'), 'error');
+			dispatch(toastShown(failureReason(error, 'Failed to transcribe audio'), 'error'));
 		} finally {
 			setWaitingPhrases((count) => count - 1);
 		}
@@ -102,7 +103,7 @@ export function useVoiceMode({ assistantId, onWords, addToast }: VoiceModeOption
 		} catch (error) {
 			if (!isCurrent()) return;
 			sessionRef.current = null;
-			addToast(failureReason(error, 'Microphone access denied'), 'error');
+			dispatch(toastShown(failureReason(error, 'Microphone access denied'), 'error'));
 		}
 	};
 

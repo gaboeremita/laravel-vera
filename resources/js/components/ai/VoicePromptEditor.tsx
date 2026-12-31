@@ -1,6 +1,6 @@
 import usePromptTree from '../../hooks/usePromptTree.ts';
-import type { AddToast } from '../../hooks/useToast.ts';
-import { api, readJson } from '../../utils/api.ts';
+import { useSaveVoicePromptMutation } from '../../store/providers.ts';
+import type { VoicePromptOwner } from '../../store/providers.ts';
 import type { PromptSections } from '../../utils/promptTree.ts';
 import PromptTreeEditor from '../prompts/PromptTreeEditor.tsx';
 
@@ -8,16 +8,13 @@ interface VoicePromptEditorProps {
 	label: string;
 	hint: string;
 	prompt: PromptSections | null | undefined;
-	url: string;
-	addToast: AddToast;
+	owner: VoicePromptOwner;
 }
 
-/** The prompt of a voice provider or a voice model, saved to its own address. */
-export default function VoicePromptEditor({ label, hint, prompt, url, addToast }: VoicePromptEditorProps) {
-	const promptTree = usePromptTree(prompt ?? null, {
-		onSave: async (sections) => readJson(await api.patch(url, { prompt: sections })),
-		addToast,
-	});
+/** The prompt of a voice provider or a voice model, saved apart from its other fields. */
+export default function VoicePromptEditor({ label, hint, prompt, owner }: VoicePromptEditorProps) {
+	const [savePrompt, { isLoading: isSaving }] = useSaveVoicePromptMutation();
+	const promptTree = usePromptTree(prompt ?? null, { onSave: (sections) => savePrompt({ ...owner, sections }), isSaving });
 
 	return (
 		<div>

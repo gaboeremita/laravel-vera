@@ -1,42 +1,28 @@
-import { useEffect, useState } from 'react';
-import { useNavigate, useOutletContext, useParams } from 'react-router-dom';
-import { route } from 'ziggy-js';
+import { useEffect } from 'react';
+import { useNavigate, useParams } from 'react-router-dom';
 import SavedChatList from '../../components/chat/SavedChatList.tsx';
 import Header from '../../components/Header.tsx';
 import RevealLog from '../../components/world/facts/RevealLog.tsx';
 import QuestEventLog from '../../components/world/quests/QuestEventLog.tsx';
-import useSavedChats, { WORLD_SESSIONS } from '../../hooks/useSavedChats.ts';
-import { api, readJson } from '../../utils/api.ts';
+import useSavedChats from '../../hooks/useSavedChats.ts';
 import { pageStatus } from '../../utils/pageStatus.ts';
-import { failureReason } from '../../utils/reportChange.ts';
-import type { LayoutContext } from '../../layouts/AuthenticatedLayout.tsx';
-import type { World } from '../../types/world.ts';
+import { useAppDispatch } from '../../store/hooks.ts';
+import { worldPortraitChanged } from '../../store/portrait.ts';
+import { useWorldQuery } from '../../store/worlds.ts';
 
 export default function WorldSessionsPage() {
+	const dispatch = useAppDispatch();
 	const { worldId } = useParams() as { worldId: string };
 	const navigate = useNavigate();
-	const { addToast, setWorldPortraitUrl } = useOutletContext<LayoutContext>();
-	const { chats: sessions, isLoading, create, rename, remove } = useSavedChats(WORLD_SESSIONS, worldId, addToast);
-	const [hasSpawn, setHasSpawn] = useState(true);
+	const { chats: sessions, isLoading, create, rename, remove } = useSavedChats('session', Number(worldId));
+	const { currentData: world } = useWorldQuery(Number(worldId));
+	const portraitImageUrl = world?.portraitImageUrl || null;
+	const hasSpawn = world?.hasSpawn ?? true;
 
 	useEffect(() => {
-		let isCurrent = true;
-		const load = async () => {
-			try {
-				const world = await readJson<World>(await api.get(route('worlds.show', { world: worldId })));
-				if (!isCurrent) return;
-				setWorldPortraitUrl(world.portraitImageUrl || null);
-				setHasSpawn(world.hasSpawn);
-			} catch (error) {
-				if (isCurrent) addToast(failureReason(error, 'Failed to load the world'), 'error');
-			}
-		};
-		void load();
-		return () => {
-			isCurrent = false;
-			setWorldPortraitUrl(null);
-		};
-	}, [worldId, addToast, setWorldPortraitUrl]);
+		dispatch(worldPortraitChanged(portraitImageUrl));
+		return () => { dispatch(worldPortraitChanged(null)); };
+	}, [portraitImageUrl, dispatch]);
 
 	const open = (id: number) => void navigate(`/worlds/${worldId}?session=${id}`);
 	const openNew = async () => {
@@ -69,8 +55,8 @@ export default function WorldSessionsPage() {
 					onRename={rename}
 					onDelete={remove}
 				/>
-				<RevealLog worldId={worldId} sessions={sessions} addToast={addToast} />
-				<QuestEventLog worldId={worldId} sessions={sessions} addToast={addToast} />
+				<RevealLog worldId={worldId} sessions={sessions} />
+				<QuestEventLog worldId={worldId} sessions={sessions} />
 			</div>
 		</>
 	);

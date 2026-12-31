@@ -1,16 +1,15 @@
 import { useState } from 'react';
-import { useNavigate, useOutletContext } from 'react-router-dom';
+import { useNavigate } from 'react-router-dom';
 import CardListPage from '../../components/common/CardListPage.tsx';
 import { DeleteConfirmation } from '../../components/common/ConfirmationModal.tsx';
 import WorldCard from '../../components/world/WorldCard.tsx';
-import useWorlds from '../../hooks/world/useWorlds.ts';
-import type { LayoutContext } from '../../layouts/AuthenticatedLayout.tsx';
+import { useDeleteWorldMutation, useWorldsQuery } from '../../store/worlds.ts';
 import type { World } from '../../types/world.ts';
 
 export default function WorldsPage() {
 	const navigate = useNavigate();
-	const { addToast } = useOutletContext<LayoutContext>();
-	const { worlds, isLoading, deleteWorld } = useWorlds(addToast);
+	const { data: worlds = [], isLoading } = useWorldsQuery();
+	const [deleteWorld] = useDeleteWorldMutation();
 	const [deleteTarget, setDeleteTarget] = useState<World | null>(null);
 
 	const confirmDelete = (world: World) => {

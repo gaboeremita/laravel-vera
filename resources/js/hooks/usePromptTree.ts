@@ -1,12 +1,11 @@
-import { useCallback, useState } from 'react';
+import { useState } from 'react';
 import { parsePromptJson, sectionsOrNull } from '../utils/promptTree.ts';
 import type { PromptSections } from '../utils/promptTree.ts';
-import { reportChange } from '../utils/reportChange.ts';
-import type { AddToast } from './useToast.ts';
 
+/** How a prompt with a save button is saved. `onSave` tells the user how it went. */
 interface PromptSaving {
 	onSave: (sections: PromptSections) => Promise<unknown>;
-	addToast: AddToast;
+	isSaving: boolean;
 }
 
 /** Changes the prompt with a function from promptTree.ts, given the arguments after its tree. */
@@ -34,13 +33,12 @@ export interface PromptTree {
 export default function usePromptTree(initialSections: PromptSections | null, saving: PromptSaving | null = null): PromptTree {
 	const [sections, setSections] = useState(sectionsOrNull(initialSections));
 	const [jsonText, setJsonText] = useState<string | null>(null);
-	const [isSaving, setIsSaving] = useState(false);
 	const isEditingJson = jsonText !== null;
 
-	const replaceSections = useCallback((next: PromptSections | null) => {
+	const replaceSections = (next: PromptSections | null) => {
 		setSections(sectionsOrNull(next));
 		setJsonText(null);
-	}, []);
+	};
 
 	const edit: EditPrompt = (change, ...details) => setSections((tree) => change(tree ?? {}, ...details));
 
@@ -49,8 +47,6 @@ export default function usePromptTree(initialSections: PromptSections | null, sa
 		const parsed = parsePromptJson(text);
 		if (parsed.error === undefined) setSections(parsed.sections);
 	};
-
-	const save = saving && (() => reportChange(saving.addToast, { success: 'Prompt saved', failure: 'Failed to save prompt', setIsBusy: setIsSaving }, () => saving.onSave(sections ?? {})));
 
 	return {
 		sections,
@@ -62,7 +58,7 @@ export default function usePromptTree(initialSections: PromptSections | null, sa
 		editJson,
 		openJson: () => setJsonText(JSON.stringify(sections ?? {}, null, 2)),
 		closeJson: () => setJsonText(null),
-		save,
-		isSaving,
+		save: saving && (() => saving.onSave(sections ?? {})),
+		isSaving: saving?.isSaving ?? false,
 	};
 }

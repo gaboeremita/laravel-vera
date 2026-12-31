@@ -1,24 +1,17 @@
-import { route } from 'ziggy-js';
 import Accordion from '../common/Accordion.tsx';
 import PromptTreeEditor from '../prompts/PromptTreeEditor.tsx';
-import type { DirectMessages } from '../../hooks/useDiscordSettings.ts';
-import usePromptTree from '../../hooks/usePromptTree.ts';
-import type { AddToast } from '../../hooks/useToast.ts';
-import { api, readJson } from '../../utils/api.ts';
+import useDiscordPrompt from '../../hooks/useDiscordPrompt.ts';
+import type { DirectMessages } from '../../store/discord.ts';
 
 interface DiscordDmAccordionProps {
 	dm: DirectMessages;
 	collapsed: boolean;
 	onToggle: () => void;
-	assistantId: number | string;
-	addToast: AddToast;
+	assistantId: number;
 }
 
-export default function DiscordDmAccordion({ dm, collapsed, onToggle, assistantId, addToast }: DiscordDmAccordionProps) {
-	const promptTree = usePromptTree(dm.prompt, {
-		onSave: async (sections) => readJson(await api.put(route('discord.channels.updatePrompt', { assistant: assistantId, channelId: dm.id }), { prompt: sections })),
-		addToast,
-	});
+export default function DiscordDmAccordion({ dm, collapsed, onToggle, assistantId }: DiscordDmAccordionProps) {
+	const promptTree = useDiscordPrompt({ assistantId, place: 'channel', id: dm.id }, dm.prompt);
 
 	return (
 		<Accordion

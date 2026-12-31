@@ -1,4 +1,3 @@
-import { route } from 'ziggy-js';
 import TextAreaField from '../common/fields/TextAreaField.tsx';
 import type { ProviderDetailsProps, ProviderFieldsProps } from './providerTypes.ts';
 import VoicePromptEditor from './VoicePromptEditor.tsx';
@@ -28,7 +27,7 @@ export function VoiceProviderConfiguration({ provider, onUpdate }: ProviderField
 	);
 }
 
-export function VoiceProviderDetails({ provider, providerId, addToast }: ProviderDetailsProps) {
+export function VoiceProviderDetails({ provider, providerId }: ProviderDetailsProps) {
 	return (
 		<>
 			{provider.instructions && (
@@ -40,8 +39,7 @@ export function VoiceProviderDetails({ provider, providerId, addToast }: Provide
 				label="Provider Prompt"
 				hint="injected into voice-mode conversations while this provider is active"
 				prompt={typeof provider.prompt === 'string' ? null : provider.prompt}
-				url={route('voice-providers.update', { provider: providerId })}
-				addToast={addToast}
+				owner={{ providerId }}
 			/>
 		</>
 	);

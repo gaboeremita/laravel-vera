@@ -1,22 +1,16 @@
-import { route } from 'ziggy-js';
 import Accordion from '../common/Accordion.tsx';
 import SelectField from '../common/fields/SelectField.tsx';
 import StatusBadge from '../common/StatusBadge.tsx';
 import PromptTreeEditor from '../prompts/PromptTreeEditor.tsx';
-import type { Guild, GuildChannel, TriggerMode } from '../../hooks/useDiscordSettings.ts';
-import usePromptTree from '../../hooks/usePromptTree.ts';
-import type { AddToast } from '../../hooks/useToast.ts';
-import { api, readJson } from '../../utils/api.ts';
+import useDiscordPrompt from '../../hooks/useDiscordPrompt.ts';
+import { useUpdateChannelTriggerMutation } from '../../store/discord.ts';
+import type { GuildChannel, TriggerMode } from '../../store/discord.ts';
 
 interface DiscordChannelAccordionProps {
 	channel: GuildChannel;
-	guild: Guild;
-	triggerMode: TriggerMode;
 	collapsed: boolean;
 	onToggle: () => void;
-	onTriggerModeChange: (guild: Guild, channel: GuildChannel, triggerMode: TriggerMode) => unknown;
-	assistantId: number | string;
-	addToast: AddToast;
+	assistantId: number;
 }
 
 const TRIGGER_MODES: { value: TriggerMode; label: string }[] = [
@@ -26,20 +20,10 @@ const TRIGGER_MODES: { value: TriggerMode; label: string }[] = [
 	{ value: 'mentioned_by_name', label: 'MENTIONED BY NAME' },
 ];
 
-export default function DiscordChannelAccordion({
-	channel,
-	guild,
-	triggerMode,
-	collapsed,
-	onToggle,
-	onTriggerModeChange,
-	assistantId,
-	addToast,
-}: DiscordChannelAccordionProps) {
-	const promptTree = usePromptTree(channel.prompt, {
-		onSave: async (sections) => readJson(await api.put(route('discord.channels.updatePrompt', { assistant: assistantId, channelId: channel.id }), { prompt: sections })),
-		addToast,
-	});
+export default function DiscordChannelAccordion({ channel, collapsed, onToggle, assistantId }: DiscordChannelAccordionProps) {
+	const promptTree = useDiscordPrompt({ assistantId, place: 'channel', id: channel.id }, channel.prompt);
+	const [updateChannelTrigger] = useUpdateChannelTriggerMutation();
+	const triggerMode = channel.trigger_mode ?? 'off';
 
 	return (
 		<Accordion
@@ -51,7 +35,7 @@ export default function DiscordChannelAccordion({
 				<StatusBadge>{triggerMode}</StatusBadge>
 			) : null}
 		>
-			<SelectField label="Respond" value={triggerMode} onChange={(mode) => onTriggerModeChange(guild, channel, mode)}>
+			<SelectField label="Respond" value={triggerMode} onChange={(mode) => void updateChannelTrigger({ assistantId, channelId: channel.id, triggerMode: mode })}>
 				{TRIGGER_MODES.map((mode) => <option key={mode.value} value={mode.value}>{mode.label}</option>)}
 			</SelectField>
 

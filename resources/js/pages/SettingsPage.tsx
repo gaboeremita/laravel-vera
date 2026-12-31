@@ -1,44 +1,37 @@
 import { useState } from 'react';
 import { useNavigate, useOutletContext } from 'react-router-dom';
-import { useTheme } from '../hooks/useTheme.ts';
-import { hasBrandingChanges, saveBranding, toBrandingForm } from '../utils/branding.ts';
-import { reportChange } from '../utils/reportChange.ts';
+import useFreshAnswer from '../hooks/useFreshAnswer.ts';
+import { useSaveBrandingMutation, useSettingsQuery } from '../store/settings.ts';
+import { hasBrandingChanges, toBrandingForm } from '../utils/branding.ts';
 import BrandingFields from '../components/assistants/BrandingFields.tsx';
 import CheckboxField from '../components/common/fields/CheckboxField.tsx';
 import SelectField from '../components/common/fields/SelectField.tsx';
 import Header from '../components/Header.tsx';
 import { getAssistantMenuItems } from '../utils/assistantMenu.tsx';
-import type { AddToast } from '../hooks/useToast.ts';
 import type { AssistantContext } from '../layouts/AssistantLayout.tsx';
-import type { SavedSettings } from '../utils/branding.ts';
+import type { Settings } from '../store/settings.ts';
 
-interface SettingsFormProps extends SavedSettings {
-	assistantId: number;
-	onSaved: (settings: SavedSettings) => void;
-	addToast: AddToast;
-}
-
-function SettingsForm({ assistantId, branding, streaming, onSaved, addToast }: SettingsFormProps) {
-	const { theme, setTheme, availableThemes } = useTheme();
+function SettingsForm({ assistantId, settings }: { assistantId: number; settings: Settings }) {
+	const { selected_theme: theme, available_themes: availableThemes, streaming, branding } = settings;
+	const [saveBranding, { isLoading: isSaving }] = useSaveBrandingMutation();
 	const [selectedTheme, setSelectedTheme] = useState(theme);
 	const [streamsThinking, setStreamsThinking] = useState(streaming.thinking);
 	const [streamsReplies, setStreamsReplies] = useState(streaming.replies);
 	const [brandingForm, setBrandingForm] = useState(() => toBrandingForm(branding));
-	const [isSaving, setIsSaving] = useState(false);
 
 	const hasStreamingChanges = streamsThinking !== streaming.thinking || streamsReplies !== streaming.replies;
 	const hasChanges = selectedTheme !== theme || hasStreamingChanges || hasBrandingChanges(brandingForm, branding);
 
-	const save = () => reportChange(addToast, { failure: 'Failed to save the settings', setIsBusy: setIsSaving }, async () => {
-		const saved = await saveBranding(assistantId, brandingForm, {
+	const save = async () => {
+		const { data: saved } = await saveBranding({
+			assistantId,
+			form: brandingForm,
 			theme: selectedTheme,
-			'streaming[thinking]': Number(streamsThinking),
-			'streaming[replies]': Number(streamsReplies),
+			streaming: { thinking: streamsThinking, replies: streamsReplies },
+			messages: { failure: 'Failed to save the settings' },
 		});
-		setTheme(selectedTheme);
-		onSaved(saved);
-		setBrandingForm(toBrandingForm(saved.branding));
-	});
+		if (saved) setBrandingForm(toBrandingForm(saved.branding));
+	};
 
 	return (
 		<>
@@ -77,8 +70,10 @@ function SettingsForm({ assistantId, branding, streaming, onSaved, addToast }: S
 }
 
 export default function SettingsPage() {
-	const { assistantId, branding, streaming, setSettings, addToast } = useOutletContext<AssistantContext>();
+	const { assistantId } = useOutletContext<AssistantContext>();
 	const navigate = useNavigate();
+	const { data: settings, ...query } = useSettingsQuery(assistantId);
+	const { isLoading, hasFailed } = useFreshAnswer(query);
 
 	return (
 		<>
@@ -89,11 +84,13 @@ export default function SettingsPage() {
 				<span className="text-fg-2 text-sm tracking-[0.05em]">Settings</span>
 			</Header>
 
-			{branding && streaming ? (
-				<SettingsForm key={assistantId} assistantId={assistantId} branding={branding} streaming={streaming} onSaved={setSettings} addToast={addToast} />
+			{settings && !isLoading && !hasFailed ? (
+				<SettingsForm assistantId={assistantId} settings={settings} />
 			) : (
 				<div className="flex-1 p-5">
-					<span className="text-fg-3 text-sm cursor-effect">Loading...</span>
+					{hasFailed
+						? <p className="text-danger text-sm">The settings couldn't be loaded. Reload the page to try again.</p>
+						: <span className="text-fg-3 text-sm cursor-effect">Loading...</span>}
 				</div>
 			)}
 		</>

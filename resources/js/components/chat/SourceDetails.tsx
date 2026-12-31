@@ -18,9 +18,9 @@ function ProgramRequests({ requests }: { requests: ProgramRequest[] }) {
 
 /** What the assistant was given under an id, as they read it then. `sources` is what SourcesContext holds. */
 export default function SourceDetails({ sources, sourceId }: { sources: Sources; sourceId: string }) {
-	const { loadSource, addToast } = sources;
+	const { loadSource } = sources;
 	const load = useCallback(() => loadSource(sourceId), [loadSource, sourceId]);
-	const { data: source, isLoading } = useServerData<Source | null | undefined>(load, { initial: undefined, failure: 'Could not open the source', addToast });
+	const { data: source, isLoading } = useServerData<Source | null | undefined>(load, { initial: undefined, failure: 'Could not open the source' });
 
 	if (isLoading) return <p className="text-fg-3">Loading…</p>;
 	if (source === null) return <p className="text-danger">Source not found.</p>;

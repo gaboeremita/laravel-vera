@@ -249,29 +249,38 @@ The [data model page](./docs/architecture/03-data-model.md) has the tables and t
 
 `app.tsx` defines the routes, one page component each. Two layouts wrap them:
 
-- **`AuthenticatedLayout`** checks the session, and sends the user to `/login` without one. It keeps the state the pages share through the outlet context: the toasts, the portrait's emotion and pose, and the active assistant. It also listens for finished videos, so the notice reaches any page.
-- **`AssistantLayout`** wraps everything under `/assistants/:assistantId`. It loads the assistant, their conversations and their settings.
+- **`AuthenticatedLayout`** checks the session, and sends the user to `/login` without one. It shows the toasts and the portrait beside every page, and listens for finished videos, so the notice reaches any page.
+- **`AssistantLayout`** wraps everything under `/assistants/:assistantId`. It reads the assistant, their conversations and their settings, and gives what most of its pages need to them through the outlet context.
 
 ### State
 
-State lives in hooks and is passed down through props and the outlet context. There is no global store. The one React context of the app's own is `ThemeContext`, because the theme applies to the whole document.
+The Redux store in `resources/js/store` holds the state that components far apart share:
 
-A hook owns the API calls of its feature and returns the data with the functions that change it. `useConversationChat`, for example, sends messages for both `ChatPage` and `WorldChat`.
+- `toasts` has the messages on screen. Any code shows one by dispatching `toastShown`.
+- `theme` has the current theme and whether it is dark.
+- `portrait` has who the portrait shows, their emotion and pose, and whether a world hides it.
+- `serverApi` caches what the server sends.
+
+All other state lives in hooks and is passed down through props and the outlet context.
+
+The lists, the settings and the forms outside worlds read and change server data through the endpoints of `serverApi`, one file per resource next to it, such as `archives.ts`. A page that opens again shows the cached copy at once and reads it from the server again. A mutation names the tags of what it changed, and everything on screen that shows it reads it again. An edit form keeps its own draft, and `useFreshAnswer` tells its page when the server has answered, so the draft never starts from an old copy.
+
+For the chat and the worlds, a hook owns the API calls of its feature and returns the data with the functions that change it. `useConversationChat`, for example, sends messages for both `ChatPage` and `WorldChat`.
 
 ### Requests
 
 `utils/api.ts` sends every request. `readJson()` returns the body of a successful response, and `ensureOk()` is for responses without a JSON body. Both throw the server's reason when the request fails; the error carries the `status` and, for a validation failure, the `errors` by field.
 
-Two helpers show those failures to the user:
+An endpoint states what the user hears when its request succeeds or fails, and `requestServer` shows it. Two helpers do that for the requests that aren't endpoints:
 
 - `useServerData(load)` loads something for a component, with its loading state.
-- `reportChange(addToast, messages, change)` runs a change the user asked for and shows how it went.
+- `reportChange(messages, change)`, dispatched, runs a change the user asked for and shows how it went.
 
 ### Theme System
 
 `app/Enums/Theme.php` lists the themes. Each has a CSS file in `resources/css/themes/` that sets colors (`--chart-1` to `--chart-8` are the series of a chart, starting from its accent; a chart with more series continues with darker and lighter shades of them, and a funnel or a treemap without groups fades the first one), fonts, radii and shadows under `[data-theme="<value>"]`. Spacing and layout are in `base.css`, so changing the theme never moves anything.
 
-`AssistantLayout` reads the assistant's theme from the settings and gives it to `ThemeContext`, which sets `data-theme` on `<html>`. The settings response lists the themes from the enum, so a new case appears on the Settings page by itself. A region of a world has a theme of its own (see [World Theme](#world-theme)).
+`AssistantLayout` reads the assistant's theme from the settings and dispatches `changeTheme`, which sets `data-theme` on `<html>` and records the theme in the store. The settings response lists the themes from the enum, so a new case appears on the Settings page by itself. A region of a world has a theme of its own (see [World Theme](#world-theme)).
 
 ### Provider Pages
 
@@ -294,7 +303,7 @@ A prompt is a tree of sections. `promptTree.ts` holds the functions that change 
 
 ### Portrait
 
-`Portrait` shows the active assistant. An image assistant shows the picture or video of the current emotion. A 3D avatar assistant shows their VRM model in `VrmAvatar`, playing the current pose. Between poses the `default` one repeats. In the chat, `thinking` repeats while the assistant works on a reply, and `talk` while its text arrives or it is read aloud.
+`ActivePortrait` reads from the store who the portrait shows and what they are doing, and gives it to `Portrait`. An image assistant shows the picture or video of the current emotion. A 3D avatar assistant shows their VRM model in `VrmAvatar`, playing the current pose. Between poses the `default` one repeats. In the chat, `thinking` repeats while the assistant works on a reply, and `talk` while its text arrives or it is read aloud.
 
 ### Live Updates
 

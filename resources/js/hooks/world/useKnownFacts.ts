@@ -2,7 +2,8 @@ import { useCallback, useEffect, useState } from 'react';
 import { route } from 'ziggy-js';
 import type { KnownFact } from '../../types/world.ts';
 import { api, readJson } from '../../utils/api.ts';
-import type { AddToast } from '../useToast.ts';
+import { useAppDispatch } from '../../store/hooks.ts';
+import { toastShown } from '../../store/toasts.ts';
 
 interface KnownFacts {
 	knownFacts: KnownFact[];
@@ -11,7 +12,8 @@ interface KnownFacts {
 }
 
 /** The facts the player knows in a session. Any response carrying `learnedFacts` is passed to applyLearnedFacts, which toasts each new one. */
-export default function useKnownFacts(worldId: number | string, sessionId: number | string | null, addToast: AddToast): KnownFacts {
+export default function useKnownFacts(worldId: number | string, sessionId: number | string | null): KnownFacts {
+	const dispatch = useAppDispatch();
 	const [knownFacts, setKnownFacts] = useState<KnownFact[]>([]);
 
 	useEffect(() => {
@@ -22,20 +24,20 @@ export default function useKnownFacts(worldId: number | string, sessionId: numbe
 				const loaded = await readJson<KnownFact[]>(await api.get(route('worlds.sessions.known-facts.index', { world: worldId, session: sessionId })));
 				if (!cancelled) setKnownFacts(loaded);
 			} catch {
-				addToast('Failed to load what you have learned', 'error');
+				dispatch(toastShown('Failed to load what you have learned', 'error'));
 			}
 		};
 		void load();
 		return () => {
 			cancelled = true;
 		};
-	}, [worldId, sessionId, addToast]);
+	}, [worldId, sessionId, dispatch]);
 
 	const applyLearnedFacts = useCallback((learnedFacts: KnownFact[] | null | undefined) => {
 		if (!learnedFacts?.length) return;
-		learnedFacts.forEach((fact) => addToast(`You learned something: ${fact.topic}`, 'info'));
+		learnedFacts.forEach((fact) => dispatch(toastShown(`You learned something: ${fact.topic}`, 'info')));
 		setKnownFacts((current) => [...learnedFacts, ...current.filter((fact) => !learnedFacts.some((learned) => learned.factId === fact.factId))]);
-	}, [addToast]);
+	}, [dispatch]);
 
 	const forgetFact = useCallback((factId: number) => setKnownFacts((current) => current.filter((fact) => fact.factId !== factId)), []);
 

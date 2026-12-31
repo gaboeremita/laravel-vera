@@ -1,7 +1,6 @@
 import type { ReactNode } from 'react';
 import { AnimatePresence } from 'framer-motion';
 import type { EditedModel, EditedProvider } from '../../hooks/useProviders.ts';
-import type { AddToast } from '../../hooks/useToast.ts';
 import Accordion from '../common/Accordion.tsx';
 import CollapsibleSection from '../common/CollapsibleSection.tsx';
 import { SaveButton } from '../common/FormButtons.tsx';
@@ -17,7 +16,6 @@ interface ProviderAccordionProps {
 	onDelete: () => void;
 	onAddModel: () => void;
 	renderModel: (model: EditedModel) => ReactNode;
-	addToast: AddToast;
 }
 
 /**
@@ -25,7 +23,7 @@ interface ProviderAccordionProps {
  * `type`: the extra configuration fields, the details shown above the models
  * and the accordion each model uses.
  */
-export default function ProviderAccordion({ type, provider, onUpdate, onSave, onDelete, onAddModel, renderModel, addToast }: ProviderAccordionProps) {
+export default function ProviderAccordion({ type, provider, onUpdate, onSave, onDelete, onAddModel, renderModel }: ProviderAccordionProps) {
 	const { ConfigurationFields, Details } = type;
 
 	return (
@@ -58,7 +56,7 @@ export default function ProviderAccordion({ type, provider, onUpdate, onSave, on
 				</div>
 			</CollapsibleSection>
 
-			{Details && provider.id && <Details provider={provider} providerId={provider.id} addToast={addToast} />}
+			{Details && provider.id && <Details provider={provider} providerId={provider.id} />}
 
 			<div className="text-line-1 text-[0.7rem]">
 				─────────────────────────────────

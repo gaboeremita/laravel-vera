@@ -3,7 +3,6 @@ import { route } from 'ziggy-js';
 import type { CurrentWorld, Point, Resident, ResidentExpression, ResidentPose, ResidentState, Zone } from '../../types/world.ts';
 import { api, readJson } from '../../utils/api.ts';
 import { failureReason } from '../../utils/reportChange.ts';
-import type { AddToast } from '../useToast.ts';
 import type { CreatorMenuState } from './useCreatorMenu.ts';
 import type { LiveWorld } from './useLiveWorld.ts';
 import type { ResidentChat } from './useResidentChat.ts';
@@ -14,6 +13,8 @@ import { busyOthers } from '../../components/world/residents/busyResidents.ts';
 import { homeState } from '../../components/world/residents/residentHome.ts';
 import { zoneAt } from '../../components/world/navigation/worldLocation.ts';
 import { zoneLanding } from '../../components/world/navigation/zoneLanding.ts';
+import { useAppDispatch } from '../../store/hooks.ts';
+import { toastShown } from '../../store/toasts.ts';
 
 const SUMMON_SIDE_METERS = 1;
 
@@ -81,7 +82,6 @@ interface CreatorResidentsOptions {
 	creator: CreatorMenuState;
 	setResidentState: (residentId: number, state: ResidentState | null) => void;
 	setFrozen: (residentId: number, frozen: boolean) => void;
-	addToast: AddToast;
 }
 
 export interface CreatorResidents {
@@ -117,7 +117,8 @@ const standingState = (regionId: number | null, position: Point, facing: number)
  * and who they talk to. Each one is sent to the server, shown in the world,
  * and answered by the resident in their own words.
  */
-export default function useCreatorResidents({ worldId, sessionId, world, live, talks, chat, creator, setResidentState, setFrozen, addToast }: CreatorResidentsOptions): CreatorResidents {
+export default function useCreatorResidents({ worldId, sessionId, world, live, talks, chat, creator, setResidentState, setFrozen }: CreatorResidentsOptions): CreatorResidents {
+	const dispatch = useAppDispatch();
 	const { playerView, playerState, residentPositions, residentCommands, occupiedSpots, navigation, getFollowTarget, getResidentPosition } = live;
 	const regionId = world?.regionId ?? null;
 	const layout = world?.layout;
@@ -147,7 +148,7 @@ export default function useCreatorResidents({ worldId, sessionId, world, live, t
 			await talks.speak(resident.id, line, kind === 'posed' || kind === 'walked' ? null : expression?.pose ?? null, { toUser: true });
 		} catch (error) {
 			console.error(`[useCreatorResidents] ${resident.assistant.name} could not react to what the creator did`, error);
-			addToast(`${resident.assistant.name} couldn't react to what you did (${failureReason(error, 'unknown error')})`, 'error');
+			dispatch(toastShown(`${resident.assistant.name} couldn't react to what you did (${failureReason(error, 'unknown error')})`, 'error'));
 		}
 	};
 	const react = (resident: Resident, kind: CreatorMove, details?: MoveDetails) => { void sayReaction(resident, kind, details); };
@@ -158,7 +159,7 @@ export default function useCreatorResidents({ worldId, sessionId, world, live, t
 	};
 	const commandsOf = (resident: Resident): ResidentCommands | null => {
 		const commands = residentCommands.current.get(resident.id);
-		if (!commands) addToast(`${resident.assistant.name} has no body loaded to move`, 'error');
+		if (!commands) dispatch(toastShown(`${resident.assistant.name} has no body loaded to move`, 'error'));
 		return commands ?? null;
 	};
 	const showArrival = (resident: Resident, position: Point, facing: number) => {
@@ -188,7 +189,7 @@ export default function useCreatorResidents({ worldId, sessionId, world, live, t
 		const isHere = toRegionId === regionId;
 		const position = isHere ? zoneLanding(layout, zoneId, navigation.current) : null;
 		if (isHere && !position) {
-			addToast('This zone has nowhere to stand', 'error');
+			dispatch(toastShown('This zone has nowhere to stand', 'error'));
 			return false;
 		}
 		interrupt(resident);
@@ -227,7 +228,7 @@ export default function useCreatorResidents({ worldId, sessionId, world, live, t
 			await readJson(await api.post(route('worlds.sessions.residents.observations.store', { world: worldId, session: sessionId, resident: resident.id }), { line: `*Something moves me to go talk to ${other.assistant.name}*` }));
 		} catch (error) {
 			console.error(`[useCreatorResidents] could not note that ${resident.assistant.name} went to talk to ${other.assistant.name}`, error);
-			addToast(`Could not note that ${resident.assistant.name} went to talk to ${other.assistant.name} (${failureReason(error, 'unknown error')})`, 'error');
+			dispatch(toastShown(`Could not note that ${resident.assistant.name} went to talk to ${other.assistant.name} (${failureReason(error, 'unknown error')})`, 'error'));
 		}
 	};
 
@@ -235,7 +236,7 @@ export default function useCreatorResidents({ worldId, sessionId, world, live, t
 		const commands = residentCommands.current.get(resident.id);
 		if (!commands || talkingTo.current.has(resident.id)) return;
 		if (!talks.claim(resident.id, other.id)) {
-			addToast(`${other.assistant.name} is busy`, 'error');
+			dispatch(toastShown(`${other.assistant.name} is busy`, 'error'));
 			return;
 		}
 		talkingTo.current.set(resident.id, other.assistant.name);
@@ -263,7 +264,7 @@ export default function useCreatorResidents({ worldId, sessionId, world, live, t
 		});
 		talkingTo.current.delete(resident.id);
 		if (result.outcome !== 'completed') talks.think(resident.id, null);
-		if (result.outcome === 'failed' && !openingFailed) addToast(`${resident.assistant.name} couldn't talk to ${other.assistant.name}: ${result.reason}`, 'error');
+		if (result.outcome === 'failed' && !openingFailed) dispatch(toastShown(`${resident.assistant.name} couldn't talk to ${other.assistant.name}: ${result.reason}`, 'error'));
 	};
 
 	const walkTo = async (resident: Resident, zone: Zone) => {
@@ -281,11 +282,11 @@ export default function useCreatorResidents({ worldId, sessionId, world, live, t
 		walking.current.delete(resident.id);
 		letGo(resident.id);
 		talks.think(resident.id, null);
-		if (result.outcome === 'failed') addToast(`${resident.assistant.name} couldn't go to ${zone.name}: ${result.reason}`, 'error');
+		if (result.outcome === 'failed') dispatch(toastShown(`${resident.assistant.name} couldn't go to ${zone.name}: ${result.reason}`, 'error'));
 	};
 
 	const strikePose = (resident: Resident, pose: StruckPose) => {
-		addToast(`${resident.assistant.name} plays ${pose.name} (${pose.posture})`, 'info');
+		dispatch(toastShown(`${resident.assistant.name} plays ${pose.name} (${pose.posture})`, 'info'));
 		void residentCommands.current.get(resident.id)?.pose(pose.name, pose.posture);
 		react(resident, 'posed', { pose: { name: pose.name, posture: pose.posture } });
 	};

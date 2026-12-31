@@ -1,12 +1,12 @@
 import { useCallback, useEffect, useState } from 'react';
 import type { Dispatch, SetStateAction } from 'react';
 import { failureReason, reportChange } from '../utils/reportChange.ts';
-import type { AddToast } from './useToast.ts';
+import { useAppDispatch } from '../store/hooks.ts';
+import { toastShown } from '../store/toasts.ts';
 
 interface ServerDataOptions<Data> {
 	initial: Data;
 	failure: string;
-	addToast: AddToast;
 	version?: number;
 }
 
@@ -23,7 +23,8 @@ interface ServerData<Data> {
  * the component or wraps it in useCallback. A failure is shown to the user and
  * leaves what was there.
  */
-export default function useServerData<Data>(load: () => Promise<Data>, { initial, failure, addToast, version = 0 }: ServerDataOptions<Data>): ServerData<Data> {
+export default function useServerData<Data>(load: () => Promise<Data>, { initial, failure, version = 0 }: ServerDataOptions<Data>): ServerData<Data> {
+	const dispatch = useAppDispatch();
 	const [data, setData] = useState(initial);
 	const [isLoading, setIsLoading] = useState(true);
 
@@ -34,16 +35,16 @@ export default function useServerData<Data>(load: () => Promise<Data>, { initial
 				const loaded = await load();
 				if (isCurrent) setData(loaded);
 			} catch (error) {
-				if (isCurrent) addToast(failureReason(error, failure), 'error');
+				if (isCurrent) dispatch(toastShown(failureReason(error, failure), 'error'));
 			} finally {
 				if (isCurrent) setIsLoading(false);
 			}
 		};
 		void loadData();
 		return () => { isCurrent = false; };
-	}, [load, failure, addToast, version]);
+	}, [load, failure, dispatch, version]);
 
-	const reload = useCallback(() => reportChange(addToast, { failure }, async () => { setData(await load()); }), [load, failure, addToast]);
+	const reload = useCallback(() => dispatch(reportChange({ failure }, async () => { setData(await load()); })), [load, failure, dispatch]);
 
 	return { data, setData, isLoading, reload };
 }

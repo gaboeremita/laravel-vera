@@ -13,7 +13,8 @@ import UnlimitedAmountInput from '../inventory/UnlimitedAmountInput.tsx';
 import { FieldErrors } from '../quests/RubricEditor.tsx';
 import { ACTIVITY_CONDITION_TYPES } from '../../../utils/world/questConditionTypes.ts';
 import { FIELD_INPUT, FIELD_LABEL } from '../../../utils/formFieldStyles.ts';
-import type { AddToast } from '../../../hooks/useToast.ts';
+import { useAppDispatch } from '../../../store/hooks.ts';
+import { toastShown } from '../../../store/toasts.ts';
 import type { QuestOptions } from '../../../hooks/world/useQuestOptions.ts';
 import type { Activity, ActivityResponse, ActivityTerms, FactChoice, Item, Resident, ResponseEffect } from '../../../types/world.ts';
 import type { ConditionContext } from '../quests/ConditionBuilder.tsx';
@@ -54,7 +55,6 @@ interface ActivityTermsEditorProps {
 	residents?: Resident[];
 	options: QuestOptions;
 	onSaved: () => Promise<unknown>;
-	addToast: AddToast;
 }
 
 const HINT = 'normal-case text-fg-3';
@@ -159,7 +159,8 @@ function ResponseEditor({ response, index, count, onChange, onMove, onRemove, op
  * What happens when the player uses one activity of an object: the first
  * response whose condition is met runs its effects.
  */
-export default function ActivityTermsEditor({ worldId, regionId, objectId, activity, terms, items, facts = [], residents = [], options, onSaved, addToast }: ActivityTermsEditorProps) {
+export default function ActivityTermsEditor({ worldId, regionId, objectId, activity, terms, items, facts = [], residents = [], options, onSaved }: ActivityTermsEditorProps) {
+	const dispatch = useAppDispatch();
 	const [collapsed, setCollapsed] = useState(true);
 	const [draft, setDraft] = useState(toDraft(terms));
 	const [previous, setPrevious] = useState(terms);
@@ -186,20 +187,20 @@ export default function ActivityTermsEditor({ worldId, regionId, objectId, activ
 		try {
 			await ensureOk(await api.put(route('worlds.regions.activity-terms.update', params), draft));
 			setErrors({});
-			addToast(`${activity.name} saved`, 'success');
+			dispatch(toastShown(`${activity.name} saved`, 'success'));
 			await onSaved();
 		} catch (error) {
 			setErrors(errorFields(error) ?? {});
-			addToast(failureReason(error, 'Unable to save the responses'), 'error');
+			dispatch(toastShown(failureReason(error, 'Unable to save the responses'), 'error'));
 		} finally {
 			setIsSaving(false);
 		}
 	};
 
-	const clear = () => reportChange(addToast, { success: `${activity.name} is free again`, failure: 'Unable to clear the responses' }, async () => {
+	const clear = () => dispatch(reportChange({ success: `${activity.name} is free again`, failure: 'Unable to clear the responses' }, async () => {
 		await ensureOk(await api.delete(route('worlds.regions.activity-terms.destroy', params)));
 		await onSaved();
-	});
+	}));
 
 	return (
 		<Accordion

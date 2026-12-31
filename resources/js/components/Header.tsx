@@ -3,7 +3,7 @@ import type { ReactNode } from 'react';
 import { AnimatePresence, motion } from 'framer-motion';
 import { ArrowLeft, Menu, Settings } from 'lucide-react';
 import { useLocation, useNavigate, useOutletContext } from 'react-router-dom';
-import { useTheme } from '../hooks/useTheme.ts';
+import { useAppSelector } from '../store/hooks.ts';
 import type { AssistantMenuItem } from '../utils/assistantMenu.tsx';
 import { headerLogoUrl } from '../utils/branding.ts';
 import type { Branding } from '../utils/branding.ts';
@@ -108,7 +108,7 @@ function HeaderMenu({ items }: { items: AssistantMenuItem[] }) {
 }
 
 function BrandMark({ branding }: { branding: Branding }) {
-	const { isDark } = useTheme();
+	const isDark = useAppSelector((state) => state.theme.isDark);
 	const logoUrl = headerLogoUrl(branding.logos, isDark);
 
 	if (logoUrl) return <img src={logoUrl} alt={branding.name ?? 'Company logo'} className="h-6 w-auto max-w-40 shrink-0 object-contain" />;

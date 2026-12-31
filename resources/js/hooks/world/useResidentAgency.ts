@@ -3,7 +3,6 @@ import { route } from 'ziggy-js';
 import type { ActionResult, RegionLayout, Resident, ResidentAction } from '../../types/world.ts';
 import { api, errorStatus, readJson } from '../../utils/api.ts';
 import { failureReason } from '../../utils/reportChange.ts';
-import type { AddToast } from '../useToast.ts';
 import type { LiveWorld } from './useLiveWorld.ts';
 import type { ResidentTalks } from './useResidentTalks.ts';
 import type { ActivityEntry } from '../../components/world/activities/activityLog.ts';
@@ -13,6 +12,8 @@ import { finishActivity, planStepEntry, startActivity } from '../../components/w
 import { idleWait } from '../../components/world/residents/residentMotion.ts';
 import { onSameFloor } from '../../components/world/navigation/worldLocation.ts';
 import { decisionPace, isFar, isIdle } from '../../components/world/residents/residentDetail.ts';
+import { useAppDispatch } from '../../store/hooks.ts';
+import { toastShown } from '../../store/toasts.ts';
 
 const STAGGER_MS = 2000;
 const RECHECK_MS = 5000;
@@ -40,7 +41,6 @@ interface ResidentAgencyOptions {
 	chatResidentId: number | null;
 	live: LiveWorld;
 	talks: ResidentTalks;
-	addToast: AddToast;
 	frozenResidentIds?: number[];
 }
 
@@ -53,11 +53,12 @@ interface ResidentAgencyOptions {
  * user or more than 60 m from them, while the world is paused or the page is
  * hidden, and after five minutes with no input from the user.
  */
-export function useResidentAgency({ enabled, paused, worldId, sessionId, residents, regionId, layout, chatResidentId, live, talks, addToast, frozenResidentIds = NO_FROZEN }: ResidentAgencyOptions): void {
+export function useResidentAgency({ enabled, paused, worldId, sessionId, residents, regionId, layout, chatResidentId, live, talks, frozenResidentIds = NO_FROZEN }: ResidentAgencyOptions): void {
+	const dispatch = useAppDispatch();
 	const { residentCommands, occupiedSpots, getPositions, getFollowTarget, getResidentPosition } = live;
 	const chatResidentRef = useRef(chatResidentId);
 	const runningRef = useRef(new Map<number, number>());
-	const current = { paused, frozenResidentIds, residents, regionId, layout, describeFor: live.describeFor, talks, addToast };
+	const current = { paused, frozenResidentIds, residents, regionId, layout, describeFor: live.describeFor, talks };
 	const latestRef = useRef(current);
 
 	useEffect(() => {
@@ -159,7 +160,7 @@ export function useResidentAgency({ enabled, paused, worldId, sessionId, residen
 					outcome = await decide(resident.id);
 				} catch (error) {
 					console.error(`[useResidentAgency] ${resident.assistant.name} could not decide what to do`, error);
-					latest().addToast(`${resident.assistant.name} couldn't decide what to do: ${failureReason(error, 'unknown error')}`, 'error');
+					dispatch(toastShown(`${resident.assistant.name} couldn't decide what to do: ${failureReason(error, 'unknown error')}`, 'error'));
 					wait = idleWait('standing', Math.random, paceNow());
 					continue;
 				}
@@ -209,7 +210,7 @@ export function useResidentAgency({ enabled, paused, worldId, sessionId, residen
 				latest().talks.think(resident.id, null);
 				if (result.outcome === 'failed' && ![USER_BUSY, RESIDENT_BUSY, OUTSIDE_AREA].includes(result.reason ?? '')) {
 					console.error(`[useResidentAgency] ${resident.assistant.name}'s step failed: ${result.reason}`);
-					latest().addToast(`${resident.assistant.name} couldn't do what they chose: ${result.reason}`, 'error');
+					dispatch(toastShown(`${resident.assistant.name} couldn't do what they chose: ${result.reason}`, 'error'));
 				}
 				await reportOutcome(resident.id, decision.activityId, result);
 				wait = decision.action?.verb === 'plan' && result.outcome === 'failed' ? RATE_LIMITED_WAIT_MS : idleWait(commands.posture(), Math.random, paceNow());
@@ -232,5 +233,5 @@ export function useResidentAgency({ enabled, paused, worldId, sessionId, residen
 			for (const timer of timers) clearTimeout(timer);
 			for (const residentId of running.keys()) void commandsByResident.get(residentId)?.stop();
 		};
-	}, [enabled, worldId, sessionId, autonomousIds, residentCommands, occupiedSpots, getPositions, getFollowTarget, getResidentPosition]);
+	}, [enabled, worldId, sessionId, autonomousIds, residentCommands, occupiedSpots, getPositions, getFollowTarget, getResidentPosition, dispatch]);
 }

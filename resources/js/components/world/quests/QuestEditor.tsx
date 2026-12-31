@@ -11,7 +11,8 @@ import RubricEditor, { FieldErrors } from './RubricEditor.tsx';
 import Toggle from '../../common/fields/Toggle.tsx';
 import { FIELD_INPUT, FIELD_LABEL } from '../../../utils/formFieldStyles.ts';
 import { isFields } from '../navigation/zoneAccess.ts';
-import type { AddToast } from '../../../hooks/useToast.ts';
+import { useAppDispatch } from '../../../store/hooks.ts';
+import { toastShown } from '../../../store/toasts.ts';
 import type { QuestOptions } from '../../../hooks/world/useQuestOptions.ts';
 import type { Campaign, Quest, QuestBeat, QuestDefinition, QuestRequirement, QuestStart, RewardDefinition } from '../../../types/quests.ts';
 import type { Condition } from '../../../types/world.ts';
@@ -68,7 +69,6 @@ interface QuestEditorProps {
 	campaigns?: Campaign[];
 	onSaved: (quest: Quest) => Promise<unknown>;
 	onCancel?: () => void;
-	addToast: AddToast;
 }
 
 const EDITING_MODES = ['form', 'json'] as const;
@@ -248,7 +248,8 @@ function OfferConditions({ start, onChange, options, context, errorsAt }: OfferC
  * Writes one quest, in a form or as raw JSON. The server checks the
  * definition against the world and answers with problems by path.
  */
-export default function QuestEditor({ worldId, quest, options, campaigns = [], onSaved, onCancel, addToast }: QuestEditorProps) {
+export default function QuestEditor({ worldId, quest, options, campaigns = [], onSaved, onCancel }: QuestEditorProps) {
+	const dispatch = useAppDispatch();
 	const [draft, setDraft] = useState(() => toDraft(quest));
 	const [previous, setPrevious] = useState(quest);
 	const [mode, setMode] = useState<EditingMode>('form');
@@ -319,12 +320,12 @@ export default function QuestEditor({ worldId, quest, options, campaigns = [], o
 				: await api.post(route('worlds.quests.store', { world: worldId }), payload));
 			setErrors({});
 			setWarnings(body.warnings ?? []);
-			addToast(`${body.quest.title} saved`, 'success');
+			dispatch(toastShown(`${body.quest.title} saved`, 'success'));
 			await onSaved(body.quest);
 		} catch (error) {
 			const messages = errorFields(error);
 			setErrors(messages ?? {});
-			addToast(messages ? 'The quest has problems; they are shown on the fields.' : failureReason(error, 'Failed to save the quest'), 'error');
+			dispatch(toastShown(messages ? 'The quest has problems; they are shown on the fields.' : failureReason(error, 'Failed to save the quest'), 'error'));
 		} finally {
 			setIsSaving(false);
 		}

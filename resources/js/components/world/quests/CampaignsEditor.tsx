@@ -8,7 +8,8 @@ import { DeleteConfirmation } from '../../common/ConfirmationModal.tsx';
 import { FormActions } from '../../common/FormButtons.tsx';
 import RubricEditor, { FieldErrors } from './RubricEditor.tsx';
 import { FIELD_INPUT, FIELD_LABEL } from '../../../utils/formFieldStyles.ts';
-import type { AddToast } from '../../../hooks/useToast.ts';
+import { useAppDispatch } from '../../../store/hooks.ts';
+import { toastShown } from '../../../store/toasts.ts';
 import type { Campaign, CampaignDefinition, Quest } from '../../../types/quests.ts';
 import type { ErrorsAt } from './RubricEditor.tsx';
 
@@ -22,7 +23,6 @@ interface CampaignFieldsProps {
 	quests: Quest[];
 	onSaved: () => Promise<unknown>;
 	onCancel?: () => void;
-	addToast: AddToast;
 }
 
 interface CampaignRowProps {
@@ -30,7 +30,6 @@ interface CampaignRowProps {
 	campaign: Campaign;
 	quests: Quest[];
 	onChanged: () => Promise<unknown>;
-	addToast: AddToast;
 }
 
 interface CampaignsEditorProps {
@@ -38,7 +37,6 @@ interface CampaignsEditorProps {
 	campaigns: Campaign[];
 	quests: Quest[];
 	onChanged: () => Promise<unknown>;
-	addToast: AddToast;
 }
 
 const NEW_CAMPAIGN: CampaignDraft = { key: '', title: '', definition: { description: '', rubric: { guidance: '', dimensions: [{ name: '', description: '' }], tiers: [] } }, questIds: [] };
@@ -47,7 +45,8 @@ function toDraft(campaign: Campaign | null): CampaignDraft {
 	return campaign ? { key: campaign.key, title: campaign.title, definition: { ...NEW_CAMPAIGN.definition, ...campaign.definition }, questIds: campaign.questIds } : NEW_CAMPAIGN;
 }
 
-function CampaignFields({ worldId, campaign, quests, onSaved, onCancel, addToast }: CampaignFieldsProps) {
+function CampaignFields({ worldId, campaign, quests, onSaved, onCancel }: CampaignFieldsProps) {
+	const dispatch = useAppDispatch();
 	const [draft, setDraft] = useState(() => toDraft(campaign));
 	const [previous, setPrevious] = useState(campaign);
 	const [errors, setErrors] = useState<FieldMessages>({});
@@ -75,11 +74,11 @@ function CampaignFields({ worldId, campaign, quests, onSaved, onCancel, addToast
 				? await api.patch(route('worlds.campaigns.update', { world: worldId, campaign: campaign.id }), payload)
 				: await api.post(route('worlds.campaigns.store', { world: worldId }), payload));
 			setErrors({});
-			addToast(`${saved.title} saved`, 'success');
+			dispatch(toastShown(`${saved.title} saved`, 'success'));
 			await onSaved();
 		} catch (error) {
 			setErrors(errorFields(error) ?? {});
-			addToast(failureReason(error, 'Failed to save the campaign'), 'error');
+			dispatch(toastShown(failureReason(error, 'Failed to save the campaign'), 'error'));
 		} finally {
 			setIsSaving(false);
 		}
@@ -126,15 +125,16 @@ function CampaignFields({ worldId, campaign, quests, onSaved, onCancel, addToast
 	);
 }
 
-function CampaignRow({ worldId, campaign, quests, onChanged, addToast }: CampaignRowProps) {
+function CampaignRow({ worldId, campaign, quests, onChanged }: CampaignRowProps) {
+	const dispatch = useAppDispatch();
 	const [collapsed, setCollapsed] = useState(true);
 	const [confirmingDelete, setConfirmingDelete] = useState(false);
 
-	const remove = () => reportChange(addToast, { success: `${campaign.title} deleted`, failure: 'Failed to delete the campaign' }, async () => {
+	const remove = () => dispatch(reportChange({ success: `${campaign.title} deleted`, failure: 'Failed to delete the campaign' }, async () => {
 		setConfirmingDelete(false);
 		await ensureOk(await api.delete(route('worlds.campaigns.destroy', { world: worldId, campaign: campaign.id })));
 		await onChanged();
-	});
+	}));
 
 	return (
 		<Accordion
@@ -144,7 +144,7 @@ function CampaignRow({ worldId, campaign, quests, onChanged, addToast }: Campaig
 			onDelete={() => setConfirmingDelete(true)}
 			badge={<span className="text-[0.6rem] tracking-[0.1em] border border-line-1 text-fg-3 px-1.5 py-0.5">{campaign.questIds.length} QUEST{campaign.questIds.length === 1 ? '' : 'S'}</span>}
 		>
-			<CampaignFields worldId={worldId} campaign={campaign} quests={quests} onSaved={onChanged} addToast={addToast} />
+			<CampaignFields worldId={worldId} campaign={campaign} quests={quests} onSaved={onChanged} />
 			{confirmingDelete && (
 				<DeleteConfirmation
 					title="Delete campaign"
@@ -157,7 +157,7 @@ function CampaignRow({ worldId, campaign, quests, onChanged, addToast }: Campaig
 	);
 }
 
-export default function CampaignsEditor({ worldId, campaigns, quests, onChanged, addToast }: CampaignsEditorProps) {
+export default function CampaignsEditor({ worldId, campaigns, quests, onChanged }: CampaignsEditorProps) {
 	const [collapsed, setCollapsed] = useState(true);
 	const [adding, setAdding] = useState(false);
 
@@ -171,12 +171,12 @@ export default function CampaignsEditor({ worldId, campaigns, quests, onChanged,
 					</div>
 				)}
 				{campaigns.map((campaign) => (
-					<CampaignRow key={campaign.id} worldId={worldId} campaign={campaign} quests={quests} onChanged={onChanged} addToast={addToast} />
+					<CampaignRow key={campaign.id} worldId={worldId} campaign={campaign} quests={quests} onChanged={onChanged} />
 				))}
 				{adding ? (
 					<div className="border border-accent/40 bg-accent/5 p-4 space-y-3 hud-enter-fade">
 						<p className="text-accent text-[0.65rem] tracking-[0.15em]">NEW CAMPAIGN</p>
-						<CampaignFields worldId={worldId} campaign={null} quests={quests} onCancel={() => setAdding(false)} onSaved={async () => { setAdding(false); await onChanged(); }} addToast={addToast} />
+						<CampaignFields worldId={worldId} campaign={null} quests={quests} onCancel={() => setAdding(false)} onSaved={async () => { setAdding(false); await onChanged(); }} />
 					</div>
 				) : (
 					<button type="button" onClick={() => setAdding(true)} className="w-full border border-dashed border-line-1 px-3 py-2 text-[0.7rem] tracking-[0.1em] text-fg-3 hover:text-accent hover:border-accent/50 transition-colors cursor-pointer">

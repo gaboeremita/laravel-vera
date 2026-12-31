@@ -19,7 +19,8 @@ import UnlimitedAmountInput from './UnlimitedAmountInput.tsx';
 import { ImageUploadField } from '../../common/fields/UploadFields.tsx';
 import SoundUploadField from './SoundUploadField.tsx';
 import { FIELD_LABEL } from '../../../utils/formFieldStyles.ts';
-import type { AddToast } from '../../../hooks/useToast.ts';
+import { useAppDispatch } from '../../../store/hooks.ts';
+import { toastShown } from '../../../store/toasts.ts';
 import type { ArchiveEntryChoice } from '../../../hooks/world/useWorldInventoryConfig.ts';
 import type { FactChoice, Item, Resident } from '../../../types/world.ts';
 
@@ -48,21 +49,18 @@ interface ItemRowProps extends ItemLinks {
 	worldId: number;
 	item: Item;
 	onChanged: () => Promise<unknown>;
-	addToast: AddToast;
 }
 
 interface NewItemProps extends ItemLinks {
 	worldId: number;
 	onCreated: () => Promise<unknown>;
 	onCancel: () => void;
-	addToast: AddToast;
 }
 
 interface ItemsEditorProps extends Partial<ItemLinks> {
 	worldId: number;
 	items: Item[];
 	onItemsChange: () => Promise<unknown>;
-	addToast: AddToast;
 }
 
 /** A file to upload once the item exists. */
@@ -158,7 +156,8 @@ function ItemFields({ draft, setDraft, items, facts, archiveEntries, residents, 
 	);
 }
 
-function ItemRow({ worldId, item, items, facts, archiveEntries, residents, onChanged, addToast }: ItemRowProps) {
+function ItemRow({ worldId, item, items, facts, archiveEntries, residents, onChanged }: ItemRowProps) {
+	const dispatch = useAppDispatch();
 	const [collapsed, setCollapsed] = useState(true);
 	const [draft, setDraft] = useState(toDraft(item));
 	const [previous, setPrevious] = useState(item);
@@ -177,10 +176,10 @@ function ItemRow({ worldId, item, items, facts, archiveEntries, residents, onCha
 	const dirty = JSON.stringify(toPayload(draft)) !== JSON.stringify(toPayload(toDraft(item)));
 
 	const itemUrl = (action: 'update' | 'destroy' | 'sound.destroy') => route(`worlds.items.${action}`, { world: worldId, item: item.id });
-	const change = (messages: Parameters<typeof reportChange>[1], send: () => Promise<void>) => reportChange(addToast, messages, async () => {
+	const change = (messages: Parameters<typeof reportChange>[0], send: () => Promise<void>) => dispatch(reportChange(messages, async () => {
 		await send();
 		await onChanged();
-	});
+	}));
 
 	const save = () => change({ success: 'Item saved', failure: 'Failed to save item', setIsBusy: setIsSaving }, async () => ensureOk(await api.patch(itemUrl('update'), toPayload(draft))));
 	const remove = () => change({ success: `${item.name} deleted`, failure: 'Failed to delete item' }, async () => {
@@ -207,7 +206,7 @@ function ItemRow({ worldId, item, items, facts, archiveEntries, residents, onCha
 			<div className="flex gap-5 items-start">
 				<div className="space-y-4">
 					<ImageUploadField label="Image" hint="optional, shown in inventories" previewUrl={item.cardImageUrl} isUploading={isUploading} onUpload={(file) => void changeImage(file)} />
-					<SoundUploadField sound={itemSound} isUploading={isUploadingSound} onPick={(file) => void changeSound(file)} onRemove={() => void removeSound()} onError={(message) => addToast(message, 'error')} />
+					<SoundUploadField sound={itemSound} isUploading={isUploadingSound} onPick={(file) => void changeSound(file)} onRemove={() => void removeSound()} onError={(message) => dispatch(toastShown(message, 'error'))} />
 				</div>
 				<div className="flex-1 min-w-0">
 					<ItemFields draft={draft} setDraft={setDraft} items={items} facts={facts} archiveEntries={archiveEntries} residents={residents} itemId={item.id} />
@@ -228,19 +227,20 @@ function ItemRow({ worldId, item, items, facts, archiveEntries, residents, onCha
 	);
 }
 
-function NewItem({ worldId, items, facts, archiveEntries, residents, onCreated, onCancel, addToast }: NewItemProps) {
+function NewItem({ worldId, items, facts, archiveEntries, residents, onCreated, onCancel }: NewItemProps) {
+	const dispatch = useAppDispatch();
 	const [draft, setDraft] = useState(NEW_ITEM);
 	const [isSaving, setIsSaving] = useState(false);
 	const [image, setImage] = useState<PickedFile | null>(null);
 	const [sound, setSound] = useState<PickedFile | null>(null);
 
-	const create = () => reportChange(addToast, { failure: 'Failed to create item', setIsBusy: setIsSaving }, async () => {
+	const create = () => dispatch(reportChange({ failure: 'Failed to create item', setIsBusy: setIsSaving }, async () => {
 		const item = await readJson<Item>(await api.post(route('worlds.items.store', { world: worldId }), toPayload(draft)));
-		addToast(`${item.name} created`, 'success');
-		if (image) await reportChange(addToast, { failure: `${item.name} was created, but its image failed to upload` }, () => uploadImage(worldId, item, image.file));
-		if (sound) await reportChange(addToast, { failure: `${item.name} was created, but its sound failed to upload` }, () => uploadSound(worldId, item, sound.file));
+		dispatch(toastShown(`${item.name} created`, 'success'));
+		if (image) await dispatch(reportChange({ failure: `${item.name} was created, but its image failed to upload` }, () => uploadImage(worldId, item, image.file)));
+		if (sound) await dispatch(reportChange({ failure: `${item.name} was created, but its sound failed to upload` }, () => uploadSound(worldId, item, sound.file)));
 		await onCreated();
-	});
+	}));
 
 	return (
 		<div className="border border-accent/40 bg-accent/5 p-4 space-y-3 hud-enter-fade">
@@ -248,7 +248,7 @@ function NewItem({ worldId, items, facts, archiveEntries, residents, onCreated, 
 			<div className="flex gap-5 items-start">
 				<div className="space-y-4">
 					<ImageUploadField label="Image" hint="optional" previewUrl={image?.previewUrl ?? null} onUpload={(file) => setImage({ file, previewUrl: previewUrlOf(file) })} />
-					<SoundUploadField sound={sound} isUploading={false} onPick={(file) => setSound({ file, previewUrl: URL.createObjectURL(file) })} onRemove={() => setSound(null)} onError={(message) => addToast(message, 'error')} />
+					<SoundUploadField sound={sound} isUploading={false} onPick={(file) => setSound({ file, previewUrl: URL.createObjectURL(file) })} onRemove={() => setSound(null)} onError={(message) => dispatch(toastShown(message, 'error'))} />
 				</div>
 				<div className="flex-1 min-w-0">
 					<ItemFields draft={draft} setDraft={setDraft} items={items} facts={facts} archiveEntries={archiveEntries} residents={residents} itemId={null} />
@@ -259,7 +259,7 @@ function NewItem({ worldId, items, facts, archiveEntries, residents, onCreated, 
 	);
 }
 
-export default function ItemsEditor({ worldId, items, facts = [], archiveEntries = [], residents = [], onItemsChange, addToast }: ItemsEditorProps) {
+export default function ItemsEditor({ worldId, items, facts = [], archiveEntries = [], residents = [], onItemsChange }: ItemsEditorProps) {
 	const [collapsed, setCollapsed] = useState(true);
 	const [adding, setAdding] = useState(false);
 
@@ -273,10 +273,10 @@ export default function ItemsEditor({ worldId, items, facts = [], archiveEntries
 					</div>
 				)}
 				{items.map((item) => (
-					<ItemRow key={item.id} worldId={worldId} item={item} items={items} facts={facts} archiveEntries={archiveEntries} residents={residents} onChanged={onItemsChange} addToast={addToast} />
+					<ItemRow key={item.id} worldId={worldId} item={item} items={items} facts={facts} archiveEntries={archiveEntries} residents={residents} onChanged={onItemsChange} />
 				))}
 				{adding ? (
-					<NewItem worldId={worldId} items={items} facts={facts} archiveEntries={archiveEntries} residents={residents} addToast={addToast} onCancel={() => setAdding(false)} onCreated={async () => { setAdding(false); await onItemsChange(); }} />
+					<NewItem worldId={worldId} items={items} facts={facts} archiveEntries={archiveEntries} residents={residents} onCancel={() => setAdding(false)} onCreated={async () => { setAdding(false); await onItemsChange(); }} />
 				) : (
 					<button type="button" onClick={() => setAdding(true)} className="w-full border border-dashed border-line-1 px-3 py-2 text-[0.7rem] tracking-[0.1em] text-fg-3 hover:text-accent hover:border-accent/50 transition-colors cursor-pointer">
 						+ NEW ITEM

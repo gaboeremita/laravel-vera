@@ -1,6 +1,4 @@
-import useLoadCache from '../../hooks/useLoadCache.ts';
 import type { EditedMcpServer } from '../../hooks/useMcpServers.ts';
-import type { AddToast } from '../../hooks/useToast.ts';
 import Accordion from '../common/Accordion.tsx';
 import { SaveButton } from '../common/FormButtons.tsx';
 import TextField from '../common/fields/TextField.tsx';
@@ -13,11 +11,10 @@ interface McpServerAccordionProps {
 	onUpdate: (changes: Partial<EditedMcpServer>) => void;
 	onSave: () => void;
 	onDelete: () => void;
-	assistantId?: number | string | null;
+	assistantId?: number | null;
 	assistantName?: string | null;
 	onConnectionChange: (changes: Partial<McpConnection>) => void;
 	lacksRoles?: boolean;
-	addToast: AddToast;
 }
 
 /**
@@ -27,8 +24,7 @@ interface McpServerAccordionProps {
  * roles, which saving the server applies; it can't be saved while the
  * assistant is to be connected without a role.
  */
-export default function McpServerAccordion({ server, onUpdate, onSave, onDelete, assistantId = null, assistantName = null, onConnectionChange, lacksRoles = false, addToast }: McpServerAccordionProps) {
-	const remember = useLoadCache();
+export default function McpServerAccordion({ server, onUpdate, onSave, onDelete, assistantId = null, assistantName = null, onConnectionChange, lacksRoles = false }: McpServerAccordionProps) {
 	const isMoving = movesToAnotherHost(server);
 	const keepsToken = server.has_token && !isMoving;
 
@@ -64,8 +60,6 @@ export default function McpServerAccordion({ server, onUpdate, onSave, onDelete,
 					isConnected={server.connected}
 					value={server.connection}
 					onChange={onConnectionChange}
-					remember={remember}
-					addToast={addToast}
 				/>
 			)}
 			<div className="flex justify-end">

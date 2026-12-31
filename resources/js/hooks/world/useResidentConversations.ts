@@ -4,7 +4,6 @@ import type { PlayerView, Resident } from '../../types/world.ts';
 import { api, ensureOk, errorStatus, readJson } from '../../utils/api.ts';
 import { failureReason } from '../../utils/reportChange.ts';
 import type { LineCache } from '../../components/world/audio/worldVoice.ts';
-import type { AddToast } from '../useToast.ts';
 import type { LiveWorld } from './useLiveWorld.ts';
 import { stripForSpeech } from '../../utils/parsers.ts';
 import { synthesizeSpeech } from '../../utils/speech.ts';
@@ -12,6 +11,8 @@ import { speakingSeconds } from '../../components/world/residents/residentMotion
 import { isFar, isIdle, turnGap } from '../../components/world/residents/residentDetail.ts';
 import { createLineCache, deliverLine, facesPoint, voicesLine } from '../../components/world/audio/worldVoice.ts';
 import { speaks } from '../../utils/assistantBody.ts';
+import { useAppDispatch } from '../../store/hooks.ts';
+import { toastShown } from '../../store/toasts.ts';
 
 const TURN_GAP_MS = 5000;
 const SPEECH_LINGER_MS = 4000;
@@ -63,7 +64,6 @@ interface ResidentConversationsOptions extends SharedWithLiveWorld {
 	getView: () => PlayerView | null;
 	onSpeech: (residentId: number, line: string | null) => void;
 	onShimmeringChange: (shimmeringResidentIds: number[], fakeShimmeringResidentIds: number[]) => void;
-	addToast: AddToast;
 }
 
 interface ResidentConversations {
@@ -82,10 +82,11 @@ interface ResidentConversations {
  * it. Both residents are busy for as long as it runs; a paused world holds
  * it mid-way, and so does everyone in it being more than 60 m from the user.
  */
-export function useResidentConversations({ enabled, paused = false, voiceEnabled = false, worldId, sessionId, residents, residentCommands, residentPositions, residentVoices, getPositions, getView, onSpeech, onShimmeringChange, addToast }: ResidentConversationsOptions): ResidentConversations {
+export function useResidentConversations({ enabled, paused = false, voiceEnabled = false, worldId, sessionId, residents, residentCommands, residentPositions, residentVoices, getPositions, getView, onSpeech, onShimmeringChange }: ResidentConversationsOptions): ResidentConversations {
+	const dispatch = useAppDispatch();
 	const conversationsRef = useRef(new Map<number, ResidentsConversation>());
 	const [conversations, setConversations] = useState<ResidentsConversation[]>([]);
-	const current = { residents, getPositions, getView, onSpeech, onShimmeringChange, addToast, voiceEnabled };
+	const current = { residents, getPositions, getView, onSpeech, onShimmeringChange, voiceEnabled };
 	const latestRef = useRef(current);
 	const pausedRef = useRef(paused);
 	const lineCacheRef = useRef<LineCache | null>(null);
@@ -166,7 +167,7 @@ export function useResidentConversations({ enabled, paused = false, voiceEnabled
 				}
 				data = await readJson<ConversationTurn>(response);
 			} catch (error) {
-				latestRef.current.addToast(`${conversation.names.join(' and ')} stopped talking: ${failureReason(error, `HTTP ${errorStatus(error)}`)}`, 'error');
+				dispatch(toastShown(`${conversation.names.join(' and ')} stopped talking: ${failureReason(error, `HTTP ${errorStatus(error)}`)}`, 'error'));
 				finish(conversation.id);
 				return;
 			}
@@ -186,7 +187,7 @@ export function useResidentConversations({ enabled, paused = false, voiceEnabled
 			const farAway = conversation.residentIds.every((residentId) => isFar(residentPositions.current.get(residentId), user));
 			wait = seconds * 1000 + turnGap(TURN_GAP_MS, farAway);
 		}
-	}, [worldId, sessionId, speak, publish, finish, residentCommands, residentPositions]);
+	}, [worldId, sessionId, speak, publish, finish, residentCommands, residentPositions, dispatch]);
 
 	const start = useCallback(async ({ conversationId, starterId, otherId, line, pose = null }: ConversationOpening) => {
 		if (conversationsRef.current.has(conversationId)) return;

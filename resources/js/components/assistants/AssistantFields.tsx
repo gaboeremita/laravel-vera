@@ -1,10 +1,6 @@
 import type { ReactNode } from 'react';
-import { route } from 'ziggy-js';
-import { useAiProviders } from '../../hooks/useProviders.ts';
-import useServerData from '../../hooks/useServerData.ts';
-import type { AddToast } from '../../hooks/useToast.ts';
-import type { ArchiveSummary } from '../../types/archives.ts';
-import { api, readJson } from '../../utils/api.ts';
+import useSavedProviders from '../../hooks/useSavedProviders.ts';
+import { useArchivesQuery } from '../../store/archives.ts';
 import type { AssistantDetails, DetailsChange } from '../../utils/assistantDetails.ts';
 import type { ModelVoice } from '../../utils/modelVoiceSettings.ts';
 import type { PromptSections } from '../../utils/promptTree.ts';
@@ -27,15 +23,12 @@ interface AssistantFieldsProps {
 	modelVoice: ModelVoice;
 	onModelVoiceChange: (changes: Partial<ModelVoice>) => unknown;
 	promptSections: PromptSections | null;
-	assistantId?: number | string | null;
+	assistantId?: number | null;
 	connectedMcpServerIds?: number[];
-	addToast: AddToast;
 	children: ReactNode;
 }
 
 const NOT_CONNECTED: number[] = [];
-
-const loadArchives = async () => readJson<ArchiveSummary[]>(await api.get(route('archives.index')));
 
 /**
  * What an assistant or NPC is: their name, texts, archive, models, tools and
@@ -46,13 +39,13 @@ const loadArchives = async () => readJson<ArchiveSummary[]>(await api.get(route(
  * A saved assistant comes with its `assistantId` and, in `connectedMcpServerIds`,
  * the MCP servers it is connected to now. `children` go in the Appearance section.
  */
-export default function AssistantFields({ details, onChange, isNpc, isNew, modelVoice, onModelVoiceChange, promptSections, assistantId = null, connectedMcpServerIds = NOT_CONNECTED, addToast, children }: AssistantFieldsProps) {
-	const { data: archives } = useServerData(loadArchives, { initial: [], failure: 'Failed to load the archives', addToast });
+export default function AssistantFields({ details, onChange, isNpc, isNew, modelVoice, onModelVoiceChange, promptSections, assistantId = null, connectedMcpServerIds = NOT_CONNECTED, children }: AssistantFieldsProps) {
+	const { data: archives = [] } = useArchivesQuery();
 	const isNewNpc = isNpc && isNew;
 	const hasAgentTool = (name: string) => details.mode === 'agent' && details.tools?.includes(name) === true;
 	const showSubagentModel = hasAgentTool('start_subagents');
 	const showReviewerModel = hasAgentTool('request_review');
-	const aiProviders = useAiProviders(addToast, isNpc || showSubagentModel || showReviewerModel);
+	const aiProviders = useSavedProviders('ai-providers', isNpc || showSubagentModel || showReviewerModel);
 	const set = <Field extends keyof AssistantDetails>(field: Field) => (value: AssistantDetails[Field]) => onChange({ [field]: value });
 
 	return (
@@ -84,12 +77,12 @@ export default function AssistantFields({ details, onChange, isNpc, isNew, model
 						<option value="agent">Agent</option>
 					</SelectField>
 				)}
-				<ToolsSection details={details} onChange={onChange} isNpc={isNpc} assistantId={assistantId} connectedMcpServerIds={connectedMcpServerIds} addToast={addToast} />
+				<ToolsSection details={details} onChange={onChange} isNpc={isNpc} assistantId={assistantId} connectedMcpServerIds={connectedMcpServerIds} />
 			</FormSection>
 
 			{(isNpc || showSubagentModel || showReviewerModel) && (
 				<FormSection title="Models">
-					{isNpc && <ModelVoiceFields value={modelVoice} onChange={onModelVoiceChange} aiProviders={aiProviders} addToast={addToast} />}
+					{isNpc && <ModelVoiceFields value={modelVoice} onChange={onModelVoiceChange} aiProviders={aiProviders} />}
 					{showSubagentModel && (
 						<ModelSelect
 							label="Subagent model"

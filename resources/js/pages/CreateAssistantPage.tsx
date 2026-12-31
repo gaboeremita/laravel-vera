@@ -1,6 +1,5 @@
 import { useState } from 'react';
-import { useNavigate, useOutletContext } from 'react-router-dom';
-import { route } from 'ziggy-js';
+import { useNavigate } from 'react-router-dom';
 import AssistantFields from '../components/assistants/AssistantFields.tsx';
 import BrandingFields from '../components/assistants/BrandingFields.tsx';
 import EmotionSections from '../components/assistants/EmotionSections.tsx';
@@ -12,31 +11,32 @@ import PromptTreeEditor from '../components/prompts/PromptTreeEditor.tsx';
 import { useStagedEmotions } from '../hooks/useAssistantEmotions.ts';
 import { useStagedPoses } from '../hooks/useAssistantPoses.ts';
 import usePromptTree from '../hooks/usePromptTree.ts';
-import { api, ensureOk, readJson, toFormData } from '../utils/api.ts';
+import { toFormData } from '../utils/api.ts';
 import { carriesClips, modelExtension } from '../utils/assistantBody.ts';
 import { assistantPayload, newAssistantDetails, withChanges } from '../utils/assistantDetails.ts';
-import { hasBrandingChanges, saveBranding, toBrandingForm } from '../utils/branding.ts';
+import { hasBrandingChanges, toBrandingForm } from '../utils/branding.ts';
 import { FIELD_LABEL } from '../utils/formFieldStyles.ts';
-import { hasConnectionWithoutRoles, syncMcpConnections } from '../utils/mcpConnections.ts';
+import { hasConnectionWithoutRoles } from '../utils/mcpConnections.ts';
 import { modelVoiceSettings } from '../utils/modelVoiceSettings.ts';
 import { pageStatus } from '../utils/pageStatus.ts';
 import { failureReason } from '../utils/reportChange.ts';
-import type { LayoutContext } from '../layouts/AuthenticatedLayout.tsx';
+import { useCreateAssistantMutation, useUploadAvatarFileMutation } from '../store/assistants.ts';
+import { useAppDispatch } from '../store/hooks.ts';
+import { useSyncMcpConnectionsMutation } from '../store/mcpConnections.ts';
+import { useSaveBrandingMutation, useUpdateSettingsMutation } from '../store/settings.ts';
+import { toastShown } from '../store/toasts.ts';
 import type { AssistantKind } from '../types/assistants.ts';
 import type { DetailsChange } from '../utils/assistantDetails.ts';
 import type { ModelVoice } from '../utils/modelVoiceSettings.ts';
 
 const DEFAULT_MODEL_VOICE: ModelVoice = { aiModelId: null, subagentsModelId: null, reviewerModelId: null, imageGenModelId: null, ttsModelId: null, ttsVoice: null };
 
-/** The reason an error gives, to add after what failed. Empty when it gives none. */
-function reasonInBrackets(error: unknown) {
-	const reason = failureReason(error, '');
-	return reason && ` (${reason})`;
-}
+/** A reason to add after what failed. Empty when there is none. */
+const inBrackets = (reason: string) => reason && ` (${reason})`;
 
 export default function CreateAssistantPage({ kind = 'assistant' }: { kind?: AssistantKind }) {
+	const dispatch = useAppDispatch();
 	const navigate = useNavigate();
-	const { addToast } = useOutletContext<LayoutContext>();
 	const isNpc = kind === 'world_npc';
 	const kindName = isNpc ? 'NPC' : 'Assistant';
 	const collectionPath = isNpc ? '/npcs' : '/assistants';
@@ -46,8 +46,13 @@ export default function CreateAssistantPage({ kind = 'assistant' }: { kind?: Ass
 	const [branding, setBranding] = useState(toBrandingForm);
 	const [modelFile, setModelFile] = useState<File | null>(null);
 	const [isSaving, setIsSaving] = useState(false);
+	const [createAssistant] = useCreateAssistantMutation();
+	const [updateSettings] = useUpdateSettingsMutation();
+	const [uploadAvatarFile] = useUploadAvatarFileMutation();
+	const [saveBranding] = useSaveBrandingMutation();
+	const [syncMcpConnections] = useSyncMcpConnectionsMutation();
 	const emotions = useStagedEmotions();
-	const poses = useStagedPoses(addToast);
+	const poses = useStagedPoses();
 	const promptTree = usePromptTree(null);
 
 	const hasAvatar = details.portraitType === 'avatar3d';
@@ -85,47 +90,48 @@ export default function CreateAssistantPage({ kind = 'assistant' }: { kind?: Ass
 		return form;
 	};
 
-	/** What a new one gets with requests of its own, once it exists. */
-	const finishCreating = async (assistant: number) => {
+	/** Saves what a new one gets with requests of its own, once it exists. Returns why it failed, or null. */
+	const finishCreating = async (assistantId: number): Promise<string | null> => {
 		const { subagentsModelId, reviewerModelId } = modelVoice;
-		if (isNpc || subagentsModelId || reviewerModelId) await ensureOk(await api.put(route('settings.update', { assistant }), modelVoiceSettings(isNpc ? modelVoice : { subagentsModelId, reviewerModelId })));
-		if (!isNpc && hasAvatar && modelFile) await ensureOk(await api.postForm(route('assistants.vrm.store', { assistant }), toFormData({ vrm: modelFile })));
+		if (isNpc || subagentsModelId || reviewerModelId) {
+			const { error } = await updateSettings({ assistantId, changes: modelVoiceSettings(isNpc ? modelVoice : { subagentsModelId, reviewerModelId }) });
+			if (error) return failureReason(error, '');
+		}
+		if (!isNpc && hasAvatar && modelFile) {
+			const { error } = await uploadAvatarFile({ assistantId, kind: 'model', file: modelFile });
+			if (error) return failureReason(error, '');
+		}
+		return null;
 	};
 
 	const create = async () => {
 		const problem = missing();
 		if (problem) {
-			addToast(problem, 'error');
+			dispatch(toastShown(problem, 'error'));
 			return;
 		}
 
 		setIsSaving(true);
-		let created: { id: number };
-		try {
-			created = await readJson<{ id: number }>(await api.postForm(route(isNpc ? 'npcs.store' : 'assistants.store'), newAssistantForm()));
-		} catch (error) {
-			addToast(failureReason(error, `Failed to create the ${isNpc ? 'NPC' : 'assistant'}`), 'error');
+		const { data: created } = await createAssistant({ kind, form: newAssistantForm() });
+		if (!created) {
 			setIsSaving(false);
 			return;
 		}
 
-		try {
-			await finishCreating(created.id);
-			addToast(`${kindName} created`, 'success');
-		} catch (error) {
+		const unfinished = await finishCreating(created.id);
+		if (unfinished !== null) {
 			const unsaved = isNpc ? 'its model and voice could not be saved' : 'its subagent model, reviewer model or 3D model file could not be saved';
-			addToast(`${kindName} created, but ${unsaved}${reasonInBrackets(error)}. Set them on the edit screen.`, 'error');
+			dispatch(toastShown(`${kindName} created, but ${unsaved}${inBrackets(unfinished)}. Set them on the edit screen.`, 'error'));
+		} else {
+			dispatch(toastShown(`${kindName} created`, 'success'));
 		}
 		if (hasBrandingChanges(branding)) {
-			try {
-				await saveBranding(created.id, branding);
-			} catch (error) {
-				addToast(`${kindName} created, but its branding could not be saved${reasonInBrackets(error)}. Set it on its Settings page.`, 'error');
-			}
+			const { error } = await saveBranding({ assistantId: created.id, form: branding });
+			if (error) dispatch(toastShown(`${kindName} created, but its branding could not be saved${inBrackets(failureReason(error, ''))}. Set it on its Settings page.`, 'error'));
 		}
 		if (isConnectingMcpServers) {
-			const { failure } = await syncMcpConnections(created.id, [], details.mcpConnections);
-			if (failure) addToast(`${kindName} created, but an MCP server connection failed${reasonInBrackets(failure)}. Set it on the edit screen.`, 'error');
+			const { data: synced } = await syncMcpConnections({ assistantId: created.id, connectedIds: [], connections: details.mcpConnections });
+			if (synced && synced.failure !== null) dispatch(toastShown(`${kindName} created, but an MCP server connection failed${inBrackets(synced.failure)}. Set it on the edit screen.`, 'error'));
 		}
 		void navigate(collectionPath);
 	};
@@ -148,7 +154,6 @@ export default function CreateAssistantPage({ kind = 'assistant' }: { kind?: Ass
 					modelVoice={modelVoice}
 					onModelVoiceChange={(changes) => setModelVoice((current) => ({ ...current, ...changes }))}
 					promptSections={promptTree.sections}
-					addToast={addToast}
 				>
 					{hasAvatar && (
 						<label className="block space-y-1">

@@ -3,12 +3,12 @@ import { Search, X } from 'lucide-react';
 import { AnimatePresence } from 'framer-motion';
 import { route } from 'ziggy-js';
 import useArchiveSearch from '../../hooks/useArchiveSearch.ts';
-import { useAiProviders } from '../../hooks/useProviders.ts';
-import type { AddToast } from '../../hooks/useToast.ts';
-import { api, ensureOk, readJson } from '../../utils/api.ts';
-import { addDocuments, saveDraftingModel } from '../../utils/archiveDocuments.ts';
+import useSavedProviders from '../../hooks/useSavedProviders.ts';
+import { useCreateArchiveMutation, useSaveDraftingModelMutation, useUpdateArchiveMutation } from '../../store/archives.ts';
+import { useAddDocumentsMutation } from '../../store/documents.ts';
+import { api, ensureOk } from '../../utils/api.ts';
 import { toEntryPayload, toEntryRows } from '../../utils/archiveEntries.ts';
-import type { ArchiveEntry, EntryRow } from '../../utils/archiveEntries.ts';
+import type { EntryRow } from '../../utils/archiveEntries.ts';
 import { reportChange } from '../../utils/reportChange.ts';
 import { DeleteConfirmation } from '../common/ConfirmationModal.tsx';
 import { SaveButton } from '../common/FormButtons.tsx';
@@ -18,6 +18,8 @@ import TextField from '../common/fields/TextField.tsx';
 import DocumentsSection from './DocumentsSection.tsx';
 import EntryAccordion from './EntryAccordion.tsx';
 import NewDocumentsSection from './NewDocumentsSection.tsx';
+import { useAppDispatch } from '../../store/hooks.ts';
+import type { ArchivePayload } from '../../store/archives.ts';
 
 /** An archive as its editor holds it. `files` are the ones picked before its first save. */
 export interface EditedArchive {
@@ -31,11 +33,10 @@ export interface EditedArchive {
 }
 
 interface ArchiveEditorProps {
-	archiveId: number | string | null;
+	archiveId: number | null;
 	archive: EditedArchive;
 	setArchive: (update: (current: EditedArchive) => EditedArchive) => void;
 	onCreated?: (archive: { id: number }) => void;
-	addToast: AddToast;
 }
 
 interface SearchFieldProps {
@@ -44,7 +45,7 @@ interface SearchFieldProps {
 	isSearching: boolean;
 }
 
-const toPayload = ({ name, description, retrievalLimit, entries, removedEntryIds }: EditedArchive) => ({
+const toPayload = ({ name, description, retrievalLimit, entries, removedEntryIds }: EditedArchive): ArchivePayload => ({
 	name,
 	description,
 	retrievalLimit,
@@ -94,13 +95,18 @@ function saveToDisk(blob: Blob, filename: string) {
  * and its documents. An archive without an id is created on its first save,
  * with the files and the drafting model chosen for it.
  */
-export default function ArchiveEditor({ archiveId, archive, setArchive, onCreated, addToast }: ArchiveEditorProps) {
+export default function ArchiveEditor({ archiveId, archive, setArchive, onCreated }: ArchiveEditorProps) {
+	const dispatch = useAppDispatch();
 	const { name, description, retrievalLimit, entries, files = [], draftingModelId } = archive;
-	const aiProviders = useAiProviders(addToast);
+	const aiProviders = useSavedProviders('ai-providers');
 	const [query, setQuery] = useState('');
 	const { matches, isSemanticMatch, isSearching } = useArchiveSearch(archiveId, entries, query);
 	const [deleteTarget, setDeleteTarget] = useState<EntryRow | null>(null);
 	const [isSaving, setIsSaving] = useState(false);
+	const [createArchive] = useCreateArchiveMutation();
+	const [updateArchive] = useUpdateArchiveMutation();
+	const [saveDraftingModel] = useSaveDraftingModelMutation();
+	const [addDocuments] = useAddDocumentsMutation();
 	const [isExporting, setIsExporting] = useState(false);
 	const allCollapsed = entries.every((entry) => entry.collapsed);
 
@@ -116,27 +122,29 @@ export default function ArchiveEditor({ archiveId, archive, setArchive, onCreate
 	};
 
 	const create = async () => {
-		const created = await readJson<{ id: number }>(await api.post(route('archives.store'), toPayload(archive)));
-		if (draftingModelId) await reportChange(addToast, { failure: 'Failed to save the drafting model' }, () => saveDraftingModel(created.id, draftingModelId));
-		if (files.length > 0) await reportChange(addToast, { failure: 'Failed to add the files' }, async () => addToast(await addDocuments(created.id, files), 'success'));
+		const { data: created } = await createArchive(toPayload(archive));
+		if (!created) return;
+		if (draftingModelId) await saveDraftingModel({ archiveId: created.id, draftingModelId });
+		if (files.length > 0) await addDocuments({ archiveId: created.id, files });
 		onCreated?.(created);
 	};
 
-	const save = () => reportChange(addToast, { success: 'Archive saved', failure: 'Failed to save archive', setIsBusy: setIsSaving }, async () => {
-		if (archiveId === null) {
-			await create();
-			return;
-		}
+	const update = async (savedId: number) => {
+		const { data: saved } = await updateArchive({ archiveId: savedId, payload: toPayload(archive) });
+		if (saved) change({ entries: toEntryRows(saved.entries), removedEntryIds: [] });
+	};
 
-		const saved = await readJson<{ entries: ArchiveEntry[] }>(await api.put(route('archives.update', { archive: archiveId }), toPayload(archive)));
-		change({ entries: toEntryRows(saved.entries), removedEntryIds: [] });
-	});
+	const save = async () => {
+		setIsSaving(true);
+		await (archiveId === null ? create() : update(archiveId));
+		setIsSaving(false);
+	};
 
-	const exportArchive = (archiveId: number | string) => reportChange(addToast, { failure: 'Failed to export archive', setIsBusy: setIsExporting }, async () => {
+	const exportArchive = (archiveId: number) => dispatch(reportChange({ failure: 'Failed to export archive', setIsBusy: setIsExporting }, async () => {
 		const response = await api.get(route('archives.export', { archive: archiveId }));
 		await ensureOk(response);
 		saveToDisk(await response.blob(), sentFilename(response, `${name || 'archive'}.md`));
-	});
+	}));
 
 	return (
 		<>
@@ -173,7 +181,6 @@ export default function ArchiveEditor({ archiveId, archive, setArchive, onCreate
 						archiveId={archiveId}
 						draftingModelId={draftingModelId}
 						onDraftingModelChange={(id) => change({ draftingModelId: id })}
-						addToast={addToast}
 					/>
 				)}
 

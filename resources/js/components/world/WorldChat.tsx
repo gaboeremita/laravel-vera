@@ -11,7 +11,6 @@ import useDraft from '../../hooks/useDraft.ts';
 import useMcpActions from '../../hooks/useMcpActions.ts';
 import useServerData from '../../hooks/useServerData.ts';
 import { useSpeechInput } from '../../hooks/useSpeechInput.ts';
-import { useTheme } from '../../hooks/useTheme.ts';
 import { useKeyShortcuts } from '../../hooks/world/useWorldKeys.ts';
 import ChatMessage from '../chat/ChatMessage.tsx';
 import MessageBar from '../chat/MessageBar.tsx';
@@ -24,7 +23,9 @@ import { askForLine } from './inventory/inventoryChanges.ts';
 import { joinLines } from './residents/activityLines.ts';
 import { speakingSeconds } from './residents/residentMotion.ts';
 import { failureReason } from '../../utils/reportChange.ts';
-import type { AddToast } from '../../hooks/useToast.ts';
+import { useAppDispatch, useAppSelector } from '../../store/hooks.ts';
+import { changeTheme } from '../../store/theme.ts';
+import { toastShown } from '../../store/toasts.ts';
 import type { LiveWorld } from '../../hooks/world/useLiveWorld.ts';
 import type { ResidentChat } from '../../hooks/world/useResidentChat.ts';
 import type { VoiceMode } from '../../hooks/useVoiceMode.ts';
@@ -50,26 +51,26 @@ interface SessionIds {
 
 /** Dresses the app in the world's theme while the chat is open. */
 function useWorldTheme(worldTheme: string | undefined) {
-	const { theme, setTheme } = useTheme();
+	const dispatch = useAppDispatch();
+	const theme = useAppSelector((state) => state.theme.name);
 	const readTheme = useEffectEvent(() => theme);
 
 	useEffect(() => {
 		const previousTheme = readTheme();
 		if (!worldTheme || worldTheme === previousTheme) return undefined;
-		setTheme(worldTheme);
-		return () => setTheme(previousTheme);
-	}, [worldTheme, setTheme]);
+		dispatch(changeTheme(worldTheme));
+		return () => dispatch(changeTheme(previousTheme));
+	}, [worldTheme, dispatch]);
 }
 
 interface GoodsOptions extends SessionIds {
 	resident: Resident;
-	addToast: AddToast;
 }
 
 /** What the resident has for sale, and a function that asks the server again. */
-function useGoods({ worldId, sessionId, resident, addToast }: GoodsOptions) {
+function useGoods({ worldId, sessionId, resident }: GoodsOptions) {
 	const load = useCallback(async () => readJson<Good[]>(await api.get(route('worlds.sessions.residents.goods.index', { world: worldId, session: sessionId, resident: resident.id }))), [worldId, sessionId, resident.id]);
-	const { data: goods, reload } = useServerData(load, { initial: [], failure: `Unable to see what ${resident.assistant.name} sells`, addToast });
+	const { data: goods, reload } = useServerData(load, { initial: [], failure: `Unable to see what ${resident.assistant.name} sells` });
 
 	return [goods, reload] as const;
 }
@@ -77,7 +78,6 @@ function useGoods({ worldId, sessionId, resident, addToast }: GoodsOptions) {
 interface WorldConversationOptions extends SessionIds {
 	residentId: number;
 	onError: (error: unknown) => void;
-	addToast: AddToast;
 }
 
 /**
@@ -85,7 +85,8 @@ interface WorldConversationOptions extends SessionIds {
  * chat opens. Leaving the chat withdraws what the resident asked for or
  * offered and got no answer to.
  */
-function useWorldConversation({ worldId, sessionId, residentId, onError, addToast }: WorldConversationOptions) {
+function useWorldConversation({ worldId, sessionId, residentId, onError }: WorldConversationOptions) {
+	const dispatch = useAppDispatch();
 	const [conversationId, setConversationId] = useState<number | null>(null);
 	const reportError = useEffectEvent((error: unknown) => onError(error));
 
@@ -111,14 +112,14 @@ function useWorldConversation({ worldId, sessionId, residentId, onError, addToas
 			try {
 				await ensureOk(await api.post(route(`worlds.sessions.conversations.${endpoint}`, { world: worldId, session: sessionId, conversation: conversationId })));
 			} catch {
-				addToast(`Unable to withdraw the unanswered ${what}`, 'error');
+				dispatch(toastShown(`Unable to withdraw the unanswered ${what}`, 'error'));
 			}
 		};
 		return () => {
 			void withdraw('handover-requests.cancel', 'request');
 			void withdraw('quest-offers.withdraw', 'offer');
 		};
-	}, [worldId, sessionId, conversationId, addToast]);
+	}, [worldId, sessionId, conversationId, dispatch]);
 
 	return conversationId;
 }
@@ -147,7 +148,6 @@ interface WorldChatProps {
 	onLearnedFacts: (learnedFacts: KnownFact[] | undefined) => void;
 	onAction: (action: ResidentAction, text: string) => void;
 	onPlayVoice: (residentId: number, audio: Blob) => Promise<number>;
-	addToast: AddToast;
 }
 
 /**
@@ -155,7 +155,8 @@ interface WorldChatProps {
  * useResidentChat returns; `onPlayVoice(residentId, audio)` plays a reply and
  * resolves to how many seconds it lasts.
  */
-export default function WorldChat({ world, sessionId, resident, live, chat, inventory, onInventory, onLearnedFacts, onAction, onPlayVoice, addToast }: WorldChatProps) {
+export default function WorldChat({ world, sessionId, resident, live, chat, inventory, onInventory, onLearnedFacts, onAction, onPlayVoice }: WorldChatProps) {
+	const dispatch = useAppDispatch();
 	const { openingLine, questOffer, actionSender: actionSenderRef, close } = chat;
 	const { assistant } = resident;
 	const [input, setInput] = useDraft(`worldChatDraft:${sessionId}:${resident.id}`);
@@ -168,11 +169,11 @@ export default function WorldChat({ world, sessionId, resident, live, chat, inve
 	const scrollRef = useRef<HTMLDivElement>(null);
 	const inputRef = useRef<HTMLTextAreaElement>(null);
 	const speakingTimer = useRef<ReturnType<typeof setTimeout>>(undefined);
-	const [goods, refreshGoods] = useGoods({ worldId: world.id, sessionId, resident, addToast });
+	const [goods, refreshGoods] = useGoods({ worldId: world.id, sessionId, resident });
 	useWorldTheme(world.settings?.theme);
 
 	const closeAfter = (message: string) => {
-		addToast(message, 'error');
+		dispatch(toastShown(message, 'error'));
 		close();
 	};
 	const conversationId = useWorldConversation({
@@ -180,7 +181,6 @@ export default function WorldChat({ world, sessionId, resident, live, chat, inve
 		sessionId,
 		residentId: resident.id,
 		onError: (error) => closeAfter(failureReason(error, 'Unable to start a conversation')),
-		addToast,
 	});
 
 	const residentCommands = () => live.residentCommands.current.get(resident.id);
@@ -191,7 +191,7 @@ export default function WorldChat({ world, sessionId, resident, live, chat, inve
 			setIsResidentSpeaking(true);
 			speakingTimer.current = setTimeout(() => setIsResidentSpeaking(false), seconds * 1000);
 		} catch (error) {
-			addToast(failureReason(error, 'Failed to play voice response'), 'error');
+			dispatch(toastShown(failureReason(error, 'Failed to play voice response'), 'error'));
 		}
 	};
 	useEffect(() => () => clearTimeout(speakingTimer.current), []);
@@ -218,11 +218,10 @@ export default function WorldChat({ world, sessionId, resident, live, chat, inve
 			if (goods.length > 0 || data.changes?.items.length) void refreshGoods();
 		},
 		onLoadError: () => closeAfter('Unable to load this conversation'),
-		addToast,
 	});
 	// What the user does in the world is said in the chat as well, once the reply before it has arrived.
 	const queueLine = useCallback((line: string) => setQueuedLines((current) => [...current, line]), []);
-	const mcpActions = useMcpActions({ assistantId: assistant.id, messages, onAnswered: queueLine, addToast });
+	const mcpActions = useMcpActions({ assistantId: assistant.id, messages, onAnswered: queueLine });
 	const isReady = isLoaded && !isLoading && !mcpActions.isAnswering;
 
 	useEffect(() => {
@@ -232,7 +231,6 @@ export default function WorldChat({ world, sessionId, resident, live, chat, inve
 	const { voice, dictation } = useSpeechInput({
 		assistantId: assistant.id,
 		onSpoken: (words) => void sendMessage(words, { voiceMode: true }),
-		addToast,
 	});
 	const messageDictation = useDictationField(dictation, (words) => setInput(addWords(input, words)));
 	const canSend = isReady && !messageDictation.isActive && (input.trim() !== '' || image !== null);
@@ -264,7 +262,7 @@ export default function WorldChat({ world, sessionId, resident, live, chat, inve
 			setIsGiveOpen(false);
 			queueLine(body.line);
 		} catch (error) {
-			addToast(failureReason(error, 'Unable to hand that over'), 'error');
+			dispatch(toastShown(failureReason(error, 'Unable to hand that over'), 'error'));
 		} finally {
 			setIsGiving(false);
 		}

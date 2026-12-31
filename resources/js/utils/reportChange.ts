@@ -1,4 +1,5 @@
-import type { AddToast } from '../hooks/useToast.ts';
+import type { Dispatch } from '@reduxjs/toolkit';
+import { toastShown } from '../store/toasts.ts';
 
 interface ChangeMessages {
 	success?: string | null;
@@ -8,24 +9,28 @@ interface ChangeMessages {
 
 /** The reason an error gives, or `failure` when it gives none. */
 export function failureReason(error: unknown, failure: string): string {
-	return (error instanceof Error && error.message) || failure;
+	const hasMessage = typeof error === 'object' && error !== null && 'message' in error;
+
+	return (hasMessage && typeof error.message === 'string' && error.message) || failure;
 }
 
 /**
- * Runs a change the user asked for and tells them how it went, with the
- * server's reason when it was refused. `setIsBusy` is true while it runs.
- * Returns what `change` returned, or null when it failed.
+ * Dispatched, runs a change the user asked for and tells them how it went,
+ * with the server's reason when it was refused. `setIsBusy` is true while it
+ * runs. Gives what `change` returned, or null when it failed.
  */
-export async function reportChange<Result>(addToast: AddToast, { success = null, failure, setIsBusy = null }: ChangeMessages, change: () => Promise<Result>): Promise<Result | null> {
-	setIsBusy?.(true);
-	try {
-		const result = await change();
-		if (success) addToast(success, 'success');
-		return result;
-	} catch (error) {
-		addToast(failureReason(error, failure), 'error');
-		return null;
-	} finally {
-		setIsBusy?.(false);
-	}
+export function reportChange<Result>({ success = null, failure, setIsBusy = null }: ChangeMessages, change: () => Promise<Result>): (dispatch: Dispatch) => Promise<Result | null> {
+	return async (dispatch) => {
+		setIsBusy?.(true);
+		try {
+			const result = await change();
+			if (success) dispatch(toastShown(success, 'success'));
+			return result;
+		} catch (error) {
+			dispatch(toastShown(failureReason(error, failure)));
+			return null;
+		} finally {
+			setIsBusy?.(false);
+		}
+	};
 }

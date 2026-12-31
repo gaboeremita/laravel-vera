@@ -11,7 +11,7 @@ interface AnsweringProps {
 }
 
 function McpActionRequest({ id, mcpServerId, mcpActions, disabled }: ActionRequest & AnsweringProps) {
-	const { assistantId, actions, answer, answeringKey, addToast } = mcpActions;
+	const { assistantId, actions, answer, answeringKey } = mcpActions;
 	const key = mcpActionKey({ id, mcpServerId });
 	const action = actions[key];
 	const loadRows = useCallback((offset: number) => loadMcpActionRows(assistantId, { id, mcpServerId }, offset), [assistantId, id, mcpServerId]);
@@ -25,7 +25,6 @@ function McpActionRequest({ id, mcpServerId, mcpActions, disabled }: ActionReque
 			disabled={disabled}
 			isAnswering={answeringKey === key}
 			onAnswer={(accept) => void answer({ id, mcpServerId }, accept)}
-			addToast={addToast}
 		/>
 	);
 }

@@ -1,30 +1,22 @@
 import { useState } from 'react';
 import { AnimatePresence } from 'framer-motion';
-import { route } from 'ziggy-js';
 import Accordion from '../common/Accordion.tsx';
 import DiscordChannelAccordion from './DiscordChannelAccordion.tsx';
 import PromptTreeEditor from '../prompts/PromptTreeEditor.tsx';
-import type { Guild, GuildChannel, TriggerMode } from '../../hooks/useDiscordSettings.ts';
-import usePromptTree from '../../hooks/usePromptTree.ts';
-import type { AddToast } from '../../hooks/useToast.ts';
-import { api, readJson } from '../../utils/api.ts';
+import useDiscordPrompt from '../../hooks/useDiscordPrompt.ts';
+import type { Guild } from '../../store/discord.ts';
 
 interface DiscordServerAccordionProps {
 	guild: Guild;
 	collapsed: boolean;
 	onToggle: () => void;
-	onTriggerModeChange: (guild: Guild, channel: GuildChannel, triggerMode: TriggerMode) => unknown;
-	assistantId: number | string;
-	addToast: AddToast;
+	assistantId: number;
 }
 
-export default function DiscordServerAccordion({ guild, collapsed, onToggle, onTriggerModeChange, assistantId, addToast }: DiscordServerAccordionProps) {
+export default function DiscordServerAccordion({ guild, collapsed, onToggle, assistantId }: DiscordServerAccordionProps) {
 	const [collapsedChannels, setCollapsedChannels] = useState<Record<string, boolean>>({});
 
-	const promptTree = usePromptTree(guild.prompt, {
-		onSave: async (sections) => readJson(await api.put(route('discord.servers.updatePrompt', { assistant: assistantId, guildId: guild.id }), { prompt: sections })),
-		addToast,
-	});
+	const promptTree = useDiscordPrompt({ assistantId, place: 'server', id: guild.id }, guild.prompt);
 
 	return (
 		<Accordion
@@ -53,15 +45,11 @@ export default function DiscordServerAccordion({ guild, collapsed, onToggle, onT
 						<DiscordChannelAccordion
 							key={channel.id}
 							channel={channel}
-							guild={guild}
-							triggerMode={channel.trigger_mode ?? 'off'}
 							collapsed={collapsedChannels[channel.id] ?? true}
 							onToggle={() =>
 								setCollapsedChannels((prev) => ({ ...prev, [channel.id]: !(prev[channel.id] ?? true) }))
 							}
-							onTriggerModeChange={onTriggerModeChange}
 							assistantId={assistantId}
-							addToast={addToast}
 						/>
 					))}
 				</AnimatePresence>

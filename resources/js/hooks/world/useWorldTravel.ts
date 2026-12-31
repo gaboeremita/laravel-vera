@@ -3,7 +3,6 @@ import { route } from 'ziggy-js';
 import type { CurrentWorld, Passage, Point, Region } from '../../types/world.ts';
 import { api, readJson } from '../../utils/api.ts';
 import { failureReason } from '../../utils/reportChange.ts';
-import type { AddToast } from '../useToast.ts';
 import type { CreatorMenuState } from './useCreatorMenu.ts';
 import type { CreatorResidents } from './useCreatorResidents.ts';
 import type { RegionArrival } from './useCurrentWorld.ts';
@@ -11,6 +10,8 @@ import type { LiveWorld } from './useLiveWorld.ts';
 import type { ResidentChat } from './useResidentChat.ts';
 import type { WorldSaving } from './useWorldSaving.ts';
 import { zoneLanding } from '../../components/world/navigation/zoneLanding.ts';
+import { useAppDispatch } from '../../store/hooks.ts';
+import { toastShown } from '../../store/toasts.ts';
 
 const LANDING_POLL_MS = 200;
 
@@ -40,7 +41,6 @@ interface WorldTravelOptions {
 	creatorResidents: CreatorResidents;
 	enterRegion: (arrival: RegionArrival, onLeave: () => void) => Promise<void>;
 	onLeaveRegion: () => void;
-	addToast: AddToast;
 }
 
 interface WorldTravel {
@@ -58,7 +58,8 @@ interface WorldTravel {
  * and anywhere the Creator menu sends them. Residents who follow the player
  * come along.
  */
-export default function useWorldTravel({ worldId, sessionId, world, region, isReady, live, saving, chat, creator, creatorResidents, enterRegion, onLeaveRegion, addToast }: WorldTravelOptions): WorldTravel {
+export default function useWorldTravel({ worldId, sessionId, world, region, isReady, live, saving, chat, creator, creatorResidents, enterRegion, onLeaveRegion }: WorldTravelOptions): WorldTravel {
+	const dispatch = useAppDispatch();
 	const { playerCommands, navigation, getFollowerIds, forgetRegion } = live;
 	const { setPlayerPosition, savePlayer, saveResidents } = saving;
 	const layout = world?.layout;
@@ -77,9 +78,9 @@ export default function useWorldTravel({ worldId, sessionId, world, region, isRe
 	const landInZone = useCallback((zoneId: string) => {
 		const point = zoneLanding(layout, zoneId, navigation.current);
 		if (point) landPlayer(point);
-		else addToast('This zone has nowhere to stand', 'error');
+		else dispatch(toastShown('This zone has nowhere to stand', 'error'));
 		return point !== null;
-	}, [layout, navigation, landPlayer, addToast]);
+	}, [layout, navigation, landPlayer, dispatch]);
 
 	/** Asks the server to move the player and everyone following them, and enters the region it answers with. */
 	const travel = async (requestArrival: (followerIds: number[]) => Promise<TravelArrival | false>) => {
@@ -98,7 +99,7 @@ export default function useWorldTravel({ worldId, sessionId, world, region, isRe
 			});
 			return true;
 		} catch (error) {
-			addToast(failureReason(error, 'Unable to go there'), 'error');
+			dispatch(toastShown(failureReason(error, 'Unable to go there'), 'error'));
 			return false;
 		} finally {
 			isTraveling.current = false;

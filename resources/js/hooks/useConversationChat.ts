@@ -8,7 +8,8 @@ import { attachReportExport, readReply, sentMessage, storedMessage } from '../ut
 import type { ChatReply, StoredMessage } from '../utils/chatMessages.ts';
 import { failureReason } from '../utils/reportChange.ts';
 import useConversationEvent from './useConversationEvent.ts';
-import type { AddToast } from './useToast.ts';
+import { useAppDispatch } from '../store/hooks.ts';
+import { toastShown } from '../store/toasts.ts';
 
 interface MessagePage {
 	messages: StoredMessage[];
@@ -50,7 +51,6 @@ interface ConversationChatOptions<Reply extends ChatReply> {
 	onAction?: (action: ResidentAction, text: string) => void;
 	onResponse?: (reply: Reply) => void;
 	onLoadError: (error: unknown) => void;
-	addToast: AddToast;
 }
 
 interface ConversationChat {
@@ -97,8 +97,8 @@ export function useConversationChat<Reply extends ChatReply = ChatReply>({
 	onAction,
 	onResponse,
 	onLoadError,
-	addToast,
 }: ConversationChatOptions<Reply>): ConversationChat {
+	const dispatch = useAppDispatch();
 	const [messages, setMessages] = useState<ChatMessage[]>([]);
 	const [requestedReportExport, setRequestedReportExport] = useState<ReportExport | null>(null);
 	const [isSending, setIsSending] = useState(false);
@@ -147,7 +147,7 @@ export function useConversationChat<Reply extends ChatReply = ChatReply>({
 			setHasError(false);
 		} catch (error) {
 			setHasError(true);
-			addToast(failureReason(error, 'The answer could not be finished'), 'error');
+			dispatch(toastShown(failureReason(error, 'The answer could not be finished'), 'error'));
 		} finally {
 			setIsContinuing(false);
 		}
@@ -184,7 +184,7 @@ export function useConversationChat<Reply extends ChatReply = ChatReply>({
 			setHasMore(data.has_more);
 			requestAnimationFrame(() => { scrollElement.scrollTop = scrollElement.scrollHeight - previousScrollHeight; });
 		} catch {
-			addToast('Failed to load older messages', 'error');
+			dispatch(toastShown('Failed to load older messages', 'error'));
 		} finally {
 			setIsLoadingMore(false);
 		}
@@ -199,7 +199,7 @@ export function useConversationChat<Reply extends ChatReply = ChatReply>({
 			} catch (error) {
 				setHasError(true);
 				if (!isTimeout(error) || attempt === MAX_ATTEMPTS) throw error;
-				addToast(`Signal interference. Retrying... (${attempt}/${MAX_ATTEMPTS})`, 'error');
+				dispatch(toastShown(`Signal interference. Retrying... (${attempt}/${MAX_ATTEMPTS})`, 'error'));
 				await new Promise((resolve) => { setTimeout(resolve, RETRY_AFTER_MS); });
 			}
 		}
@@ -212,7 +212,7 @@ export function useConversationChat<Reply extends ChatReply = ChatReply>({
 
 	const showReply = (data: Reply, sent: ChatMessage, voiceMode: boolean) => {
 		const { creatorMode } = data;
-		if (creatorMode?.notice) addToast(creatorMode.notice, creatorMode.active ? 'success' : 'error');
+		if (creatorMode?.notice) dispatch(toastShown(creatorMode.notice, creatorMode.active ? 'success' : 'error'));
 
 		const kept = sentMessage(sent, data);
 		const selectedExport = data.reportExport?.reportMessageId && data.reportExport.reportMessageId !== data.assistantMessageId ? data.reportExport : null;
@@ -226,7 +226,7 @@ export function useConversationChat<Reply extends ChatReply = ChatReply>({
 		const reply = readReply(data, portrait, `temp-${Date.now()}`);
 		if (!isAvatar) onEmotion?.(reply.emotion);
 		else if (reply.pose) onPose?.(reply.pose);
-		if (data.audioError) addToast(data.audioError, 'error');
+		if (data.audioError) dispatch(toastShown(data.audioError, 'error'));
 		setHasError(false);
 		settle(sent, [kept, ...reply.messages], selectedExport);
 		onReply?.(reply.text, { voiceMode, ttsInstructions: data.tts_instructions ?? null });
@@ -247,7 +247,7 @@ export function useConversationChat<Reply extends ChatReply = ChatReply>({
 			// The server reads the earlier messages from storage, so only the new one is sent.
 			showReply(await post(sendUrl, { content, ...(image && { images: [image.replace(/^data:image\/[^;]+;base64,/, '')] }) }, voiceMode), sent, voiceMode);
 		} catch (error) {
-			addToast(failureReason(error, 'Connection to The Bridge failed'), 'error');
+			dispatch(toastShown(failureReason(error, 'Connection to The Bridge failed'), 'error'));
 			settle(sent, [sent]);
 		} finally {
 			setIsSending(false);

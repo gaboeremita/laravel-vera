@@ -1,7 +1,8 @@
 import { useEffect } from 'react';
 import echo from '../echo.ts';
+import { useAppDispatch } from '../store/hooks.ts';
+import { toastShown } from '../store/toasts.ts';
 import type { ContinuationStatus, RunLimit } from '../types/chat.ts';
-import type { AddToast } from './useToast.ts';
 
 interface ConversationNotice {
 	conversationId: number;
@@ -26,20 +27,22 @@ interface PausedNotice extends ConversationNotice {
 }
 
 /** Tells the user, on any page, when a video or an answer made in the background is ready, or a subagent waits for them. */
-export default function useBackgroundNotices(userId: number | null | undefined, addToast: AddToast, navigate: (path: string) => void | Promise<void>): void {
+export default function useBackgroundNotices(userId: number | null | undefined): void {
+	const dispatch = useAppDispatch();
+
 	useEffect(() => {
 		if (!userId) return;
 
 		const pathOf = (data: ConversationNotice) => `/assistants/${data.assistantId}/conversations/${data.conversationId}`;
-		const openAction = (data: ConversationNotice) => ({ label: 'OPEN', onClick: () => void navigate(pathOf(data)) });
+		const openAction = (data: ConversationNotice) => ({ label: 'OPEN', path: pathOf(data) });
 
 		const showVideoNotice = (data: VideoNotice) => {
 			const action = openAction(data);
 
 			if (data.status === 'completed') {
-				addToast(`${data.assistantName}'s video is ready`, 'success', { action });
+				dispatch(toastShown(`${data.assistantName}'s video is ready`, 'success', { action }));
 			} else {
-				addToast(`${data.assistantName}'s video failed: ${data.failureReason || 'unknown error'}`, 'error', { action });
+				dispatch(toastShown(`${data.assistantName}'s video failed: ${data.failureReason || 'unknown error'}`, 'error', { action }));
 			}
 		};
 
@@ -47,15 +50,15 @@ export default function useBackgroundNotices(userId: number | null | undefined, 
 			if (data.status === 'writing' || window.location.pathname === pathOf(data)) return;
 
 			if (data.status === 'done') {
-				addToast(`${data.assistantName} has an answer for you`, 'success', { action: openAction(data) });
+				dispatch(toastShown(`${data.assistantName} has an answer for you`, 'success', { action: openAction(data) }));
 			} else {
-				addToast(`${data.assistantName} could not finish the answer: ${data.failureReason || 'unknown error'}`, 'error', { action: openAction(data) });
+				dispatch(toastShown(`${data.assistantName} could not finish the answer: ${data.failureReason || 'unknown error'}`, 'error', { action: openAction(data) }));
 			}
 		};
 
 		const showPausedNotice = (data: PausedNotice) => {
 			if (window.location.pathname === pathOf(data)) return;
-			addToast(`"${data.title}" needs more ${data.limitReached} to go on`, 'info', { action: openAction(data) });
+			dispatch(toastShown(`"${data.title}" needs more ${data.limitReached} to go on`, 'info', { action: openAction(data) }));
 		};
 
 		const channelName = `user.${userId}`;
@@ -70,5 +73,5 @@ export default function useBackgroundNotices(userId: number | null | undefined, 
 			channel.stopListening('.subagent.paused', showPausedNotice);
 			echo.leave(channelName);
 		};
-	}, [userId, addToast, navigate]);
+	}, [userId, dispatch]);
 }

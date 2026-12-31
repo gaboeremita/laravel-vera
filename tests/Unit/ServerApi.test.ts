@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import { afterEach, beforeEach, mock, test } from 'node:test';
 import { serverApi } from '../../resources/js/store/serverApi.ts';
 import { store } from '../../resources/js/store/store.ts';
+import type { RequestMessages } from '../../resources/js/store/requestServer.ts';
 import type { ServerRequest } from '../../resources/js/utils/api.ts';
 
 interface Archive {
@@ -12,7 +13,8 @@ interface Archive {
 const { endpoints } = serverApi.injectEndpoints({
 	endpoints: (build) => ({
 		archive: build.query<Archive, number>({ query: (id) => `/archives/${id}` }),
-		change: build.mutation<Archive, ServerRequest>({ query: (request) => request }),
+		announcedArchive: build.query<Archive, number>({ query: (id) => ({ url: `/archives/${id}`, failure: 'Failed to load the archive' }) }),
+		change: build.mutation<Archive, ServerRequest & RequestMessages>({ query: (request) => request }),
 	}),
 });
 
@@ -50,4 +52,20 @@ test('a refused request gives the server reason, its status and the fields it is
 	const { error } = await store.dispatch(endpoints.archive.initiate(4));
 
 	assert.deepEqual(error, { status: 422, message: 'The name field is required.', errors });
+	assert.deepEqual(store.getState().toasts, []);
+});
+
+test('a request with a failure message tells the user when it fails', async () => {
+	server.mock.mockImplementationOnce(() => Promise.reject(new Error('')));
+
+	await store.dispatch(endpoints.announcedArchive.initiate(4));
+
+	assert.partialDeepStrictEqual(store.getState().toasts, [{ message: 'Failed to load the archive', type: 'error' }]);
+});
+
+test('a request with a success message tells the user how it went, from the answer if it needs it', async () => {
+	await store.dispatch(endpoints.change.initiate({ url: '/archives/4', method: 'PATCH', success: 'Archive saved', failure: 'Failed to save archive' }));
+	await store.dispatch(endpoints.change.initiate({ url: '/archives', method: 'POST', success: ({ name }: Archive) => `${name} added` }));
+
+	assert.partialDeepStrictEqual(store.getState().toasts.slice(-2), [{ message: 'Archive saved', type: 'success' }, { message: 'Notes added', type: 'success' }]);
 });

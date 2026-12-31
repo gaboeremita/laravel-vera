@@ -9,7 +9,7 @@ import TextAreaField from '../../common/fields/TextAreaField.tsx';
 import TextField from '../../common/fields/TextField.tsx';
 import { FIELD_LABEL } from '../../../utils/formFieldStyles.ts';
 import useServerData from '../../../hooks/useServerData.ts';
-import type { AddToast } from '../../../hooks/useToast.ts';
+import { useAppDispatch } from '../../../store/hooks.ts';
 import type { Fact, Resident } from '../../../types/world.ts';
 
 /** A resident's facts. `toolsUnsupported` says why their model can't share them, when it can't. */
@@ -44,7 +44,6 @@ interface ResidentFactsEditorProps {
 	resident: Resident;
 	otherResidents: Resident[];
 	onFactsChange?: () => unknown;
-	addToast: AddToast;
 }
 
 const NO_FACTS: ResidentFacts = { facts: [], toolsUnsupported: null };
@@ -121,9 +120,10 @@ function FactForm({ fact, relayCandidates, saveLabel, onSave, onCancel }: FactFo
  * The facts a resident holds: secrets they share in character, and the other
  * residents who can act on each once the player knows it.
  */
-export default function ResidentFactsEditor({ worldId, resident, otherResidents, onFactsChange, addToast }: ResidentFactsEditorProps) {
+export default function ResidentFactsEditor({ worldId, resident, otherResidents, onFactsChange }: ResidentFactsEditorProps) {
+	const dispatch = useAppDispatch();
 	const load = useCallback(async () => readJson<ResidentFacts>(await api.get(route('worlds.residents.facts.index', { world: worldId, resident: resident.id }))), [worldId, resident.id]);
-	const { data: { facts, toolsUnsupported }, setData, isLoading } = useServerData(load, { initial: NO_FACTS, failure: 'Failed to load facts', addToast });
+	const { data: { facts, toolsUnsupported }, setData, isLoading } = useServerData(load, { initial: NO_FACTS, failure: 'Failed to load facts' });
 	const [openId, setOpenId] = useState<number | null>(null);
 	const [isAdding, setIsAdding] = useState(false);
 	const [deleting, setDeleting] = useState<Fact | null>(null);
@@ -145,12 +145,12 @@ export default function ResidentFactsEditor({ worldId, resident, otherResidents,
 		changeFacts((current) => current.map((item) => (item.id === saved.id ? saved : item)));
 	};
 
-	const destroy = () => reportChange(addToast, { failure: 'Unable to delete the fact' }, async () => {
+	const destroy = () => dispatch(reportChange({ failure: 'Unable to delete the fact' }, async () => {
 		if (!deleting) return;
 		setDeleting(null);
 		await ensureOk(await api.delete(route('worlds.residents.facts.destroy', { world: worldId, resident: resident.id, fact: deleting.id })));
 		changeFacts((current) => current.filter((item) => item.id !== deleting.id));
-	});
+	}));
 
 	if (isLoading) return <p className="text-fg-3 text-xs">Loading facts...</p>;
 

@@ -1,10 +1,8 @@
 import type { ReactNode } from 'react';
-import { route } from 'ziggy-js';
-import { api, readJson } from './api.ts';
 import type { ToolCall } from '../types/chat.ts';
 import type { AssistantDetails } from './assistantDetails.ts';
-import { mcpServerAddress, NOT_WANTED } from './mcpConnections.ts';
-import type { McpConnection, McpServerForm } from './mcpConnections.ts';
+import { NOT_WANTED } from './mcpConnections.ts';
+import type { McpConnection } from './mcpConnections.ts';
 
 /** Which of the things an MCP server lists: its tools or its skills. */
 export type ToolKind = 'tools' | 'skills';
@@ -46,18 +44,6 @@ export type ToolsByServer = Record<number, McpServerTools | { error: string }>;
 const KINDS: ToolKind[] = ['tools', 'skills'];
 
 type ToolChoices = Pick<AssistantDetails, 'tools' | 'mcpConnections'>;
-
-/** VERA's own tools, in groups that can hold more groups. */
-export async function loadToolGroups(): Promise<ToolGroup[]> {
-	return readJson(await api.get(route('tools.index')));
-}
-
-/** The tools and skills a server lists, and the ones `picked` for an assistant connected to it. */
-export async function loadMcpServerTools(server: McpServerForm & { id: number }, assistantId: number | string | null, isConnected: boolean): Promise<McpServerTools> {
-	return isConnected && assistantId !== null
-		? readJson(await api.get(route('assistants.mcp-servers.tools.index', { assistant: assistantId, mcpServer: server.id })))
-		: readJson(await api.post(route('mcp-servers.tools.load'), mcpServerAddress(server, false)));
-}
 
 /** The names of the tools of a group and of every group inside it. */
 export function toolNamesIn({ tools, groups }: Pick<ToolGroup, 'tools' | 'groups'>): string[] {

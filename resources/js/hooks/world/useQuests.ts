@@ -5,7 +5,8 @@ import type { Inventory } from '../../types/world.ts';
 import { api, readJson } from '../../utils/api.ts';
 import { failureReason } from '../../utils/reportChange.ts';
 import echo from '../../echo.ts';
-import type { AddToast } from '../useToast.ts';
+import { useAppDispatch } from '../../store/hooks.ts';
+import { toastShown } from '../../store/toasts.ts';
 
 /** Something shown once, with a key of its own to mount it by. */
 type Queued<Announcement> = Announcement & { key: string };
@@ -35,7 +36,8 @@ function mergeRuns(current: SessionQuestRun[], changed: SessionQuestRun[]): Sess
  * campaigns, a queue of notices to announce, and a queue of endings to show.
  * A reward arrives with the player's inventory after it, handed to onInventory.
  */
-export default function useQuests(worldId: number | string, sessionId: number | string | null, addToast: AddToast, onInventory?: (inventory: Inventory) => void): SessionQuests {
+export default function useQuests(worldId: number | string, sessionId: number | string | null, onInventory?: (inventory: Inventory) => void): SessionQuests {
+	const dispatch = useAppDispatch();
 	const [runs, setRuns] = useState<SessionQuestRun[]>([]);
 	const [campaigns, setCampaigns] = useState<SessionCampaign[]>([]);
 	const [notices, setNotices] = useState<Queued<QuestNotice>[]>([]);
@@ -53,7 +55,7 @@ export default function useQuests(worldId: number | string, sessionId: number | 
 				setRuns(loaded.runs);
 				setCampaigns(loaded.campaigns);
 			} catch {
-				addToast('Failed to load your quests', 'error');
+				dispatch(toastShown('Failed to load your quests', 'error'));
 			}
 		};
 		void load();
@@ -80,7 +82,7 @@ export default function useQuests(worldId: number | string, sessionId: number | 
 			channel.stopListening('.quests.ending');
 			echo.leave(channelName);
 		};
-	}, [worldId, sessionId, addToast, onInventory]);
+	}, [worldId, sessionId, dispatch, onInventory]);
 
 	const dismissNotice = useCallback(() => setNotices((current) => current.slice(1)), []);
 	const dismissEnding = useCallback(() => setEndings((current) => current.slice(1)), []);
@@ -93,18 +95,18 @@ export default function useQuests(worldId: number | string, sessionId: number | 
 			await readJson(await api.post(route('worlds.sessions.quest-runs.assess', { world: worldId, session: sessionId, questRun: runId }), {}));
 			setRuns((current) => current.map((run) => (run.id === runId && run.status !== 'available' ? { ...run, endingStatus: 'pending' } : run)));
 		} catch (error) {
-			addToast(failureReason(error, 'Unable to write the ending again'), 'error');
+			dispatch(toastShown(failureReason(error, 'Unable to write the ending again'), 'error'));
 		}
-	}, [worldId, sessionId, addToast]);
+	}, [worldId, sessionId, dispatch]);
 
 	const abandon = useCallback(async (runId: number) => {
 		if (!sessionId) return;
 		try {
 			applyRun(await readJson<SessionQuestRun>(await api.post(route('worlds.sessions.quest-runs.abandon', { world: worldId, session: sessionId, questRun: runId }), {})));
 		} catch (error) {
-			addToast(failureReason(error, 'Unable to abandon the quest'), 'error');
+			dispatch(toastShown(failureReason(error, 'Unable to abandon the quest'), 'error'));
 		}
-	}, [worldId, sessionId, applyRun, addToast]);
+	}, [worldId, sessionId, applyRun, dispatch]);
 
 	return { runs, campaigns, notice: notices[0] ?? null, dismissNotice, ending: endings[0] ?? null, dismissEnding, showEnding, applyRun, retryEnding, abandon };
 }

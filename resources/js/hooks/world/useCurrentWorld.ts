@@ -3,7 +3,8 @@ import { route } from 'ziggy-js';
 import type { CurrentWorld, ObjectState, Point, Region, Resident, ResidentState, SessionObjectState, World, WorldSession } from '../../types/world.ts';
 import { api, readJson } from '../../utils/api.ts';
 import { failureReason } from '../../utils/reportChange.ts';
-import type { AddToast } from '../useToast.ts';
+import { useAppDispatch } from '../../store/hooks.ts';
+import { toastShown } from '../../store/toasts.ts';
 
 type Id = number | string;
 
@@ -17,7 +18,6 @@ export interface RegionArrival {
 interface CurrentWorldOptions {
 	worldId: Id;
 	sessionId: Id | null;
-	addToast: AddToast;
 }
 
 interface CurrentWorldState {
@@ -54,7 +54,8 @@ async function fetchSession(worldId: Id, sessionId: Id | null): Promise<WorldSes
  * from loading to entering once the region is known, and to ready once its
  * scene has loaded.
  */
-export default function useCurrentWorld({ worldId, sessionId, addToast }: CurrentWorldOptions): CurrentWorldState {
+export default function useCurrentWorld({ worldId, sessionId }: CurrentWorldOptions): CurrentWorldState {
+	const dispatch = useAppDispatch();
 	const [worldData, setWorldData] = useState<World | null>(null);
 	const [region, setRegion] = useState<Region | null>(null);
 	const [loadedSession, setLoadedSession] = useState<WorldSession | null>(null);
@@ -85,7 +86,7 @@ export default function useCurrentWorld({ worldId, sessionId, addToast }: Curren
 				setStatus('entering');
 			} catch (error) {
 				if (superseded) return;
-				addToast(failureReason(error, 'Failed to load world'), 'error');
+				dispatch(toastShown(failureReason(error, 'Failed to load world'), 'error'));
 				setStatus('error');
 			}
 		};
@@ -93,7 +94,7 @@ export default function useCurrentWorld({ worldId, sessionId, addToast }: Curren
 		return () => {
 			superseded = true;
 		};
-	}, [addToast, worldId, sessionId]);
+	}, [dispatch, worldId, sessionId]);
 
 	const enterRegion = useCallback(async (arrival: RegionArrival, onLeave: () => void) => {
 		const [nextRegion, session] = await Promise.all([fetchRegion(worldId, arrival.regionId), fetchSession(worldId, sessionId)]);
@@ -106,9 +107,9 @@ export default function useCurrentWorld({ worldId, sessionId, addToast }: Curren
 
 	const handleReady = useCallback(() => setStatus('ready'), []);
 	const handleSceneError = useCallback((error: unknown) => {
-		addToast(failureReason(error, 'Failed to initialize world'), 'error');
+		dispatch(toastShown(failureReason(error, 'Failed to initialize world'), 'error'));
 		setStatus('error');
-	}, [addToast]);
+	}, [dispatch]);
 
 	const changeSession = useCallback((change: (session: WorldSession) => Partial<WorldSession>) => setLoadedSession((current) => current && { ...current, ...change(current) }), []);
 	const setShimmering = useCallback((shimmeringResidentIds: number[], fakeShimmeringResidentIds: number[]) => changeSession(() => ({ shimmeringResidentIds, fakeShimmeringResidentIds })), [changeSession]);

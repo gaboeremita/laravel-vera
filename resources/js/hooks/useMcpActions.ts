@@ -3,13 +3,13 @@ import type { ChatMessage } from '../types/chat.ts';
 import { answerMcpAction, loadMcpActions, mcpActionKey, requestedMcpActions } from '../utils/mcpActions.ts';
 import type { McpAction, McpActionRequest } from '../utils/mcpActions.ts';
 import { failureReason } from '../utils/reportChange.ts';
-import type { AddToast } from './useToast.ts';
+import { useAppDispatch } from '../store/hooks.ts';
+import { toastShown } from '../store/toasts.ts';
 
 interface McpActionsOptions {
 	assistantId: number | string;
 	messages: ChatMessage[];
 	onAnswered: (line: string) => void;
-	addToast: AddToast;
 }
 
 export interface McpActions {
@@ -19,14 +19,14 @@ export interface McpActions {
 	answeringKey: string | null;
 	isAnswering: boolean;
 	isLatestLoaded: boolean;
-	addToast: AddToast;
 }
 
 /**
  * What the assistant asked MCP servers to do in these messages, and the user's
  * answers. `onAnswered(line)` gets the line that tells the assistant how it went.
  */
-export default function useMcpActions({ assistantId, messages, onAnswered, addToast }: McpActionsOptions): McpActions {
+export default function useMcpActions({ assistantId, messages, onAnswered }: McpActionsOptions): McpActions {
+	const dispatch = useAppDispatch();
 	const [actions, setActions] = useState<Record<string, McpAction>>({});
 	const [answeringKey, setAnsweringKey] = useState<string | null>(null);
 	const askedFor = useRef(new Set<string>());
@@ -53,7 +53,7 @@ export default function useMcpActions({ assistantId, messages, onAnswered, addTo
 			setActions((current) => ({ ...current, [key]: action }));
 			if (line) onAnswered(line);
 		} catch (error) {
-			addToast(failureReason(error, 'Unable to send your answer'), 'error');
+			dispatch(toastShown(failureReason(error, 'Unable to send your answer'), 'error'));
 			await load([request]);
 		} finally {
 			setAnsweringKey(null);
@@ -62,5 +62,5 @@ export default function useMcpActions({ assistantId, messages, onAnswered, addTo
 
 	const isLatestLoaded = requestedMcpActions(messages.at(-1)?.toolCalls).every((request) => actions[mcpActionKey(request)]);
 
-	return { assistantId, actions, answer, answeringKey, isAnswering: answeringKey !== null, isLatestLoaded, addToast };
+	return { assistantId, actions, answer, answeringKey, isAnswering: answeringKey !== null, isLatestLoaded };
 }

@@ -2,11 +2,12 @@ import { route } from 'ziggy-js';
 import type { CurrentWorld, Point, Resident } from '../../types/world.ts';
 import { api, readJson } from '../../utils/api.ts';
 import { failureReason } from '../../utils/reportChange.ts';
-import type { AddToast } from '../useToast.ts';
 import type { LiveWorld } from './useLiveWorld.ts';
 import type { ResidentChat } from './useResidentChat.ts';
 import { floorAt } from '../../components/world/navigation/worldLocation.ts';
 import { selectOnlookers } from '../../components/world/residents/onlookers.ts';
+import { useAppDispatch } from '../../store/hooks.ts';
+import { toastShown } from '../../store/toasts.ts';
 
 const USER_SIGHT_HEIGHT = 1.2;
 
@@ -23,7 +24,6 @@ interface OnlookersOptions {
 	live: LiveWorld;
 	chat: ResidentChat;
 	residentNames: Map<number, string>;
-	addToast: AddToast;
 }
 
 /**
@@ -33,7 +33,8 @@ interface OnlookersOptions {
  * each take the name of whoever the user is on top of as the reader knows
  * them, and that resident's id.
  */
-export default function useOnlookers({ world, worldId, sessionId, live, chat, residentNames, addToast }: OnlookersOptions): (lines: ActivityLines, partnerId: number | null) => void {
+export default function useOnlookers({ world, worldId, sessionId, live, chat, residentNames }: OnlookersOptions): (lines: ActivityLines, partnerId: number | null) => void {
+	const dispatch = useAppDispatch();
 	const { playerState, residentPositions, residentCommands, collisionWorld } = live;
 
 	const findOnlookers = (foot: Point) => {
@@ -60,7 +61,7 @@ export default function useOnlookers({ world, worldId, sessionId, live, chat, re
 			await readJson(await api.post(route('worlds.sessions.residents.observations.store', { world: worldId, session: sessionId, resident: resident.id }), { line }));
 		} catch (error) {
 			console.error(`[useOnlookers] could not tell ${name} what the user did`, error);
-			addToast(`Could not tell ${name} what you did (${failureReason(error, 'unknown error')})`, 'error');
+			dispatch(toastShown(`Could not tell ${name} what you did (${failureReason(error, 'unknown error')})`, 'error'));
 		}
 	};
 

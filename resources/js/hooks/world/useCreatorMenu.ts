@@ -5,7 +5,8 @@ import type { EndedQuestStatus } from '../../types/quests.ts';
 import type { ExchangedItem, Point, Zone } from '../../types/world.ts';
 import { api, readJson } from '../../utils/api.ts';
 import { failureReason } from '../../utils/reportChange.ts';
-import type { AddToast } from '../useToast.ts';
+import { useAppDispatch } from '../../store/hooks.ts';
+import { toastShown } from '../../store/toasts.ts';
 
 const LOG_LENGTH = 20;
 
@@ -90,7 +91,6 @@ interface CreatorMenuOptions {
 	worldId: number | string;
 	sessionId: number | string | null;
 	initiallyUnlocked: boolean;
-	addToast: AddToast;
 }
 
 export interface CreatorMenuState {
@@ -116,7 +116,8 @@ export interface CreatorMenuState {
  * `run` sends one change, logs it and refreshes the overview;
  * `openResident` opens the menu on the Residents tab with that resident selected.
  */
-export default function useCreatorMenu({ worldId, sessionId, initiallyUnlocked, addToast }: CreatorMenuOptions): CreatorMenuState {
+export default function useCreatorMenu({ worldId, sessionId, initiallyUnlocked }: CreatorMenuOptions): CreatorMenuState {
+	const dispatch = useAppDispatch();
 	const [open, setOpen] = useState(false);
 	const [unlockedHere, setUnlockedHere] = useState(false);
 	const [overview, setOverview] = useState<CreatorOverview | null>(null);
@@ -137,14 +138,14 @@ export default function useCreatorMenu({ worldId, sessionId, initiallyUnlocked, 
 				const loaded = await readJson<CreatorOverview>(await api.get(creatorRoute('show')));
 				if (!cancelled) setOverview(loaded);
 			} catch (error) {
-				if (!cancelled) addToast(failureReason(error, 'Unable to load the Creator menu'), 'error');
+				if (!cancelled) dispatch(toastShown(failureReason(error, 'Unable to load the Creator menu'), 'error'));
 			}
 		};
 		void load();
 		return () => {
 			cancelled = true;
 		};
-	}, [open, unlocked, refreshKey, sessionId, creatorRoute, addToast]);
+	}, [open, unlocked, refreshKey, sessionId, creatorRoute, dispatch]);
 
 	const toggle = useCallback(() => {
 		setFocusedResidentId(null);
@@ -181,10 +182,10 @@ export default function useCreatorMenu({ worldId, sessionId, initiallyUnlocked, 
 			refresh();
 			return body;
 		} catch (error) {
-			addToast(failureReason(error, `Couldn't finish "${text}"`), 'error');
+			dispatch(toastShown(failureReason(error, `Couldn't finish "${text}"`), 'error'));
 			return false;
 		}
-	}, [addLogLine, refresh, addToast]);
+	}, [addLogLine, refresh, dispatch]);
 
 	return { open, toggle, close, openResident, focusedResidentId, unlocked, unlock, overview, log, addLogLine, run, route: creatorRoute };
 }

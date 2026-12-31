@@ -19,7 +19,8 @@ export interface EntryRow extends EntryFields {
 	collapsed: boolean;
 }
 
-interface EntryPayload {
+/** An entry as the server saves it. */
+export interface EntryPayload {
 	title: string;
 	content: string;
 	keywords: string[];

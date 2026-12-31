@@ -6,6 +6,8 @@ import { api } from '../utils/api.ts';
 import Portrait from '../components/assistants/Portrait.tsx';
 import Scanlines from '../components/Scanlines.tsx';
 import Header from "../components/Header.tsx";
+import { useAppDispatch } from '../store/hooks.ts';
+import { serverApi } from '../store/serverApi.ts';
 
 export default function LoginPage() {
 	const [email, setEmail] = useState('');
@@ -14,6 +16,7 @@ export default function LoginPage() {
 	const [error, setError] = useState('');
 	const emailRef = useRef<HTMLInputElement>(null);
 	const navigate = useNavigate();
+	const dispatch = useAppDispatch();
 	const redirectHome = useEffectEvent(() => void navigate('/', { replace: true }));
 
 	useEffect(() => {
@@ -38,6 +41,8 @@ export default function LoginPage() {
 			const res = await api.login(email.trim(), password);
 
 			if (res.ok) {
+				// Logging in doesn't reload the page, so this drops what an earlier user loaded.
+				dispatch(serverApi.util.resetApiState());
 				void navigate('/', { replace: true });
 			} else {
 				setError('Authentication failed. Check your email and password.');

@@ -5,18 +5,31 @@ import SelectField from '../components/common/fields/SelectField.tsx';
 import Header from '../components/Header.tsx';
 import DiscordServerAccordion from '../components/discord/DiscordServerAccordion.tsx';
 import DiscordDmAccordion from '../components/discord/DiscordDmAccordion.tsx';
-import useDiscordSettings from '../hooks/useDiscordSettings.ts';
+import useFreshAnswer from '../hooks/useFreshAnswer.ts';
+import { useDiscordDiscoveryQuery } from '../store/discord.ts';
+import { useSettingsQuery, useUpdateSettingsMutation } from '../store/settings.ts';
 import { getAssistantMenuItems } from '../utils/assistantMenu.tsx';
 import { pageStatus } from '../utils/pageStatus.ts';
 import type { AssistantContext } from '../layouts/AssistantLayout.tsx';
+import type { VoiceResponseMode } from '../store/settings.ts';
 
 export default function DiscordPage() {
 	const navigate = useNavigate();
-	const { addToast, assistantId } = useOutletContext<AssistantContext>();
+	const { assistantId } = useOutletContext<AssistantContext>();
 	const [collapsedServers, setCollapsedServers] = useState<Record<string, boolean>>({});
 	const [collapsedDms, setCollapsedDms] = useState<Record<string, boolean>>({});
 
-	const { guilds, dms, isLoading, discoveryError, setChannelTrigger, voiceResponseMode, updateVoiceResponseMode } = useDiscordSettings(addToast, assistantId);
+	const discovery = useDiscordDiscoveryQuery(assistantId);
+	const settings = useSettingsQuery(assistantId);
+	const [updateSettings] = useUpdateSettingsMutation();
+	const { isLoading } = useFreshAnswer(discovery, settings);
+	const { guilds = [], dms = [], message } = discovery.data ?? {};
+
+	const updateVoiceResponseMode = (mode: VoiceResponseMode) => updateSettings({
+		assistantId,
+		changes: { discordVoiceResponseMode: mode },
+		messages: { success: 'Voice response mode updated', failure: 'Failed to update voice response mode' },
+	});
 
 	return (
 		<>
@@ -37,7 +50,7 @@ export default function DiscordPage() {
 			) : (
 				<div className="flex-1 overflow-y-auto p-5 custom-scrollbar space-y-4">
 					<div className="border border-line-1 p-4">
-						<SelectField label="Voice Response Mode" value={voiceResponseMode} onChange={(mode) => void updateVoiceResponseMode(mode)}>
+						<SelectField label="Voice Response Mode" value={settings.data?.discordVoiceResponseMode ?? 'both'} onChange={(mode) => void updateVoiceResponseMode(mode)}>
 							<option value="both">BOTH (Text + Voice)</option>
 							<option value="voiceOnly">VOICE ONLY</option>
 							<option value="textOnly">TEXT ONLY</option>
@@ -56,16 +69,14 @@ export default function DiscordPage() {
 								onToggle={() =>
 									setCollapsedServers((prev) => ({ ...prev, [guild.id]: !(prev[guild.id] ?? true) }))
 								}
-								onTriggerModeChange={setChannelTrigger}
 								assistantId={assistantId}
-								addToast={addToast}
 							/>
 						))}
 					</AnimatePresence>
 
 					{guilds.length === 0 && (
 						<div className="text-fg-3 text-sm text-center py-8">
-							{discoveryError ?? 'No Discord servers found for this assistant.'}
+							{message ?? 'No Discord servers found for this assistant.'}
 						</div>
 					)}
 
@@ -84,7 +95,6 @@ export default function DiscordPage() {
 											setCollapsedDms((prev) => ({ ...prev, [dm.id]: !(prev[dm.id] ?? true) }))
 										}
 										assistantId={assistantId}
-										addToast={addToast}
 									/>
 								))}
 							</AnimatePresence>

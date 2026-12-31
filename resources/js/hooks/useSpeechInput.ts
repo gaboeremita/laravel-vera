@@ -1,6 +1,5 @@
 import { useDictation } from './useDictation.ts';
 import type { Dictation } from './useDictation.ts';
-import type { AddToast } from './useToast.ts';
 import { useVoiceMode } from './useVoiceMode.ts';
 import type { VoiceMode } from './useVoiceMode.ts';
 
@@ -8,7 +7,6 @@ interface SpeechInputOptions {
 	assistantId: number | string;
 	onSpoken: (words: string) => void;
 	onSwitch?: (() => void) | null;
-	addToast: AddToast;
 }
 
 interface SpeechInput {
@@ -21,9 +19,9 @@ interface SpeechInput {
  * phrase said in voice mode, and the fields given `dictation` get what is
  * dictated into them. `onSwitch` runs when voice mode starts or stops and when a dictation starts.
  */
-export function useSpeechInput({ assistantId, onSpoken, onSwitch = null, addToast }: SpeechInputOptions): SpeechInput {
-	const voice = useVoiceMode({ assistantId, onWords: onSpoken, addToast });
-	const dictation = useDictation({ assistantId, addToast });
+export function useSpeechInput({ assistantId, onSpoken, onSwitch = null }: SpeechInputOptions): SpeechInput {
+	const voice = useVoiceMode({ assistantId, onWords: onSpoken });
+	const dictation = useDictation({ assistantId });
 
 	const toggleVoice = () => {
 		onSwitch?.();

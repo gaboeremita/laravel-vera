@@ -4,7 +4,6 @@ import ActivityTermsEditor from '../activities/ActivityTermsEditor.tsx';
 import StartingInventoryEditor from '../inventory/StartingInventoryEditor.tsx';
 import useQuestOptions from '../../../hooks/world/useQuestOptions.ts';
 import { blockingObjectIds } from '../../../utils/world/activityResponses.ts';
-import type { AddToast } from '../../../hooks/useToast.ts';
 import type { QuestOptions } from '../../../hooks/world/useQuestOptions.ts';
 import type { WorldInventoryConfig } from '../../../hooks/world/useWorldInventoryConfig.ts';
 import type { Activity, Region, Resident, WorldObject } from '../../../types/world.ts';
@@ -15,7 +14,6 @@ interface RegionObjectsEditorProps {
 	residents?: Resident[];
 	inventoryConfig: WorldInventoryConfig;
 	onTermsChange: () => Promise<unknown>;
-	addToast: AddToast;
 }
 
 interface ObjectRowProps extends RegionObjectsEditorProps {
@@ -31,7 +29,7 @@ function uniqueActivities(object: WorldObject) {
 	return [...seen.values()];
 }
 
-function ObjectRow({ worldId, region, object, residents, inventoryConfig, conditionOptions, onTermsChange, addToast }: ObjectRowProps) {
+function ObjectRow({ worldId, region, object, residents, inventoryConfig, conditionOptions, onTermsChange }: ObjectRowProps) {
 	const [collapsed, setCollapsed] = useState(true);
 	const stock = inventoryConfig.starting.objects[region.id]?.[object.id];
 	const activities = uniqueActivities(object);
@@ -75,7 +73,7 @@ function ObjectRow({ worldId, region, object, residents, inventoryConfig, condit
 				{activities.length === 0 ? (
 					<p className="text-fg-3 text-xs">This object offers no activities.</p>
 				) : activities.map((activity) => (
-					<ActivityTermsEditor key={activity.id} worldId={worldId} regionId={region.id} objectId={object.id} activity={activity} terms={termsFor(activity.id)} items={inventoryConfig.items} facts={inventoryConfig.facts} residents={residents} options={conditionOptions} onSaved={onTermsChange} addToast={addToast} />
+					<ActivityTermsEditor key={activity.id} worldId={worldId} regionId={region.id} objectId={object.id} activity={activity} terms={termsFor(activity.id)} items={inventoryConfig.items} facts={inventoryConfig.facts} residents={residents} options={conditionOptions} onSaved={onTermsChange} />
 				))}
 			</div>
 		</Accordion>
@@ -83,10 +81,10 @@ function ObjectRow({ worldId, region, object, residents, inventoryConfig, condit
 }
 
 /** Every object of the region's environment: its stock and what its activities do. */
-export default function RegionObjectsEditor({ worldId, region, residents = [], inventoryConfig, onTermsChange, addToast }: RegionObjectsEditorProps) {
+export default function RegionObjectsEditor({ worldId, region, residents = [], inventoryConfig, onTermsChange }: RegionObjectsEditorProps) {
 	const [collapsed, setCollapsed] = useState(true);
 	const objects = region.layout?.objects ?? [];
-	const { options: conditionOptions } = useQuestOptions(worldId, addToast);
+	const { options: conditionOptions } = useQuestOptions(worldId);
 
 	return (
 		<Accordion label="OBJECTS" collapsed={collapsed} onToggle={() => setCollapsed((current) => !current)} actions={<span className="text-fg-3 text-xs">{objects.length}</span>}>
@@ -95,7 +93,7 @@ export default function RegionObjectsEditor({ worldId, region, residents = [], i
 			) : (
 				<div className="space-y-2">
 					{objects.map((object) => (
-						<ObjectRow key={object.id} worldId={worldId} region={region} object={object} residents={residents} inventoryConfig={inventoryConfig} conditionOptions={conditionOptions} onTermsChange={onTermsChange} addToast={addToast} />
+						<ObjectRow key={object.id} worldId={worldId} region={region} object={object} residents={residents} inventoryConfig={inventoryConfig} conditionOptions={conditionOptions} onTermsChange={onTermsChange} />
 					))}
 				</div>
 			)}

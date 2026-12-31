@@ -1,5 +1,3 @@
-import { route } from 'ziggy-js';
-import { api, readJson, toFormData } from './api.ts';
 import { previewUrlOf } from './imagePreview.ts';
 
 type LogoShape = 'logo' | 'icon' | 'wordmark';
@@ -71,13 +69,6 @@ export function brandingFields(form: BrandingForm): Record<string, string | File
 		...Object.fromEntries(TEXT_FIELDS.map((field) => [`branding[${field}]`, form[field].trim()])),
 		...Object.fromEntries(Object.entries(form.files).map(([type, file]) => [`branding[logos][${type}]`, file])),
 	};
-}
-
-/** Saves the branding of an assistant together with the other settings given, and returns the saved settings. */
-export async function saveBranding(assistantId: number | string, form: BrandingForm, settings: Record<string, string | number> = {}): Promise<SavedSettings> {
-	const body = toFormData({ _method: 'PUT', ...settings, ...brandingFields(form) });
-
-	return readJson(await api.postForm(route('settings.update', { assistant: assistantId }), body));
 }
 
 /** The logo a page header shows, or null without one. A type without a version for dark backgrounds shows its normal one on them. */

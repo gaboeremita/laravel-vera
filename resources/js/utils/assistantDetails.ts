@@ -26,7 +26,8 @@ export interface AssistantDetails {
 /** Some of the details with other values, or a function that gives them from the current details. */
 export type DetailsChange = Partial<AssistantDetails> | ((current: AssistantDetails) => Partial<AssistantDetails>);
 
-interface AssistantPayload extends Pick<Assistant, 'name' | 'slug' | 'description' | 'opening_message' | 'archive_id' | 'mode' | 'portrait_type' | 'hovers' | 'shimmers'> {
+/** The details as the server saves them. */
+export interface AssistantPayload extends Pick<Assistant, 'name' | 'slug' | 'description' | 'opening_message' | 'archive_id' | 'mode' | 'portrait_type' | 'hovers' | 'shimmers'> {
 	tools?: string[];
 	shows_sources?: boolean;
 	agent_config?: { termRules: TermRuleSettings };
