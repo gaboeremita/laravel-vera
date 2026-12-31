@@ -1,9 +1,10 @@
 import { route } from 'ziggy-js';
+import { useAiProviders } from '../../hooks/useProviders.js';
 import useServerData from '../../hooks/useServerData.js';
 import { api, readJson } from '../../utils/api.js';
 import { FIELD_LABEL } from '../../utils/formFieldStyles.js';
+import ModelSelect from '../ai/ModelSelect.jsx';
 import ModelVoiceFields from '../ai/ModelVoiceFields.jsx';
-import ToolModelSelect from '../ai/ToolModelSelect.jsx';
 import CheckboxField from '../common/fields/CheckboxField.jsx';
 import SelectField from '../common/fields/SelectField.jsx';
 import TextAreaField from '../common/fields/TextAreaField.jsx';
@@ -28,6 +29,10 @@ const loadArchives = async () => readJson(await api.get(route('archives.index'))
 export default function AssistantFields({ details, onChange, isNpc, isNew, modelVoice, onModelVoiceChange, promptSections, assistantId = null, connectedMcpServerIds = NOT_CONNECTED, addToast }) {
 	const { data: archives } = useServerData(loadArchives, { initial: [], failure: 'Failed to load the archives', addToast });
 	const isNewNpc = isNpc && isNew;
+	const hasAgentTool = (name) => details.mode === 'agent' && details.tools?.includes(name) === true;
+	const showSubagentModel = hasAgentTool('start_subagents');
+	const showReviewerModel = hasAgentTool('request_review');
+	const aiProviders = useAiProviders(addToast, isNpc || showSubagentModel || showReviewerModel);
 	const set = (field) => (value) => onChange({ [field]: value });
 
 	return (
@@ -49,7 +54,7 @@ export default function AssistantFields({ details, onChange, isNpc, isNew, model
 				</SelectField>
 			)}
 
-			{isNpc && <ModelVoiceFields value={modelVoice} onChange={onModelVoiceChange} addToast={addToast} />}
+			{isNpc && <ModelVoiceFields value={modelVoice} onChange={onModelVoiceChange} aiProviders={aiProviders} addToast={addToast} />}
 
 			{!isNewNpc && (
 				<SelectField label="Mode" value={details.mode} onChange={set('mode')}>
@@ -60,13 +65,25 @@ export default function AssistantFields({ details, onChange, isNpc, isNew, model
 
 			<ToolsSection details={details} onChange={onChange} isNpc={isNpc} assistantId={assistantId} connectedMcpServerIds={connectedMcpServerIds} addToast={addToast} />
 
-			{details.mode === 'agent' && details.tools?.includes('start_subagents') && (
-				<ToolModelSelect
-					label="Model for subagents"
-					hint="(every subagent runs on it, and the reviewer runs on the assistant's own model)"
-					emptyLabel="— The assistant's own model —"
+			{showSubagentModel && (
+				<ModelSelect
+					label="Subagent model"
+					emptyLabel="Same as assistant"
+					providers={aiProviders}
+					requiresTools
 					value={modelVoice.subagentsModelId}
 					onChange={(subagentsModelId) => onModelVoiceChange({ subagentsModelId })}
+				/>
+			)}
+
+			{showReviewerModel && (
+				<ModelSelect
+					label="Reviewer model"
+					emptyLabel="Same as assistant"
+					providers={aiProviders}
+					requiresTools
+					value={modelVoice.reviewerModelId}
+					onChange={(reviewerModelId) => onModelVoiceChange({ reviewerModelId })}
 				/>
 			)}
 

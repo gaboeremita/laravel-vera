@@ -1,6 +1,7 @@
 const SETTING_KEYS = {
 	aiModelId: 'ai_model_id',
 	subagentsModelId: 'subagents_model_id',
+	reviewerModelId: 'reviewer_model_id',
 	imageGenModelId: 'image_gen_model_id',
 	ttsModelId: 'tts_model_id',
 	ttsVoice: 'tts_voice',

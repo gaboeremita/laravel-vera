@@ -6,6 +6,7 @@ test('reads the model and voice choices from the settings, with null for the one
 	assert.deepEqual(toModelVoice({ ai_model_id: 3, tts_voice: 'ember', theme: 'amber' }), {
 		aiModelId: 3,
 		subagentsModelId: null,
+		reviewerModelId: null,
 		imageGenModelId: null,
 		ttsModelId: null,
 		ttsVoice: 'ember',

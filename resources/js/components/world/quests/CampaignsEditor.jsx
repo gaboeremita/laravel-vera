@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useState } from 'react';
 import { route } from 'ziggy-js';
 import { api, ensureOk, readJson } from '../../../utils/api.js';
 import { reportChange } from '../../../utils/reportChange.js';
@@ -124,25 +124,9 @@ function CampaignRow({ worldId, campaign, quests, onChanged, addToast }) {
 	);
 }
 
-/** The world's campaigns: named groups of quests with an ending of their own. */
-export default function CampaignsEditor({ worldId, campaigns, questsVersion, onChanged, addToast }) {
+export default function CampaignsEditor({ worldId, campaigns, quests, onChanged, addToast }) {
 	const [collapsed, setCollapsed] = useState(true);
 	const [adding, setAdding] = useState(false);
-	const [quests, setQuests] = useState([]);
-
-	useEffect(() => {
-		let active = true;
-		const load = async () => {
-			try {
-				const loaded = await readJson(await api.get(route('worlds.quests.index', { world: worldId })));
-				if (active) setQuests(loaded);
-			} catch (error) {
-				if (active) addToast(error.message || 'Failed to load quests', 'error');
-			}
-		};
-		void load();
-		return () => { active = false; };
-	}, [worldId, questsVersion, campaigns, addToast]);
 
 	return (
 		<Accordion label="CAMPAIGNS" collapsed={collapsed} onToggle={() => setCollapsed((current) => !current)} actions={<span className="text-fg-3 text-xs">{campaigns.length} CAMPAIGN{campaigns.length === 1 ? '' : 'S'}</span>}>

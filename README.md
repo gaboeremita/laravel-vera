@@ -287,7 +287,8 @@ The queue worker needs Node.js 24 or later, Chrome or Chromium, and the producti
 An assistant in agent mode can split a large question among subagents: separate workers that each investigate one part in the background while you keep chatting. When the last one finishes, the assistant continues on their own with what they found, and can start more when something is still open. They can also have a full report checked by a reviewer, which looks the figures up again, and any other answer when you ask for it. Both work in the web chat, outside worlds.
 
 - **Turning them on**: tick "Subagents" and "Reviewer" in the Tools section of the assistant's page.
-- **Model for subagents**: optional, on the same page. Every subagent runs on it, so a cheaper model can do the lookups. Without one, they run on the assistant's own model. The reviewer always does.
+- **Subagent model**: optional, on the same page. Every subagent runs on it, so a cheaper model can do the lookups. Without one, they run on the assistant's own model.
+- **Reviewer model**: optional, on the same page. Without one, the reviewer runs on the assistant's own model.
 - **What they can use**: the date, the archives, and the tools of the assistant's MCP servers that the server marks as read-only. If the assistant has [programs](#programs), subagents use those tools inside their programs, which takes fewer steps. Otherwise they call them directly and have the calculator.
 - **In the chat**: a card per subagent shows its task, model, steps, findings and token use, and a button stops it.
 

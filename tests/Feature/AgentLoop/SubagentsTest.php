@@ -74,6 +74,21 @@ it('queues a subagent per task on the model for subagents, or on the model of th
     Bus::assertDispatched(fn (RunSubagent $job) => $job->connection === 'subagents');
 })->with(['with a model for subagents' => true, 'without one' => false]);
 
+it('queues the review on the model for the reviewer, or on the model of the turn', function (bool $hasOwnModel) {
+    Bus::fake();
+    [$user, $assistant, $conversation] = setUpAgentAssistant();
+    $ownModel = AiModel::sole();
+    $subagentsModel = AiModel::create([...$ownModel->only(['provider_id', 'config', 'supports_tools']), 'name' => 'Small', 'endpoint' => 'small']);
+    $reviewerModel = AiModel::create([...$ownModel->only(['provider_id', 'config', 'supports_tools']), 'name' => 'Careful', 'endpoint' => 'careful']);
+    $settings = Settings::sole();
+    $settings->update(['data' => [...$settings->data, 'subagents_model_id' => $subagentsModel->id, 'reviewer_model_id' => $hasOwnModel ? $reviewerModel->id : null]]);
+    fakeTurn(toolCallResponse('call_1', 'request_review', ['message' => 'I am having it checked.', 'question' => 'Why did profit fall?', 'draft' => 'Costs rose.']));
+
+    ask($this, $user, $assistant, $conversation)->assertSuccessful()->assertJsonPath('content', 'I am having it checked.');
+
+    expect(Subagent::sole())->kind->toBe(SubagentKind::Reviewer)->ai_model_id->toBe($hasOwnModel ? $reviewerModel->id : $ownModel->id);
+})->with(['with a model for the reviewer' => true, 'without one' => false]);
+
 it('starts none when there are more tasks than allowed', function () {
     Bus::fake();
     config(['agent.max_subagents' => 1]);

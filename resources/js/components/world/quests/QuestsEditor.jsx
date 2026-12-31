@@ -1,11 +1,10 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useState } from 'react';
 import { route } from 'ziggy-js';
-import { api, ensureOk, readJson } from '../../../utils/api.js';
+import { api, ensureOk } from '../../../utils/api.js';
 import { reportChange } from '../../../utils/reportChange.js';
 import Accordion from '../../common/Accordion.jsx';
 import { DeleteConfirmation } from '../../common/ConfirmationModal.jsx';
 import QuestEditor from './QuestEditor.jsx';
-import useQuestOptions from '../../../hooks/world/useQuestOptions.js';
 
 const CHIP = 'text-[0.6rem] tracking-[0.1em] border px-1.5 py-0.5';
 
@@ -55,34 +54,9 @@ function QuestRow({ worldId, quest, options, campaigns, onChanged, addToast }) {
 	);
 }
 
-/** The world's quests: each opens in the quest editor, with the problems the world has since introduced. */
-export default function QuestsEditor({ worldId, campaigns, worldVersion, onQuestsChange, addToast }) {
+export default function QuestsEditor({ worldId, quests, campaigns, options, onChanged, addToast }) {
 	const [collapsed, setCollapsed] = useState(true);
 	const [adding, setAdding] = useState(false);
-	const [quests, setQuests] = useState([]);
-	const { options, reload: reloadOptions } = useQuestOptions(worldId, addToast, worldVersion);
-
-	const fetchQuests = useCallback(async () => readJson(await api.get(route('worlds.quests.index', { world: worldId }))), [worldId]);
-
-	useEffect(() => {
-		let active = true;
-		const load = async () => {
-			try {
-				const loaded = await fetchQuests();
-				if (active) setQuests(loaded);
-			} catch (error) {
-				if (active) addToast(error.message || 'Failed to load quests', 'error');
-			}
-		};
-		void load();
-		return () => { active = false; };
-	}, [fetchQuests, campaigns, worldVersion, addToast]);
-
-	const reload = () => reportChange(addToast, { failure: 'Failed to load quests' }, async () => {
-		setQuests(await fetchQuests());
-		await reloadOptions();
-		await onQuestsChange();
-	});
 
 	return (
 		<Accordion label="QUESTS" collapsed={collapsed} onToggle={() => setCollapsed((current) => !current)} actions={<span className="text-fg-3 text-xs">{quests.length} QUEST{quests.length === 1 ? '' : 'S'}</span>}>
@@ -94,12 +68,12 @@ export default function QuestsEditor({ worldId, campaigns, worldVersion, onQuest
 					</div>
 				)}
 				{quests.map((quest) => (
-					<QuestRow key={quest.id} worldId={worldId} quest={quest} options={options} campaigns={campaigns} onChanged={reload} addToast={addToast} />
+					<QuestRow key={quest.id} worldId={worldId} quest={quest} options={options} campaigns={campaigns} onChanged={onChanged} addToast={addToast} />
 				))}
 				{adding ? (
 					<div className="border border-accent/40 bg-accent/5 p-4 space-y-3 hud-enter-fade">
 						<p className="text-accent text-[0.65rem] tracking-[0.15em]">NEW QUEST</p>
-						<QuestEditor worldId={worldId} quest={null} options={options} campaigns={campaigns} onCancel={() => setAdding(false)} onSaved={async () => { setAdding(false); await reload(); }} addToast={addToast} />
+						<QuestEditor worldId={worldId} quest={null} options={options} campaigns={campaigns} onCancel={() => setAdding(false)} onSaved={async () => { setAdding(false); await onChanged(); }} addToast={addToast} />
 					</div>
 				) : (
 					<button type="button" onClick={() => setAdding(true)} className="w-full border border-dashed border-line-1 px-3 py-2 text-[0.7rem] tracking-[0.1em] text-fg-3 hover:text-accent hover:border-accent/50 transition-colors cursor-pointer">

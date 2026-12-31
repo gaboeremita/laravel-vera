@@ -2,14 +2,14 @@ import { useState } from 'react';
 import { Eye, EyeOff } from 'lucide-react';
 import Accordion from '../common/Accordion.jsx';
 import PassageSelect from './regions/PassageSelect.jsx';
-import NarratorModelSelect from './narration/NarratorModelSelect.jsx';
+import ModelSelect from '../ai/ModelSelect.jsx';
 import Toggle from '../common/fields/Toggle.jsx';
 import SentimentsEditor from '../assistants/SentimentsEditor.jsx';
 import { FIELD_LABEL, FIELD_INPUT } from '../../utils/formFieldStyles.js';
 import TextAreaField from '../common/fields/TextAreaField.jsx';
 import TextField from '../common/fields/TextField.jsx';
 
-export default function WorldForm({ value, onChange, regions = null, imagesEditor = null, itemsEditor = null, playerInventoryEditor = null, isSaving, onSubmit }) {
+export default function WorldForm({ value, onChange, regions = null, aiProviders, imagesEditor = null, itemsEditor = null, playerInventoryEditor = null, isSaving, onSubmit }) {
 	const set = (field) => (fieldValue) => onChange({ ...value, [field]: fieldValue });
 	const [sections, setSections] = useState({ details: false, prompts: false, sentiments: true, creator: true, start: false });
 	const [passwordRevealed, setPasswordRevealed] = useState(false);
@@ -29,7 +29,17 @@ export default function WorldForm({ value, onChange, regions = null, imagesEdito
 			<Accordion label="WORLD PROMPTS" collapsed={sections.prompts} onToggle={() => toggle('prompts')}>
 				<TextAreaField label="Companion Assistant World Context" value={value.assistantContextPrompt} onChange={set('assistantContextPrompt')} rows={4} required />
 				<TextAreaField label="NPC World Context" value={value.npcContextPrompt} onChange={set('npcContextPrompt')} rows={4} required />
-				{regions && <NarratorModelSelect value={value.narratorModelId ?? null} onChange={set('narratorModelId')} />}
+				{regions && (
+					<ModelSelect
+						label="Narrator model"
+						hint="(judges and narrates objects and items; needs tool calling)"
+						emptyLabel="— the app's default model —"
+						providers={aiProviders}
+						requiresTools
+						value={value.narratorModelId ?? null}
+						onChange={set('narratorModelId')}
+					/>
+				)}
 				{regions && (
 					<div className="flex items-center gap-3">
 						<Toggle checked={value.reviewReveals ?? true} onChange={() => set('reviewReveals')(!(value.reviewReveals ?? true))} />

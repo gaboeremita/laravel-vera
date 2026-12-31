@@ -3,7 +3,7 @@ import { useNavigate, useOutletContext, useParams } from 'react-router-dom';
 import { Brain, Volume2, VolumeX } from 'lucide-react';
 import { SourcesContext } from '../contexts/sources.js';
 import { getAssistantMenuItems } from '../utils/assistantMenu.jsx';
-import { shownCharts } from '../utils/charts.js';
+import { shownCharts, unplacedCharts } from '../utils/charts.js';
 import { focusAtEnd } from '../utils/focusAtEnd.js';
 import { addWords, stripForSpeech } from '../utils/parsers.js';
 import { askedQuestions, withoutQuestions } from '../utils/questions.js';
@@ -20,12 +20,12 @@ import { useSpeechInput } from '../hooks/useSpeechInput.js';
 import ChatMessage from '../components/chat/ChatMessage.jsx';
 import ConversationTitle from '../components/chat/ConversationTitle.jsx';
 import MessageBar from '../components/chat/MessageBar.jsx';
-import MessageCharts from '../components/chat/MessageCharts.jsx';
 import QuestionCard from '../components/chat/QuestionCard.jsx';
 import ReportExportCard from '../components/chat/ReportExportCard.jsx';
 import { VoiceModeButton } from '../components/chat/SpeechButtons.jsx';
 import SubagentCards from '../components/chat/SubagentCards.jsx';
 import IconButton from '../components/common/IconButton.jsx';
+import Chart from '../components/common/charts/Chart.jsx';
 import McpActionRequests from '../components/mcp/McpActionRequests.jsx';
 import Header from '../components/Header.jsx';
 
@@ -185,7 +185,7 @@ function Conversation({ conversationId }) {
 					{messages.filter((message) => !live || !message.loading).map((message) => (
 						<Fragment key={message.id}>
 							<ChatMessage msg={asked && message === latest ? withoutQuestions(message) : message} assistantName={assistantName} charts={charts} />
-							<MessageCharts content={message.content} toolCalls={message.toolCalls} />
+							{unplacedCharts(message.content, message.toolCalls).map((chart, index) => <Chart key={index} chart={chart} />)}
 							{message.reportExport && <ReportExportCard content={message.content} reportExport={message.reportExport} assistantId={assistantId} conversationId={conversationId} />}
 							<SubagentCards toolCalls={message.toolCalls} subagents={subagents} />
 							<McpActionRequests toolCalls={message.toolCalls} mcpActions={mcpActions} disabled={!isReady} />

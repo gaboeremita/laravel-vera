@@ -20,6 +20,14 @@ class LlmManager extends ProviderManager
         return $this->modelInSetting($assistantUser, 'subagents_model_id');
     }
 
+    /**
+     * The model the user picked for the assistant's reviewer, if any.
+     */
+    public function reviewerModel(AssistantUser $assistantUser): ?AiModel
+    {
+        return $this->modelInSetting($assistantUser, 'reviewer_model_id');
+    }
+
     protected function modelClass(): string
     {
         return AiModel::class;

@@ -37,7 +37,7 @@ class SubagentTools implements ToolProvider
 
         return [
             ...($remaining > 0 ? [new StartSubagentsTool($this->startSubagents, $question, $this->llmManager->subagentsModel($turn->message->assistantUser) ?? $turn->aiModel, $remaining)] : []),
-            ...($isReviewed ? [] : [new RequestReviewTool($this->startSubagents, $question, $turn->aiModel)]),
+            ...($isReviewed ? [] : [new RequestReviewTool($this->startSubagents, $question, $this->llmManager->reviewerModel($turn->message->assistantUser) ?? $turn->aiModel)]),
         ];
     }
 }

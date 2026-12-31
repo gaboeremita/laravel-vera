@@ -5,6 +5,15 @@ import { changed, formState } from '../utils/editableRecords.js';
 import { savePayload } from '../utils/providerPayloads.js';
 import useServerData from './useServerData.js';
 
+export function useAiProviders(addToast, enabled = true) {
+	const load = useCallback(async () => {
+		if (!enabled) return [];
+		return readJson(await api.get(route('ai-providers.index')));
+	}, [enabled]);
+	const { data } = useServerData(load, { initial: [], failure: 'Failed to load the models', addToast });
+	return data;
+}
+
 /**
  * The user's providers of one type and their models, as the provider page edits them.
  *
