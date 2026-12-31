@@ -1,95 +1,111 @@
 {
-  "version": 1,
   "skills": {
     "blender-convert-2d-3d": {
-      "source": "SamuelAsherRivello/ai-skills-blender",
-      "sourceType": "github",
+      "computedHash": "23118feadc842fe0aaa009943a6bdb5c8686fd17e33258ae4170307ae1039fc9",
       "skillPath": "skills/blender-convert-2d-3d/SKILL.md",
-      "computedHash": "8ef21455d7df6d8407275a07a04e0a7d85d9cf80388a942735ee083b6f43ea1d"
+      "source": "SamuelAsherRivello/ai-skills-blender",
+      "sourceType": "github"
     },
     "blender-convert-3d-2d": {
-      "source": "SamuelAsherRivello/ai-skills-blender",
-      "sourceType": "github",
+      "computedHash": "76cabc0dc38fcab880ccefe06e4f7a561f067ec89d2fcfcefcaa926bca4ead67",
       "skillPath": "skills/blender-convert-3d-2d/SKILL.md",
-      "computedHash": "d811aa5678a907d5b1cba05b9fd333c9636fdff19e9d43f67c019cccecda0aec"
+      "source": "SamuelAsherRivello/ai-skills-blender",
+      "sourceType": "github"
     },
     "blender-create-environment": {
-      "source": "SamuelAsherRivello/ai-skills-blender",
-      "sourceType": "github",
+      "computedHash": "2e91230a218ba62cdf3633623fda8498fa5f278a7af957af0bb99a6732b6a165",
       "skillPath": "skills/blender-create-environment/SKILL.md",
-      "computedHash": "19a97898bb63c64dc9724edccee0ac66d1c6df2bdb6b12869d1c653a7bc4f8b1"
+      "source": "SamuelAsherRivello/ai-skills-blender",
+      "sourceType": "github"
     },
     "blender-create-greybox": {
-      "source": "SamuelAsherRivello/ai-skills-blender",
-      "sourceType": "github",
+      "computedHash": "e204246acf992ea819665a7e49862bd628931672e3a9e8e305f436220e016a31",
       "skillPath": ".codex/skills/blender-create-greybox/SKILL.md",
-      "computedHash": "709ce513f29f1e382f593d68c9418058ed018ee570bccfdab1ed2cc228a1d082"
+      "source": "SamuelAsherRivello/ai-skills-blender",
+      "sourceType": "github"
     },
     "blender-create-model": {
-      "source": "SamuelAsherRivello/ai-skills-blender",
-      "sourceType": "github",
+      "computedHash": "65dd6205126d03860f76e582f15b51c2e772dfb0c84b687b7a09dfc93ac7f796",
       "skillPath": "skills/blender-create-model/SKILL.md",
-      "computedHash": "05badf5330586252de54a411282b84433f29f4e29be63a597e7f81bce6dd0388"
+      "source": "SamuelAsherRivello/ai-skills-blender",
+      "sourceType": "github"
     },
     "blender-create-visual-target-2d": {
-      "source": "SamuelAsherRivello/ai-skills-blender",
-      "sourceType": "github",
+      "computedHash": "",
       "skillPath": "skills/blender-create-visual-target-2d/SKILL.md",
-      "computedHash": "0c26e395feb5f8e6ea39312ee3c3ece4cdc3008927c43c5ecb06c56c50f36b37"
+      "source": "SamuelAsherRivello/ai-skills-blender",
+      "sourceType": "github"
     },
     "blender-game-export": {
-      "source": "SamuelAsherRivello/ai-skills-blender",
-      "sourceType": "github",
+      "computedHash": "48fdf84908a76b86617b8dfd0342f47452a0ecbe410d3e65bfd1ee4b45735a4a",
       "skillPath": "skills/blender-game-export/SKILL.md",
-      "computedHash": "62f3414279a726e6d6e37e6a089745ef3691bdd76044e8f67aabddce66b83100"
+      "source": "SamuelAsherRivello/ai-skills-blender",
+      "sourceType": "github"
     },
     "blender-light-camera": {
-      "source": "SamuelAsherRivello/ai-skills-blender",
-      "sourceType": "github",
+      "computedHash": "ab4ae71637d65df0852877672f635ea8d99691729f97722594f7e7ef30002326",
       "skillPath": "skills/blender-light-camera/SKILL.md",
-      "computedHash": "d19619b7f7e11f0dd39284c10e4ed7280a7a07c3385a7470cae2b4457c1b4458"
+      "source": "SamuelAsherRivello/ai-skills-blender",
+      "sourceType": "github"
     },
     "blender-materials": {
-      "source": "SamuelAsherRivello/ai-skills-blender",
-      "sourceType": "github",
+      "computedHash": "ecb7a5697e994da275f1b6f633766aabb4e98f7f95cffbe5efc16900043ce2e7",
       "skillPath": "skills/blender-materials/SKILL.md",
-      "computedHash": "d5c76cc835f24a2c626ff1a1e27586ba41cad503a525e5a636420176deae798c"
+      "source": "SamuelAsherRivello/ai-skills-blender",
+      "sourceType": "github"
     },
     "blender-procedural-geometry": {
-      "source": "SamuelAsherRivello/ai-skills-blender",
-      "sourceType": "github",
+      "computedHash": "0b0198d0d27c817d18dee7cd3870d60306cd8b911a3ee85e6cfdbdc89e9ec34e",
       "skillPath": "skills/blender-procedural-geometry/SKILL.md",
-      "computedHash": "b46ff42d0ce4eddaadfb1fd1b4ead70e9f2520e9af705aedebd33b1cfddb958c"
+      "source": "SamuelAsherRivello/ai-skills-blender",
+      "sourceType": "github"
     },
     "blender-render": {
-      "source": "SamuelAsherRivello/ai-skills-blender",
-      "sourceType": "github",
+      "computedHash": "9cdc1dfcc7e20f1f024dea7af59b7b762268aae931708a16cd45d84d517272f0",
       "skillPath": "skills/blender-render/SKILL.md",
-      "computedHash": "eacc3e19391f8918b7615ea041fa98421130dff2a422a9ccfaa8ab83ee501839"
+      "source": "SamuelAsherRivello/ai-skills-blender",
+      "sourceType": "github"
     },
     "blender-review-optimize": {
-      "source": "SamuelAsherRivello/ai-skills-blender",
-      "sourceType": "github",
+      "computedHash": "ba3fc830b6dafcddc580b3c509121fee9e0413230ea2fbf9ba6b65f421f3db03",
       "skillPath": "skills/blender-review-optimize/SKILL.md",
-      "computedHash": "d18de48f001fcd3dbb374ae64644de8f5392ab5e0bc8d1f203ece4eea5c7795e"
+      "source": "SamuelAsherRivello/ai-skills-blender",
+      "sourceType": "github"
     },
     "blender-rig-animate": {
-      "source": "SamuelAsherRivello/ai-skills-blender",
-      "sourceType": "github",
+      "computedHash": "82fd34d972d9a30b7e3f23e7dc166e080af82d4fdcec34290af4a036835c17c5",
       "skillPath": "skills/blender-rig-animate/SKILL.md",
-      "computedHash": "9bce37b6c959798817a46367645083fc9d08e1112252fdf582fb5c32c569a76b"
+      "source": "SamuelAsherRivello/ai-skills-blender",
+      "sourceType": "github"
     },
     "blender-setup": {
-      "source": "SamuelAsherRivello/ai-skills-blender",
-      "sourceType": "github",
+      "computedHash": "",
       "skillPath": "skills/blender-setup/SKILL.md",
-      "computedHash": "48f97d6895cde45b19178914eae344da0b74eeb8ef5cded2908430a82f48237d"
+      "source": "SamuelAsherRivello/ai-skills-blender",
+      "sourceType": "github"
     },
     "blender-uv-bake": {
-      "source": "SamuelAsherRivello/ai-skills-blender",
-      "sourceType": "github",
+      "computedHash": "a6ab6455cc94d8f49a5a80c5ebfb54cc9e53c3da2118cb1cbe1649dc7b15881d",
       "skillPath": "skills/blender-uv-bake/SKILL.md",
-      "computedHash": "a4774e531ad069edb047f15200719d72a1f1fe0cb750d5f56214e2a5f8aa24a9"
+      "source": "SamuelAsherRivello/ai-skills-blender",
+      "sourceType": "github"
+    },
+    "vercel-composition-patterns": {
+      "commit": "18e8440f8e9eebe072fe1617bf19af957e942a97",
+      "computedHash": "b65525acaa709f7565aefd21d5def822cb4169cb1e78cd0e4fef630f084ff088",
+      "installMode": "copy",
+      "skillPath": "skills/composition-patterns/SKILL.md",
+      "source": "vercel-labs/agent-skills",
+      "sourceType": "github"
+    },
+    "vercel-react-best-practices": {
+      "commit": "18e8440f8e9eebe072fe1617bf19af957e942a97",
+      "computedHash": "5b2570ca07db182833ba721f0f2c4482370a91a2d4b494050c3388fb8efe6a05",
+      "installMode": "copy",
+      "skillPath": "skills/react-best-practices/SKILL.md",
+      "source": "vercel-labs/agent-skills",
+      "sourceType": "github"
     }
-  }
+  },
+  "version": 2
 }
