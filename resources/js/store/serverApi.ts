@@ -5,7 +5,7 @@ import { requestServer } from './requestServer.ts';
 export const serverApi = createApi({
 	reducerPath: 'serverApi',
 	baseQuery: requestServer,
-	tagTypes: ['Archive', 'Assistant', 'Document', 'Fact', 'Item', 'McpConnection', 'McpServer', 'Prompt', 'Provider', 'Quest', 'Region', 'Resident', 'SavedChat', 'Settings', 'StartingInventory', 'Subagent', 'World'],
+	tagTypes: ['Archive', 'Assistant', 'Creator', 'Document', 'Fact', 'Item', 'McpConnection', 'McpServer', 'ObjectStock', 'Prompt', 'Provider', 'Quest', 'Region', 'Resident', 'SavedChat', 'Settings', 'StartingInventory', 'Subagent', 'World'],
 	// Assistants and queued jobs change data too, so a cached copy is shown at once and read again.
 	refetchOnMountOrArgChange: true,
 	endpoints: () => ({}),

@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import type * as VoiceDetection from '@ricky0123/vad-web';
-import { failureReason } from '../utils/reportChange.ts';
+import { failureReason } from '../utils/failureReason.ts';
 import { transcribeSpeech } from '../utils/speech.ts';
 import { useAppDispatch } from '../store/hooks.ts';
 import { toastShown } from '../store/toasts.ts';

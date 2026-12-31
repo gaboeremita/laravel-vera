@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useId, useRef, useState } from 'react';
 import { recordMicrophone } from '../utils/microphone.ts';
 import type { MicrophoneRecording } from '../utils/microphone.ts';
-import { failureReason } from '../utils/reportChange.ts';
+import { failureReason } from '../utils/failureReason.ts';
 import { transcribeSpeech } from '../utils/speech.ts';
 import { useAppDispatch } from '../store/hooks.ts';
 import { toastShown } from '../store/toasts.ts';

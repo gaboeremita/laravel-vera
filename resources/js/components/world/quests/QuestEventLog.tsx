@@ -1,26 +1,9 @@
+import { useQuestEventsQuery } from '../../../store/world/sessionLogs.ts';
+import type { QuestEvent, QuestEventPayload } from '../../../store/world/sessionLogs.ts';
+import type { SessionIds } from '../../../store/world/sessions.ts';
+import LogEntries from '../sessions/LogEntries.tsx';
 import SessionLog from '../sessions/SessionLog.tsx';
 import type { LoggedSessions } from '../sessions/SessionLog.tsx';
-
-/** What was recorded with an event. Each kind has details of its own besides the ones named here. */
-interface QuestEventPayload {
-	[detail: string]: unknown;
-	because?: string | null;
-	lookups?: { part: string; value: string | number; asks: string }[];
-	offerWhenHeld?: boolean;
-	unmetParts?: string[];
-	met?: boolean;
-}
-
-interface QuestEvent {
-	id: number;
-	questTitle: string;
-	run: number;
-	beat: string | null;
-	type: string;
-	payload: QuestEventPayload | null;
-	byCreator: boolean;
-	createdAt: string;
-}
 
 const ENDINGS = ['completed', 'failed', 'abandoned', 'ending_written', 'ending_failed', 'reward_given'];
 
@@ -68,16 +51,13 @@ function EventRow({ entry: event }: { entry: QuestEvent }) {
 	);
 }
 
+function QuestEvents(ids: SessionIds) {
+	const { currentData: events, isLoading } = useQuestEventsQuery(ids);
+
+	return <LogEntries entries={events} isLoading={isLoading} emptyMessage="Nothing has happened in this session's quests yet." Row={EventRow} />;
+}
+
 /** Every quest event of one session, for understanding an ending or debugging a quest. */
 export default function QuestEventLog(props: LoggedSessions) {
-	return (
-		<SessionLog
-			label="QUEST LOG"
-			routeName="worlds.sessions.quest-events.index"
-			emptyMessage="Nothing has happened in this session's quests yet."
-			failure="Failed to load the quest log"
-			Row={EventRow}
-			{...props}
-		/>
-	);
+	return <SessionLog label="QUEST LOG" Entries={QuestEvents} {...props} />;
 }

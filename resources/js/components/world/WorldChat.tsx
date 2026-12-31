@@ -1,7 +1,5 @@
 import { Fragment, useCallback, useEffect, useEffectEvent, useMemo, useRef, useState } from 'react';
 import { Gift } from 'lucide-react';
-import { route } from 'ziggy-js';
-import { api, ensureOk, readJson } from '../../utils/api.ts';
 import { speaks } from '../../utils/assistantBody.ts';
 import { addWords, stripForSpeech } from '../../utils/parsers.ts';
 import { synthesizeSpeech } from '../../utils/speech.ts';
@@ -9,7 +7,6 @@ import { useConversationChat } from '../../hooks/useConversationChat.ts';
 import { useDictationField } from '../../hooks/useDictation.ts';
 import useDraft from '../../hooks/useDraft.ts';
 import useMcpActions from '../../hooks/useMcpActions.ts';
-import useServerData from '../../hooks/useServerData.ts';
 import { useSpeechInput } from '../../hooks/useSpeechInput.ts';
 import { useKeyShortcuts } from '../../hooks/world/useWorldKeys.ts';
 import ChatMessage from '../chat/ChatMessage.tsx';
@@ -19,21 +16,27 @@ import IconButton from '../common/IconButton.tsx';
 import McpActionRequests from '../mcp/McpActionRequests.tsx';
 import GivePanel from './inventory/GivePanel.tsx';
 import GoodsStrip from './inventory/GoodsStrip.tsx';
-import { askForLine } from './inventory/inventoryChanges.ts';
+import { askForLine } from '../../utils/world/inventoryChanges.ts';
 import { joinLines } from './residents/activityLines.ts';
 import { speakingSeconds } from './residents/residentMotion.ts';
-import { failureReason } from '../../utils/reportChange.ts';
+import { failureReason } from '../../utils/failureReason.ts';
 import { useAppDispatch, useAppSelector } from '../../store/hooks.ts';
 import { changeTheme } from '../../store/theme.ts';
 import { toastShown } from '../../store/toasts.ts';
+import { exchangesApi, inventoryReceived, useGoodsQuery, useHandOverMutation } from '../../store/world/inventory.ts';
+import type { GivenGoods, Good } from '../../store/world/inventory.ts';
+import { factsLearned } from '../../store/world/knownFacts.ts';
+import { usePlayerConversationIdQuery } from '../../store/world/residentConversations.ts';
+import { questRunsApi } from '../../store/world/sessionQuests.ts';
+import type { ResidentOfSession, SessionIds } from '../../store/world/sessions.ts';
 import type { LiveWorld } from '../../hooks/world/useLiveWorld.ts';
 import type { ResidentChat } from '../../hooks/world/useResidentChat.ts';
 import type { VoiceMode } from '../../hooks/useVoiceMode.ts';
 import type { QuestOffer } from '../../types/quests.ts';
 import type { CurrentWorld, HandoverRequest, Inventory, InventoryChanges, KnownFact, Resident, ResidentAction } from '../../types/world.ts';
 import type { ChatReply } from '../../utils/chatMessages.ts';
-import type { GivenGoods } from './inventory/GivePanel.tsx';
-import type { Good } from './inventory/GoodsStrip.tsx';
+
+const NO_GOODS: Good[] = [];
 
 /** A resident's answer, with what it changed for the player and what the resident puts to them. */
 interface ResidentReply extends ChatReply {
@@ -42,11 +45,6 @@ interface ResidentReply extends ChatReply {
 	learnedFacts?: KnownFact[];
 	handoverRequest?: HandoverRequest;
 	questOffer?: QuestOffer;
-}
-
-interface SessionIds {
-	worldId: number;
-	sessionId: number | string;
 }
 
 /** Dresses the app in the world's theme while the chat is open. */
@@ -63,21 +61,8 @@ function useWorldTheme(worldTheme: string | undefined) {
 	}, [worldTheme, dispatch]);
 }
 
-interface GoodsOptions extends SessionIds {
-	resident: Resident;
-}
-
-/** What the resident has for sale, and a function that asks the server again. */
-function useGoods({ worldId, sessionId, resident }: GoodsOptions) {
-	const load = useCallback(async () => readJson<Good[]>(await api.get(route('worlds.sessions.residents.goods.index', { world: worldId, session: sessionId, resident: resident.id }))), [worldId, sessionId, resident.id]);
-	const { data: goods, reload } = useServerData(load, { initial: [], failure: `Unable to see what ${resident.assistant.name} sells` });
-
-	return [goods, reload] as const;
-}
-
-interface WorldConversationOptions extends SessionIds {
-	residentId: number;
-	onError: (error: unknown) => void;
+interface WorldConversationOptions extends ResidentOfSession {
+	onError: () => void;
 }
 
 /**
@@ -87,37 +72,18 @@ interface WorldConversationOptions extends SessionIds {
  */
 function useWorldConversation({ worldId, sessionId, residentId, onError }: WorldConversationOptions) {
 	const dispatch = useAppDispatch();
-	const [conversationId, setConversationId] = useState<number | null>(null);
-	const reportError = useEffectEvent((error: unknown) => onError(error));
+	const { currentData: conversationId = null, isError } = usePlayerConversationIdQuery({ worldId, sessionId, residentId });
+	const reportError = useEffectEvent(onError);
 
 	useEffect(() => {
-		let cancelled = false;
-		const start = async () => {
-			try {
-				const { id } = await readJson<{ id: number }>(await api.post(route('worlds.sessions.residents.chat.store', { world: worldId, session: sessionId, resident: residentId })));
-				if (!cancelled) setConversationId(id);
-			} catch (error) {
-				if (!cancelled) reportError(error);
-			}
-		};
-		void start();
-		return () => {
-			cancelled = true;
-		};
-	}, [worldId, sessionId, residentId]);
+		if (isError) reportError();
+	}, [isError]);
 
 	useEffect(() => {
 		if (!conversationId) return undefined;
-		const withdraw = async (endpoint: 'handover-requests.cancel' | 'quest-offers.withdraw', what: string) => {
-			try {
-				await ensureOk(await api.post(route(`worlds.sessions.conversations.${endpoint}`, { world: worldId, session: sessionId, conversation: conversationId })));
-			} catch {
-				dispatch(toastShown(`Unable to withdraw the unanswered ${what}`, 'error'));
-			}
-		};
 		return () => {
-			void withdraw('handover-requests.cancel', 'request');
-			void withdraw('quest-offers.withdraw', 'offer');
+			void dispatch(exchangesApi.endpoints.withdrawHandoverRequests.initiate({ worldId, sessionId, conversationId }, { track: false }));
+			void dispatch(questRunsApi.endpoints.withdrawQuestOffers.initiate({ worldId, sessionId, conversationId }, { track: false }));
 		};
 	}, [worldId, sessionId, conversationId, dispatch]);
 
@@ -139,13 +105,11 @@ function voiceStatus({ voice, isLoading, isResidentSpeaking }: VoiceStatusOption
 
 interface WorldChatProps {
 	world: CurrentWorld;
-	sessionId: number | string;
+	sessionId: number;
 	resident: Resident;
 	live: LiveWorld;
 	chat: ResidentChat;
 	inventory: Inventory | null;
-	onInventory: (inventory: Inventory | undefined) => void;
-	onLearnedFacts: (learnedFacts: KnownFact[] | undefined) => void;
 	onAction: (action: ResidentAction, text: string) => void;
 	onPlayVoice: (residentId: number, audio: Blob) => Promise<number>;
 }
@@ -155,7 +119,7 @@ interface WorldChatProps {
  * useResidentChat returns; `onPlayVoice(residentId, audio)` plays a reply and
  * resolves to how many seconds it lasts.
  */
-export default function WorldChat({ world, sessionId, resident, live, chat, inventory, onInventory, onLearnedFacts, onAction, onPlayVoice }: WorldChatProps) {
+export default function WorldChat({ world, sessionId, resident, live, chat, inventory, onAction, onPlayVoice }: WorldChatProps) {
 	const dispatch = useAppDispatch();
 	const { openingLine, questOffer, actionSender: actionSenderRef, close } = chat;
 	const { assistant } = resident;
@@ -165,23 +129,15 @@ export default function WorldChat({ world, sessionId, resident, live, chat, inve
 	const [queuedOpeningKey, setQueuedOpeningKey] = useState<number | null>(null);
 	const [isResidentSpeaking, setIsResidentSpeaking] = useState(false);
 	const [isGiveOpen, setIsGiveOpen] = useState(false);
-	const [isGiving, setIsGiving] = useState(false);
 	const scrollRef = useRef<HTMLDivElement>(null);
 	const inputRef = useRef<HTMLTextAreaElement>(null);
 	const speakingTimer = useRef<ReturnType<typeof setTimeout>>(undefined);
-	const [goods, refreshGoods] = useGoods({ worldId: world.id, sessionId, resident });
+	const ids: SessionIds = { worldId: world.id, sessionId };
+	const { currentData: goods = NO_GOODS, refetch: refreshGoods } = useGoodsQuery({ ...ids, residentId: resident.id, residentName: assistant.name });
+	const [handOver, { isLoading: isGiving }] = useHandOverMutation();
 	useWorldTheme(world.settings?.theme);
 
-	const closeAfter = (message: string) => {
-		dispatch(toastShown(message, 'error'));
-		close();
-	};
-	const conversationId = useWorldConversation({
-		worldId: world.id,
-		sessionId,
-		residentId: resident.id,
-		onError: (error) => closeAfter(failureReason(error, 'Unable to start a conversation')),
-	});
+	const conversationId = useWorldConversation({ ...ids, residentId: resident.id, onError: close });
 
 	const residentCommands = () => live.residentCommands.current.get(resident.id);
 	const speak = async (text: string, ttsInstructions: string | null) => {
@@ -200,7 +156,7 @@ export default function WorldChat({ world, sessionId, resident, live, chat, inve
 	const { messages, isLoaded, isLoading, sendMessage } = useConversationChat<ResidentReply>({
 		assistantId: assistant.id,
 		conversationId,
-		resident: { worldId: world.id, sessionId, residentId: resident.id },
+		resident: { ...ids, residentId: resident.id },
 		getContext: () => ({ regionId: world.regionId, ...live.describeFor(resident.id) }),
 		portraitType: 'avatar3d',
 		poseNames,
@@ -212,13 +168,16 @@ export default function WorldChat({ world, sessionId, resident, live, chat, inve
 		},
 		onAction,
 		onResponse: (data) => {
-			onInventory(data.inventory);
-			onLearnedFacts(data.learnedFacts);
+			dispatch(inventoryReceived(ids, data.inventory));
+			dispatch(factsLearned(ids, data.learnedFacts));
 			if (data.handoverRequest) chat.setHandoverRequest(data.handoverRequest);
 			if (data.questOffer) chat.setQuestOffer(data.questOffer);
 			if (goods.length > 0 || data.changes?.items.length) void refreshGoods();
 		},
-		onLoadError: () => closeAfter('Unable to load this conversation'),
+		onLoadError: () => {
+			dispatch(toastShown('Unable to load this conversation'));
+			close();
+		},
 	});
 	// What the user does in the world is said in the chat as well, once the reply before it has arrived.
 	const queueLine = useCallback((line: string) => setQueuedLines((current) => [...current, line]), []);
@@ -255,18 +214,11 @@ export default function WorldChat({ world, sessionId, resident, live, chat, inve
 		};
 	}, [actionSenderRef, queueLine]);
 
-	const give = async ({ credits, items }: GivenGoods) => {
-		setIsGiving(true);
-		try {
-			const body = await readJson<{ line: string; inventory: Inventory }>(await api.post(route('worlds.sessions.handovers.store', { world: world.id, session: sessionId }), { residentId: resident.id, credits, items }));
-			onInventory(body.inventory);
-			setIsGiveOpen(false);
-			queueLine(body.line);
-		} catch (error) {
-			dispatch(toastShown(failureReason(error, 'Unable to hand that over'), 'error'));
-		} finally {
-			setIsGiving(false);
-		}
+	const give = async (given: GivenGoods) => {
+		const { data: handedOver } = await handOver({ ...ids, residentId: resident.id, ...given });
+		if (!handedOver) return;
+		setIsGiveOpen(false);
+		queueLine(handedOver.line);
 	};
 
 	useKeyShortcuts({

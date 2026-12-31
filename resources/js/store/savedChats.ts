@@ -6,6 +6,8 @@ export interface SavedChat {
 	id: number;
 	title: string | null;
 	updated_at: string;
+	/** The session a conversation with a resident belongs to. */
+	world_session_id?: number | null;
 }
 
 /** A list of chats: an assistant's conversations or a world's sessions. The owner is the assistant or the world. */

@@ -1,51 +1,21 @@
-import { useEffect, useRef, useState } from 'react';
-import { route } from 'ziggy-js';
-import { api, readJson } from '../../../utils/api.ts';
+import { useRef, useState } from 'react';
 import { timeAgo } from '../../../utils/timeAgo.ts';
 import ItemThumb from '../inventory/ItemThumb.tsx';
 import MadeItemCard from './MadeItemCard.tsx';
-import { formatAmount } from '../inventory/inventoryChanges.ts';
+import { formatAmount } from '../../../utils/world/inventoryChanges.ts';
 import { useModalKeys } from '../../../hooks/world/useWorldKeys.ts';
-import { failureReason } from '../../../utils/reportChange.ts';
+import { failureReason } from '../../../utils/failureReason.ts';
+import { useCreditHistoryQuery } from '../../../store/world/inventory.ts';
+import type { SessionIds } from '../../../store/world/sessions.ts';
 import type { Inventory, InventoryItem } from '../../../types/world.ts';
 
 const COLUMNS = 4;
 const TABS = [{ id: 'items', label: 'ITEMS' }, { id: 'history', label: 'CREDIT HISTORY' }] as const;
 
-interface SessionIds {
-	worldId: number | string;
-	sessionId: number | string;
-}
+function CreditHistory({ sessionIds }: { sessionIds: SessionIds }) {
+	const { currentData: entries, error } = useCreditHistoryQuery(sessionIds);
 
-/** A time credits went to or from the player. */
-interface CreditHistoryEntry {
-	amount: number;
-	direction: 'in' | 'out';
-	counterpart: string;
-	reason: string;
-	createdAt: string;
-}
-
-function CreditHistory({ worldId, sessionId }: SessionIds) {
-	const [entries, setEntries] = useState<CreditHistoryEntry[] | null>(null);
-	const [loadError, setLoadError] = useState<string | null>(null);
-
-	useEffect(() => {
-		let active = true;
-		const load = async () => {
-			try {
-				const loaded = await readJson<CreditHistoryEntry[]>(await api.get(route('worlds.sessions.credit-history.index', { world: worldId, session: sessionId })));
-				if (active) setEntries(loaded);
-			} catch (error) {
-				if (active) setLoadError(failureReason(error, 'Failed to load the credit history'));
-			}
-		};
-		void load();
-		return () => { active = false; };
-	}, [worldId, sessionId]);
-
-	if (loadError) return <p className="py-10 text-center text-sm text-danger">{loadError}</p>;
-	if (entries === null) return <p className="world-hud-label py-10 text-center text-fg-3">LOADING...</p>;
+	if (!entries) return error ? <p className="py-10 text-center text-sm text-danger">{failureReason(error, 'Failed to load the credit history')}</p> : <p className="world-hud-label py-10 text-center text-fg-3">LOADING...</p>;
 	if (entries.length === 0) return <p className="world-hud-label py-10 text-center italic text-fg-3">NO CREDITS HAVE CHANGED HANDS YET</p>;
 
 	return (
@@ -66,7 +36,8 @@ function CreditHistory({ worldId, sessionId }: SessionIds) {
 	);
 }
 
-interface InventoryPanelProps extends SessionIds {
+interface InventoryPanelProps {
+	sessionIds: SessionIds;
 	inventory: Inventory | null;
 	busyItemId: number | null;
 	onExamine: (item: InventoryItem) => unknown;
@@ -75,7 +46,7 @@ interface InventoryPanelProps extends SessionIds {
 }
 
 /** The player's inventory: items with examine and use, and the credit history. */
-export default function InventoryPanel({ worldId, sessionId, inventory, busyItemId, onExamine, onUse, onClose }: InventoryPanelProps) {
+export default function InventoryPanel({ sessionIds, inventory, busyItemId, onExamine, onUse, onClose }: InventoryPanelProps) {
 	const [tab, setTab] = useState<typeof TABS[number]['id']>('items');
 	const [highlighted, setHighlighted] = useState(0);
 	const [attempt, setAttempt] = useState('');
@@ -140,7 +111,7 @@ export default function InventoryPanel({ worldId, sessionId, inventory, busyItem
 
 				<div className="min-h-0 flex-1 overflow-y-auto custom-scrollbar pr-1">
 					{tab === 'history' ? (
-						<CreditHistory worldId={worldId} sessionId={sessionId} />
+						<CreditHistory sessionIds={sessionIds} />
 					) : items.length === 0 ? (
 						<div className="flex flex-col items-center gap-2 py-14">
 							<span className="world-hud-label italic text-fg-3">YOUR POCKETS ARE EMPTY</span>

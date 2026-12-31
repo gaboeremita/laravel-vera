@@ -2,7 +2,7 @@ import { route } from 'ziggy-js';
 import type { ChangedRow, ChangeRequest } from '../utils/changeRequests.ts';
 import { mcpActionKey } from '../utils/mcpActions.ts';
 import type { McpAction, McpActionRequest } from '../utils/mcpActions.ts';
-import { failureReason } from '../utils/reportChange.ts';
+import { failureReason } from '../utils/failureReason.ts';
 import { serverApi } from './serverApi.ts';
 
 /** What an assistant asked MCP servers to do. */

@@ -9,7 +9,7 @@ import type { Editable } from '../utils/editableRecords.ts';
 import { hasConnectionWithoutRoles, movesToAnotherHost, NOT_WANTED, rolesToConnect, toMcpConnections } from '../utils/mcpConnections.ts';
 import type { McpConnection } from '../utils/mcpConnections.ts';
 import { savePayload } from '../utils/providerPayloads.ts';
-import { failureReason } from '../utils/reportChange.ts';
+import { failureReason } from '../utils/failureReason.ts';
 
 /** An MCP server as its form edits it. `savedUrl` is the address it was last saved with. */
 export type EditedMcpServer = Editable<Omit<SavedMcpServer, 'id'> & {

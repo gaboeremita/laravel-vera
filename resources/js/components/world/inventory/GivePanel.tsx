@@ -1,14 +1,9 @@
 import { useState } from 'react';
 import { Minus, Plus, X } from 'lucide-react';
 import ItemThumb from './ItemThumb.tsx';
-import { formatAmount } from './inventoryChanges.ts';
-import type { Inventory, InventoryItem, ItemQuantity } from '../../../types/world.ts';
-
-/** What the player hands to somebody. */
-export interface GivenGoods {
-	credits: number;
-	items: ItemQuantity[];
-}
+import { formatAmount } from '../../../utils/world/inventoryChanges.ts';
+import type { GivenGoods } from '../../../store/world/inventory.ts';
+import type { Inventory, InventoryItem } from '../../../types/world.ts';
 
 interface GivePanelProps {
 	inventory: Inventory | null;

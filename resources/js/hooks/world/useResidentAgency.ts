@@ -1,19 +1,19 @@
 import { useEffect, useRef } from 'react';
-import { route } from 'ziggy-js';
-import type { ActionResult, RegionLayout, Resident, ResidentAction } from '../../types/world.ts';
-import { api, errorStatus, readJson } from '../../utils/api.ts';
-import { failureReason } from '../../utils/reportChange.ts';
+import type { ActionResult, RegionLayout, Resident } from '../../types/world.ts';
 import type { LiveWorld } from './useLiveWorld.ts';
 import type { ResidentTalks } from './useResidentTalks.ts';
-import type { ActivityEntry } from '../../components/world/activities/activityLog.ts';
 import { OUTSIDE_AREA, RESIDENT_BUSY, USER_BUSY, describeStep, executeAction } from '../../components/world/residents/residentActions.ts';
 import { areaIn } from '../../components/world/navigation/zoneAccess.ts';
-import { finishActivity, planStepEntry, startActivity } from '../../components/world/activities/activityLog.ts';
+import { planStepEntry } from '../../components/world/activities/activityLog.ts';
 import { idleWait } from '../../components/world/residents/residentMotion.ts';
 import { onSameFloor } from '../../components/world/navigation/worldLocation.ts';
 import { decisionPace, isFar, isIdle } from '../../components/world/residents/residentDetail.ts';
+import { errorStatus } from '../../utils/api.ts';
 import { useAppDispatch } from '../../store/hooks.ts';
 import { toastShown } from '../../store/toasts.ts';
+import { residentActivitiesApi } from '../../store/world/residentActivities.ts';
+import type { ActivityEntry, Decision } from '../../store/world/residentActivities.ts';
+import type { SessionIds } from '../../store/world/sessions.ts';
 
 const STAGGER_MS = 2000;
 const RECHECK_MS = 5000;
@@ -22,19 +22,10 @@ const USER_AWAY_MS = 5 * 60 * 1000;
 const USER_INPUT_EVENTS = ['keydown', 'mousedown', 'mousemove', 'wheel', 'touchstart'];
 const NO_FROZEN: number[] = [];
 
-/** What a resident chose to do: an action, a pose, or nothing but a thought. */
-interface Decision {
-	line: string | null;
-	action: ResidentAction | null;
-	pose: string | null;
-	activityId: number;
-}
-
 interface ResidentAgencyOptions {
 	enabled: boolean;
 	paused: boolean;
-	worldId: number | string;
-	sessionId: number | string | null;
+	sessionIds: SessionIds | null;
 	residents: Resident[] | undefined;
 	regionId: number | undefined;
 	layout: RegionLayout | undefined;
@@ -53,7 +44,7 @@ interface ResidentAgencyOptions {
  * user or more than 60 m from them, while the world is paused or the page is
  * hidden, and after five minutes with no input from the user.
  */
-export function useResidentAgency({ enabled, paused, worldId, sessionId, residents, regionId, layout, chatResidentId, live, talks, frozenResidentIds = NO_FROZEN }: ResidentAgencyOptions): void {
+export function useResidentAgency({ enabled, paused, sessionIds, residents, regionId, layout, chatResidentId, live, talks, frozenResidentIds = NO_FROZEN }: ResidentAgencyOptions): void {
 	const dispatch = useAppDispatch();
 	const { residentCommands, occupiedSpots, getPositions, getFollowTarget, getResidentPosition } = live;
 	const chatResidentRef = useRef(chatResidentId);
@@ -82,7 +73,8 @@ export function useResidentAgency({ enabled, paused, worldId, sessionId, residen
 	const autonomousIds = (residents ?? []).filter((resident) => resident.behavior === 'autonomous').map((resident) => resident.id).join(',');
 
 	useEffect(() => {
-		if (!enabled || !sessionId || !autonomousIds) return undefined;
+		if (!enabled || !sessionIds || !autonomousIds) return undefined;
+		const { decide: decideNext, startActivity, finishActivity } = residentActivitiesApi.endpoints;
 		let cancelled = false;
 		const timers = new Set<ReturnType<typeof setTimeout>>();
 		const running = runningRef.current;
@@ -98,40 +90,25 @@ export function useResidentAgency({ enabled, paused, worldId, sessionId, residen
 			timers.add(timer);
 		});
 
-		const reportOutcome = async (residentId: number, activityId: number | null, result: ActionResult) => {
-			if (!activityId) return;
-			try {
-				await finishActivity({ worldId, sessionId, residentId }, activityId, result);
-			} catch (error) {
-				console.error('[useResidentAgency] could not report an outcome', error);
-			}
+		const named = (resident: Resident) => ({ ...sessionIds, residentId: resident.id, residentName: resident.assistant.name });
+		const reportOutcome = async (resident: Resident, activityId: number | null, result: ActionResult) => {
+			if (activityId) await dispatch(finishActivity.initiate({ ...named(resident), activityId, source: 'idle', result }, { track: false }));
 		};
 		const recordStep = async (resident: Resident, entry: ActivityEntry) => {
-			try {
-				return await startActivity({ worldId, sessionId, residentId: resident.id }, { ...entry, source: 'idle', position: getResidentPosition(resident.id) });
-			} catch (error) {
-				console.error(`[useResidentAgency] could not record ${resident.assistant.name}'s step`, error);
-				return null;
-			}
+			const { data: started } = await dispatch(startActivity.initiate({ ...named(resident), entry: { ...entry, source: 'idle', position: getResidentPosition(resident.id) } }, { track: false }));
+			return started?.id ?? null;
 		};
 
 		const latest = () => latestRef.current;
 
-		const decide = async (residentId: number): Promise<{ decision: Decision } | { retryIn: number }> => {
+		/** What a resident does next, or how long to wait before asking them again. */
+		const decide = async (resident: Resident, usualWait: () => number): Promise<{ decision: Decision } | { retryIn: number }> => {
 			const { describeFor, talks: { getUserBusyWith, getBusyResidents } } = latest();
-			try {
-				return {
-					decision: await readJson<Decision>(await api.post(route('worlds.sessions.residents.decisions.store', { world: worldId, session: sessionId, resident: residentId }), {
-						...describeFor(residentId),
-						userBusyWith: getUserBusyWith(),
-						busyResidents: getBusyResidents(),
-					})),
-				};
-			} catch (error) {
-				if (errorStatus(error) === 429) return { retryIn: RATE_LIMITED_WAIT_MS };
-				if (errorStatus(error) === 409) return { retryIn: RECHECK_MS };
-				throw error;
-			}
+			const moment = { ...describeFor(resident.id), userBusyWith: getUserBusyWith(), busyResidents: getBusyResidents() };
+			const { data: decision, error } = await dispatch(decideNext.initiate({ ...named(resident), moment }, { track: false }));
+			if (decision) return { decision };
+			if (errorStatus(error) === 429) return { retryIn: RATE_LIMITED_WAIT_MS };
+			return { retryIn: errorStatus(error) === 409 ? RECHECK_MS : usualWait() };
 		};
 
 		const live = async (resident: Resident, index: number) => {
@@ -155,15 +132,7 @@ export function useResidentAgency({ enabled, paused, worldId, sessionId, residen
 					continue;
 				}
 
-				let outcome: Awaited<ReturnType<typeof decide>>;
-				try {
-					outcome = await decide(resident.id);
-				} catch (error) {
-					console.error(`[useResidentAgency] ${resident.assistant.name} could not decide what to do`, error);
-					dispatch(toastShown(`${resident.assistant.name} couldn't decide what to do: ${failureReason(error, 'unknown error')}`, 'error'));
-					wait = idleWait('standing', Math.random, paceNow());
-					continue;
-				}
+				const outcome = await decide(resident, () => idleWait('standing', Math.random, paceNow()));
 				if (cancelled) return;
 				if ('retryIn' in outcome) {
 					wait = outcome.retryIn;
@@ -173,7 +142,7 @@ export function useResidentAgency({ enabled, paused, worldId, sessionId, residen
 				const { decision } = outcome;
 				// A decision takes a while to arrive; whatever made the resident busy in the meantime wins over it.
 				if (occupied()) {
-					await reportOutcome(resident.id, decision.activityId, { outcome: 'interrupted', reason: 'they got busy with something else while deciding' });
+					await reportOutcome(resident, decision.activityId, { outcome: 'interrupted', reason: 'they got busy with something else while deciding' });
 					wait = RECHECK_MS;
 					continue;
 				}
@@ -199,7 +168,7 @@ export function useResidentAgency({ enabled, paused, worldId, sessionId, residen
 							latest().talks.think(resident.id, `Step ${index + 1}/${total}: ${describeStep(step)} — ${decision.line}`);
 							return recordStep(resident, planStepEntry(step, index, total, chosen.target));
 						},
-						onStepEnd: (step, index, stepResult, stepActivityId) => reportOutcome(resident.id, stepActivityId, stepResult),
+						onStepEnd: (step, index, stepResult, stepActivityId) => reportOutcome(resident, stepActivityId, stepResult),
 					});
 				} else if (decision.pose) {
 					result = await commands.pose(decision.pose);
@@ -212,7 +181,7 @@ export function useResidentAgency({ enabled, paused, worldId, sessionId, residen
 					console.error(`[useResidentAgency] ${resident.assistant.name}'s step failed: ${result.reason}`);
 					dispatch(toastShown(`${resident.assistant.name} couldn't do what they chose: ${result.reason}`, 'error'));
 				}
-				await reportOutcome(resident.id, decision.activityId, result);
+				await reportOutcome(resident, decision.activityId, result);
 				wait = decision.action?.verb === 'plan' && result.outcome === 'failed' ? RATE_LIMITED_WAIT_MS : idleWait(commands.posture(), Math.random, paceNow());
 			}
 		};
@@ -233,5 +202,5 @@ export function useResidentAgency({ enabled, paused, worldId, sessionId, residen
 			for (const timer of timers) clearTimeout(timer);
 			for (const residentId of running.keys()) void commandsByResident.get(residentId)?.stop();
 		};
-	}, [enabled, worldId, sessionId, autonomousIds, residentCommands, occupiedSpots, getPositions, getFollowTarget, getResidentPosition, dispatch]);
+	}, [enabled, sessionIds, autonomousIds, residentCommands, occupiedSpots, getPositions, getFollowTarget, getResidentPosition, dispatch]);
 }

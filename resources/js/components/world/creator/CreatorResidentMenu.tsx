@@ -4,9 +4,9 @@ import { Avatar } from './CreatorResidentsTab.tsx';
 import { timeAgo } from '../../../utils/timeAgo.ts';
 import { KEY_PRIORITY } from '../navigation/worldKeys.ts';
 import { useKeyShortcuts } from '../../../hooks/world/useWorldKeys.ts';
-import { failureReason } from '../../../utils/reportChange.ts';
-import type { CreatorResident } from '../../../hooks/world/useCreatorMenu.ts';
-import type { ResidentConversation, ScreenPoint } from '../../../hooks/world/useCreatorResidents.ts';
+import { useSavedChatsQuery } from '../../../store/savedChats.ts';
+import type { CreatorResident } from '../../../store/world/creator.ts';
+import type { ScreenPoint } from '../../../hooks/world/useCreatorResidents.ts';
 import type { ResidentPose, Zone } from '../../../types/world.ts';
 
 const SCREEN_MARGIN = 8;
@@ -37,8 +37,32 @@ interface OtherResident {
 	busyWith: string | null;
 }
 
+interface ConversationsProps {
+	assistantId: number;
+	sessionId: number;
+	rowClass: string;
+	onSwitch: (conversationId: number) => void;
+}
+
+/** The player's conversations with a resident that this session can go on with: its own, and those outside of any session. */
+function Conversations({ assistantId, sessionId, rowClass, onSwitch }: ConversationsProps) {
+	const { currentData: saved, isError } = useSavedChatsQuery({ kind: 'conversation', ownerId: assistantId });
+	if (!saved) return <span className={`px-3 py-1.5 text-xs ${isError ? 'text-danger' : 'text-fg-3'}`}>{isError ? 'Unable to load conversations' : 'Loading…'}</span>;
+
+	const conversations = saved.filter(({ world_session_id: ownSessionId = null }) => ownSessionId === null || ownSessionId === sessionId);
+	if (conversations.length === 0) return <span className="px-3 py-1.5 text-fg-3 text-xs">No conversations yet.</span>;
+
+	return conversations.map(({ id, title, updated_at: updatedAt, world_session_id: ownSessionId = null }) => (
+		<button key={id} type="button" disabled={ownSessionId !== null} onClick={() => onSwitch(id)} className={rowClass}>
+			<span className="flex-1 truncate">{title}</span>
+			<span className="world-hud-label text-fg-3">{ownSessionId === null ? timeAgo(updatedAt) : 'current'}</span>
+		</button>
+	));
+}
+
 interface CreatorResidentMenuProps {
-	resident: { name: string };
+	resident: { name: string; assistantId: number };
+	sessionId: number;
 	others: OtherResident[];
 	poses: ResidentPose[];
 	zones: { zone: Zone; depth: number }[];
@@ -46,7 +70,6 @@ interface CreatorResidentMenuProps {
 	frozen?: boolean;
 	goingToTalkTo?: string | null;
 	onTalkTo: (residentId: number) => void;
-	loadConversations: () => Promise<ResidentConversation[]>;
 	onSwitchConversation: (conversationId: number) => void;
 	onPose: (pose: ResidentPose) => void;
 	onGoTo: (zone: Zone) => void;
@@ -66,11 +89,8 @@ interface CreatorResidentMenuProps {
  * hands them to the cursor to be placed; "Open in Creator menu" opens the
  * Creator menu's Residents tab on them.
  */
-export default function CreatorResidentMenu({ resident, others, poses, zones, point, frozen = false, goingToTalkTo = null, onTalkTo, loadConversations, onSwitchConversation, onPose, onGoTo, onMoveTo, onSendHome, onFreeze, onOpenInCreatorMenu, onClose }: CreatorResidentMenuProps) {
+export default function CreatorResidentMenu({ resident, sessionId, others, poses, zones, point, frozen = false, goingToTalkTo = null, onTalkTo, onSwitchConversation, onPose, onGoTo, onMoveTo, onSendHome, onFreeze, onOpenInCreatorMenu, onClose }: CreatorResidentMenuProps) {
 	const [openSubmenu, setOpenSubmenu] = useState<'talk' | 'conversations' | 'poses' | 'zones' | null>(null);
-	const [conversations, setConversations] = useState<ResidentConversation[] | null>(null);
-	const [conversationsError, setConversationsError] = useState<string | null>(null);
-	const loadingConversations = useRef(false);
 	const menuRef = useRef<HTMLDivElement>(null);
 
 	useKeyShortcuts({ close: onClose }, { priority: KEY_PRIORITY.panel });
@@ -83,15 +103,6 @@ export default function CreatorResidentMenu({ resident, others, poses, zones, po
 		window.addEventListener('pointerdown', pointerDown, true);
 		return () => window.removeEventListener('pointerdown', pointerDown, true);
 	}, [onClose]);
-
-	const openConversations = () => {
-		setOpenSubmenu('conversations');
-		if (loadingConversations.current) return;
-		loadingConversations.current = true;
-		loadConversations()
-			.then(setConversations)
-			.catch((error: unknown) => setConversationsError(failureReason(error, 'Unable to load conversations')));
-	};
 
 	const itemClass = 'flex w-full items-center gap-2.5 px-3 py-1.5 text-left text-sm transition-colors';
 	const submenuClass = 'world-hud-panel hud-enter-fade absolute left-full top-0 flex max-h-[60vh] min-w-[14rem] flex-col overflow-y-auto py-1.5';
@@ -125,28 +136,14 @@ export default function CreatorResidentMenu({ resident, others, poses, zones, po
 					</div>
 				)}
 			</div>
-			<div className="relative" onMouseEnter={openConversations} onMouseLeave={() => setOpenSubmenu(null)}>
-				<button type="button" className={`${itemClass} ${openSubmenu === 'conversations' ? 'bg-accent/10 text-fg-1' : 'text-fg-2'}`} onClick={openConversations}>
+			<div className="relative" onMouseEnter={() => setOpenSubmenu('conversations')} onMouseLeave={() => setOpenSubmenu(null)}>
+				<button type="button" className={`${itemClass} ${openSubmenu === 'conversations' ? 'bg-accent/10 text-fg-1' : 'text-fg-2'}`} onClick={() => setOpenSubmenu('conversations')}>
 					<span className="flex-1">Switch conversation…</span>
 					<ChevronRight size={14} className="text-fg-3" />
 				</button>
 				{openSubmenu === 'conversations' && (
 					<div ref={keepSubmenuOnScreen} className={submenuClass}>
-						{conversationsError && <span className="px-3 py-1.5 text-danger text-xs">{conversationsError}</span>}
-						{!conversationsError && conversations === null && <span className="px-3 py-1.5 text-fg-3 text-xs">Loading…</span>}
-						{conversations?.length === 0 && <span className="px-3 py-1.5 text-fg-3 text-xs">No conversations yet.</span>}
-						{conversations?.map((conversation) => (
-							<button
-								key={conversation.id}
-								type="button"
-								disabled={conversation.current}
-								onClick={() => { onSwitchConversation(conversation.id); onClose(); }}
-								className={rowClass}
-							>
-								<span className="flex-1 truncate">{conversation.title}</span>
-								<span className="world-hud-label text-fg-3">{conversation.current ? 'current' : timeAgo(conversation.updatedAt)}</span>
-							</button>
-						))}
+						<Conversations assistantId={resident.assistantId} sessionId={sessionId} rowClass={rowClass} onSwitch={(conversationId) => { onSwitchConversation(conversationId); onClose(); }} />
 					</div>
 				)}
 			</div>

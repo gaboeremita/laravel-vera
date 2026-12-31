@@ -1,14 +1,14 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { route } from 'ziggy-js';
 import type { Dispatch, RefObject, SetStateAction } from 'react';
-import type { QuestOffer, SessionQuestRun } from '../../types/quests.ts';
-import type { HandoverRequest, Inventory, Resident } from '../../types/world.ts';
-import { api, readJson } from '../../utils/api.ts';
-import { failureReason } from '../../utils/reportChange.ts';
+import type { QuestOffer } from '../../types/quests.ts';
+import type { HandoverRequest, Resident } from '../../types/world.ts';
 import type { LiveWorld } from './useLiveWorld.ts';
 import { CONVERSATION_END_DISTANCE, conversationRangeState } from '../../components/world/residents/conversationRange.ts';
 import { useAppDispatch } from '../../store/hooks.ts';
 import { toastShown } from '../../store/toasts.ts';
+import { useAnswerHandoverRequestMutation } from '../../store/world/inventory.ts';
+import { useAnswerQuestOfferMutation } from '../../store/world/sessionQuests.ts';
+import type { SessionIds } from '../../store/world/sessions.ts';
 
 /** A line the user says as the chat with a resident opens. */
 interface OpeningLine {
@@ -18,12 +18,9 @@ interface OpeningLine {
 }
 
 interface ResidentChatOptions {
-	worldId: number | string;
-	sessionId: number | string | null;
+	sessionIds: SessionIds | null;
 	live: LiveWorld;
 	onOpen: () => void;
-	onInventory: (inventory: Inventory) => void;
-	onQuestRun: (run: SessionQuestRun) => void;
 }
 
 export interface ResidentChat {
@@ -53,7 +50,7 @@ export interface ResidentChat {
  * server, and `actionSender` then says it in the chat. Walking too far away
  * ends the chat.
  */
-export default function useResidentChat({ worldId, sessionId, live, onOpen, onInventory, onQuestRun }: ResidentChatOptions): ResidentChat {
+export default function useResidentChat({ sessionIds, live, onOpen }: ResidentChatOptions): ResidentChat {
 	const dispatch = useAppDispatch();
 	const { playerState, residentPositions } = live;
 	const [resident, setResident] = useState<Resident | null>(null);
@@ -62,17 +59,18 @@ export default function useResidentChat({ worldId, sessionId, live, onOpen, onIn
 	const [handoverRequest, setHandoverRequest] = useState<HandoverRequest | null>(null);
 	const [questOffer, setQuestOffer] = useState<QuestOffer | null>(null);
 	const [isQuestOfferOpen, setIsQuestOfferOpen] = useState(false);
-	const [isAnswering, setIsAnswering] = useState(false);
+	const [sendHandoverAnswer, { isLoading: isAnsweringRequest }] = useAnswerHandoverRequestMutation();
+	const [sendOfferAnswer, { isLoading: isAnsweringOffer }] = useAnswerQuestOfferMutation();
 	const actionSender = useRef<((line: string) => void) | null>(null);
 
 	const open = useCallback((nextResident: Resident) => {
-		if (!sessionId) {
+		if (!sessionIds) {
 			dispatch(toastShown(`Open a session of this world to talk with ${nextResident.assistant.name}`, 'error'));
 			return;
 		}
 		setResident(nextResident);
 		onOpen();
-	}, [sessionId, dispatch, onOpen]);
+	}, [sessionIds, dispatch, onOpen]);
 
 	const openWithLine = useCallback((nextResident: Resident, text: string) => {
 		open(nextResident);
@@ -111,34 +109,22 @@ export default function useResidentChat({ worldId, sessionId, live, onOpen, onIn
 		return () => cancelAnimationFrame(frame);
 	}, [resident, playerState, residentPositions, close, dispatch]);
 
-	const sendAnswer = async <Answer extends { line: string }>(url: string, accept: boolean): Promise<Answer | null> => {
-		setIsAnswering(true);
-		try {
-			const body = await readJson<Answer>(await api.post(url, { accept }));
-			actionSender.current?.(body.line);
-			return body;
-		} catch (error) {
-			dispatch(toastShown(failureReason(error, 'Unable to send your answer'), 'error'));
-			return null;
-		} finally {
-			setIsAnswering(false);
-		}
-	};
 	const answerHandoverRequest = async (accept: boolean) => {
-		if (!sessionId || !handoverRequest) return;
-		const body = await sendAnswer<{ line: string; inventory: Inventory }>(route('worlds.sessions.handover-requests.answer', { world: worldId, session: sessionId, handoverRequest: handoverRequest.id }), accept);
-		if (body) onInventory(body.inventory);
+		if (!sessionIds || !handoverRequest) return;
+		const { data: answered } = await sendHandoverAnswer({ ...sessionIds, requestId: handoverRequest.id, accept });
+		if (answered) actionSender.current?.(answered.line);
 		setHandoverRequest(null);
 	};
 	const answerQuestOffer = async (accept: boolean) => {
-		if (!sessionId || !questOffer) return;
-		const body = await sendAnswer<{ line: string; run: SessionQuestRun }>(route('worlds.sessions.quest-offers.answer', { world: worldId, session: sessionId, offer: questOffer.id }), accept);
-		if (body) onQuestRun(body.run);
+		if (!sessionIds || !questOffer) return;
+		const { data: answered } = await sendOfferAnswer({ ...sessionIds, offerId: questOffer.id, accept });
+		if (answered) actionSender.current?.(answered.line);
 		dismissQuestOffer();
 	};
 
 	return {
-		resident, open, openWithLine, close, isWalkingAway, actionSender, isAnswering,
+		resident, open, openWithLine, close, isWalkingAway, actionSender,
+		isAnswering: isAnsweringRequest || isAnsweringOffer,
 		openingLine: openingLine?.residentId === resident?.id ? openingLine : null,
 		handoverRequest, setHandoverRequest, answerHandoverRequest,
 		questOffer, setQuestOffer, answerQuestOffer,

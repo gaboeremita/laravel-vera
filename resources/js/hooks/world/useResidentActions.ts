@@ -1,16 +1,16 @@
-import { finishActivity, planStepEntry, startActivity } from '../../components/world/activities/activityLog.ts';
-import type { ActivityEntry } from '../../components/world/activities/activityLog.ts';
+import { planStepEntry } from '../../components/world/activities/activityLog.ts';
 import type { ActionResult, CurrentWorld, Resident, ResidentAction } from '../../types/world.ts';
-import { failureReason } from '../../utils/reportChange.ts';
 import type { LiveWorld } from './useLiveWorld.ts';
 import { executeAction } from '../../components/world/residents/residentActions.ts';
 import { areaIn } from '../../components/world/navigation/zoneAccess.ts';
 import { useAppDispatch } from '../../store/hooks.ts';
 import { toastShown } from '../../store/toasts.ts';
+import { residentActivitiesApi } from '../../store/world/residentActivities.ts';
+import type { ActivityEntry } from '../../store/world/residentActivities.ts';
+import type { SessionIds } from '../../store/world/sessions.ts';
 
 interface ResidentActionsOptions {
-	worldId: number | string;
-	sessionId: number | string | null;
+	sessionIds: SessionIds | null;
 	world: CurrentWorld | null;
 	live: LiveWorld;
 }
@@ -21,30 +21,21 @@ type RunResidentAction = (resident: Resident, action: ResidentAction, why?: Pick
  * Returns the function that runs what the user asks a resident to do, and
  * keeps it in the session's activity log together with how it turned out.
  */
-export default function useResidentActions({ worldId, sessionId, world, live }: ResidentActionsOptions): RunResidentAction {
+export default function useResidentActions({ sessionIds, world, live }: ResidentActionsOptions): RunResidentAction {
 	const dispatch = useAppDispatch();
 	const { residentCommands, residentPositions, occupiedSpots, getFollowTarget } = live;
+	const { startActivity, finishActivity } = residentActivitiesApi.endpoints;
 
 	return async (resident, action, { reason = null, narration = null } = {}) => {
 		const name = resident.assistant.name;
 		const record = async (entry: ActivityEntry) => {
-			if (!sessionId) return null;
-			try {
-				return await startActivity({ worldId, sessionId, residentId: resident.id }, { ...entry, position: residentPositions.current.get(resident.id) });
-			} catch (error) {
-				console.error(`[useResidentActions] could not record ${name}'s ${entry.verb} action`, error);
-				dispatch(toastShown(`Could not record ${name}'s action (${failureReason(error, 'unknown error')}), so they won't remember it`, 'error'));
-				return null;
-			}
+			if (!sessionIds) return null;
+			const { data: started } = await dispatch(startActivity.initiate({ ...sessionIds, residentId: resident.id, residentName: name, entry: { ...entry, position: residentPositions.current.get(resident.id) } }, { track: false }));
+			return started?.id ?? null;
 		};
 		const report = async (activityId: number | null, result: ActionResult) => {
-			if (!activityId || !sessionId) return;
-			try {
-				await finishActivity({ worldId, sessionId, residentId: resident.id }, activityId, result);
-			} catch (error) {
-				console.error(`[useResidentActions] could not report the outcome of ${name}'s action`, error);
-				dispatch(toastShown(`Could not save how ${name}'s action went (${failureReason(error, 'unknown error')})`, 'error'));
-			}
+			if (!activityId || !sessionIds) return;
+			await dispatch(finishActivity.initiate({ ...sessionIds, residentId: resident.id, residentName: name, activityId, source: 'requested', result }, { track: false }));
 		};
 
 		const activityId = await record({ verb: action.verb, target: action.target ?? null, activity: action.activity ?? null, reason, narration });

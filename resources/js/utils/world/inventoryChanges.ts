@@ -1,4 +1,4 @@
-import type { Inventory, InventoryChanges, InventoryItem } from '../../../types/world.ts';
+import type { Inventory, InventoryChanges, InventoryItem } from '../../types/world.ts';
 
 /** A change of the player's credits, which has no item, or of how many of an item they hold. */
 export interface InventoryChange {

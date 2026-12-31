@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { failureReason } from '../../../utils/reportChange.ts';
+import { failureReason } from '../../../utils/failureReason.ts';
 import { FormActions } from '../../common/FormButtons.tsx';
 import ConditionBuilder from './ConditionBuilder.tsx';
 import { EVERYWHERE_CONDITION_TYPES, OFFER_WHEN_CONDITION_TYPES } from '../../../utils/world/questConditionTypes.ts';

@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { formatAmount } from '../inventory/inventoryChanges.ts';
+import { formatAmount } from '../../../utils/world/inventoryChanges.ts';
 
 function CoinGlyph() {
 	return (

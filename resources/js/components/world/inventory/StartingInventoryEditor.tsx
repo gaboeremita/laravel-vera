@@ -4,7 +4,7 @@ import { FormActions } from '../../common/FormButtons.tsx';
 import Toggle from '../../common/fields/Toggle.tsx';
 import UnlimitedAmountInput from './UnlimitedAmountInput.tsx';
 import { FIELD_INPUT, FIELD_LABEL } from '../../../utils/formFieldStyles.ts';
-import { failureReason } from '../../../utils/reportChange.ts';
+import { failureReason } from '../../../utils/failureReason.ts';
 import useFormDraft from '../../../hooks/useFormDraft.ts';
 import { useSaveStartingInventoryMutation } from '../../../store/world/startingInventories.ts';
 import type { InventoryHolder, Item, StartingInventory, StartingItem } from '../../../types/world.ts';

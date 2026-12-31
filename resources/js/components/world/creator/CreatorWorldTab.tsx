@@ -1,9 +1,8 @@
 import { useState } from 'react';
-import { api } from '../../../utils/api.ts';
 import { HudButton, HudChip } from '../hud/HudControls.tsx';
-import type { CreatorFact, CreatorObject, CreatorRegion } from '../../../hooks/world/useCreatorMenu.ts';
-import type { ActivityOutcome } from '../../../hooks/world/usePlayerActivities.ts';
-import type { KnownFact, SessionObjectState } from '../../../types/world.ts';
+import { useAppDispatch } from '../../../store/hooks.ts';
+import { creatorApi, useSetFactKnownMutation, useSetPassableMutation } from '../../../store/world/creator.ts';
+import type { CreatorFact, CreatorObject, CreatorRegion } from '../../../store/world/creator.ts';
 import type { CreatorTabProps } from './creatorContext.ts';
 
 const rowClass = 'hud-enter-rise flex items-center gap-3 border border-line-1 px-3 py-2 transition-colors duration-150 hover:border-accent/40';
@@ -16,29 +15,18 @@ interface Blocker extends CreatorObject {
 
 /** Blocking objects to open or close, secrets to reveal or forget, and every activity to use from anywhere. */
 export default function CreatorWorldTab({ overview, creator, context }: Pick<CreatorTabProps, 'overview' | 'creator' | 'context'>) {
+	const dispatch = useAppDispatch();
+	const [setPassable] = useSetPassableMutation();
+	const [setFactKnown] = useSetFactKnownMutation();
 	const [regionId, setRegionId] = useState(context.regionId ?? overview.regions[0]?.id ?? null);
 	const region = overview.regions.find((candidate) => candidate.id === regionId) ?? overview.regions[0] ?? null;
 	const blockers = overview.regions.flatMap((candidate) => candidate.objects.filter((object) => object.blocks).map((object) => ({ ...object, region: candidate })));
 
-	const setPassable = async (object: Blocker, passable: boolean) => {
-		const body = await creator.run<{ objectState: SessionObjectState }>(`${passable ? 'opened' : 'closed'} ${object.name}`, () => api.put(creator.route('objects.passable.update'), { regionId: object.region.id, objectId: object.id, passable }));
-		if (body) context.applyObjectState(body.objectState);
-		return body;
-	};
-	const setKnown = async (fact: CreatorFact, known: boolean) => {
-		const body = await creator.run<{ learnedFact: KnownFact | null }>(`${known ? 'revealed' : 'forgot'} ${fact.label}`, () => api.put(creator.route('facts.update', { fact: fact.id }), { known }));
-		if (body && body.learnedFact) context.applyLearnedFacts([body.learnedFact]);
-		if (body && !known) context.forgetFact(fact.id);
-		return body;
-	};
+	const toggleBlocker = (object: Blocker) => creator.run(`${object.passable ? 'closed' : 'opened'} ${object.name}`, (change) => setPassable({ ...change, regionId: object.region.id, objectId: object.id, passable: !object.passable }));
+	const toggleFact = (fact: CreatorFact) => creator.run(`${fact.known ? 'forgot' : 'revealed'} ${fact.label}`, (change) => setFactKnown({ ...change, factId: fact.id, known: !fact.known }));
 	const runActivity = async (object: CreatorObject, activity: CreatorObject['activities'][number], response: number) => {
 		if (!region) return false;
-		const body = await creator.run<ActivityOutcome>(`used ${activity.name} at ${object.name}`, () => api.post(creator.route('activity-uses.store'), { regionId: region.id, objectId: object.id, activityId: activity.id, response }));
-		if (!body) return false;
-		context.applyInventory(body.inventory);
-		if (body.learnedFacts.length > 0) context.applyLearnedFacts(body.learnedFacts);
-		if (body.objectState) context.applyObjectState(body.objectState);
-		return body;
+		return creator.run(`used ${activity.name} at ${object.name}`, (change) => dispatch(creatorApi.endpoints.performActivityAsCreator.initiate({ ...change, regionId: region.id, objectId: object.id, activityId: activity.id, response }, { track: false })));
 	};
 
 	return (
@@ -48,7 +36,7 @@ export default function CreatorWorldTab({ overview, creator, context }: Pick<Cre
 					<span className="world-hud-label">Blockers</span>
 					{blockers.length === 0 && <span className="text-fg-3 text-xs">No object blocks the way anywhere.</span>}
 					{blockers.map((object, index) => (
-						<button key={`${object.region.id}:${object.id}`} type="button" onClick={() => void setPassable(object, !object.passable)} className={`${rowClass} text-left`} style={{ ...rowStyle, animationDelay: `${Math.min(index, 12) * 40}ms` }}>
+						<button key={`${object.region.id}:${object.id}`} type="button" onClick={() => void toggleBlocker(object)} className={`${rowClass} text-left`} style={{ ...rowStyle, animationDelay: `${Math.min(index, 12) * 40}ms` }}>
 							<span className="min-w-0 flex-1 truncate text-sm">{object.name} <span className="world-hud-label text-fg-3">· {object.region.name}</span></span>
 							<HudChip value={object.passable} className={object.passable ? 'text-accent' : 'text-danger'}>{object.passable ? 'Open' : 'Locked'}</HudChip>
 						</button>
@@ -58,7 +46,7 @@ export default function CreatorWorldTab({ overview, creator, context }: Pick<Cre
 					<span className="world-hud-label">Secrets</span>
 					{overview.facts.length === 0 && <span className="text-fg-3 text-xs">This world has no secrets.</span>}
 					{overview.facts.map((fact, index) => (
-						<button key={fact.id} type="button" onClick={() => void setKnown(fact, !fact.known)} className={`${rowClass} text-left`} style={{ ...rowStyle, animationDelay: `${Math.min(index, 12) * 40}ms` }}>
+						<button key={fact.id} type="button" onClick={() => void toggleFact(fact)} className={`${rowClass} text-left`} style={{ ...rowStyle, animationDelay: `${Math.min(index, 12) * 40}ms` }}>
 							<span className="min-w-0 flex-1 truncate text-sm">{fact.label}</span>
 							<HudChip value={fact.known} className={fact.known ? 'text-accent' : 'text-fg-3'}>{fact.known ? 'Revealed' : 'Hidden'}</HudChip>
 						</button>

@@ -19,7 +19,7 @@ import { FIELD_LABEL } from '../utils/formFieldStyles.ts';
 import { hasConnectionWithoutRoles } from '../utils/mcpConnections.ts';
 import { modelVoiceSettings } from '../utils/modelVoiceSettings.ts';
 import { pageStatus } from '../utils/pageStatus.ts';
-import { failureReason } from '../utils/reportChange.ts';
+import { failureReason } from '../utils/failureReason.ts';
 import { useCreateAssistantMutation, useUploadAvatarFileMutation } from '../store/assistants.ts';
 import { useAppDispatch } from '../store/hooks.ts';
 import { useSyncMcpConnectionsMutation } from '../store/mcpConnections.ts';

@@ -7,7 +7,7 @@ import { readReply, sentMessage, storedMessage } from '../utils/chatMessages.ts'
 import type { ChatReply } from '../utils/chatMessages.ts';
 import { useAppDispatch, useAppSelector } from '../store/hooks.ts';
 import { messagesAdded, messagesApi, olderMessagesRead, replySettled, sendMessage as postMessage, useLazyMessagePageQuery, useMessagesQuery } from '../store/messages.ts';
-import type { ResidentOfSession } from '../store/messages.ts';
+import type { ResidentOfSession } from '../store/world/sessions.ts';
 import { toastShown } from '../store/toasts.ts';
 import { messageSent } from '../store/waitingMessages.ts';
 import useConversationEvent from './useConversationEvent.ts';

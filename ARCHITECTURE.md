@@ -260,24 +260,24 @@ The Redux store in `resources/js/store` holds the state that components far apar
 - `theme` has the current theme and whether it is dark.
 - `portrait` has who the portrait shows, their emotion and pose, and whether a world hides it.
 - `waitingMessages` has the message that waits for its reply in each conversation, so a chat the user leaves and opens again still shows that the assistant is answering.
+- `madeItems` has the items residents made for the player that wait to be shown.
 - `serverApi` caches what the server sends.
 
 All other state lives in hooks and is passed down through props and the outlet context.
 
-The lists, the settings, the forms, the world editors and the chat read and change server data through the endpoints of `serverApi`, one file per resource next to it, such as `archives.ts`, with those of a world in `store/world`. A page that opens again shows the cached copy at once and reads it from the server again. A mutation names the tags of what it changed, and everything on screen that shows it reads it again. An edit form keeps its own draft, and `useFreshAnswer` tells its page when the server has answered, so the draft never starts from an old copy. `useFormDraft` keeps a draft while its data is read again, and starts it over when the saved values change.
+Every page reads and changes server data through the endpoints of `serverApi`, one file per resource next to it, such as `archives.ts`, with those of a world in `store/world`. A page that opens again shows the cached copy at once and reads it from the server again. A mutation names the tags of what it changed, and everything on screen that shows it reads it again. An edit form keeps its own draft, and `useFreshAnswer` tells its page when the server has answered, so the draft never starts from an old copy. `useFormDraft` keeps a draft while its data is read again, and starts it over when the saved values change.
 
 `useConversationChat` shows a conversation and sends its messages for both `ChatPage` and `WorldChat`. What the server broadcasts, such as a finished video, is written into the cached conversation through `useConversationEvent`. The pieces of a reply being written stay in `useLiveReply`, because only the open chat shows them.
 
-In a world being played, a hook owns the API calls of its feature and returns the data with the functions that change it.
+In a world being played, the `visit` query in `store/world/visits.ts` holds where the player is: the region, the session as it goes on, and when they came in. Opening the world resumes the session and reads the world and its region again. `regionEntered` takes the player to another region: it reads the region and the session first and then changes the visit at once, and the new `enteredAt` builds the scene again. An answer that changes what the player holds or knows is written into the cache by its endpoint through `inventoryReceived` and `factsLearned`, which also tell the player what changed, and a reply in the chat goes through the same two.
+
+The hooks in `hooks/world` run what goes on in the world, such as the residents' decisions and conversations, and send their requests with `dispatch(endpoint.initiate(…, { track: false }))`, because many of them wait for a model.
 
 ### Requests
 
 `utils/api.ts` sends every request. `readJson()` returns the body of a successful response, and `ensureOk()` is for responses without a JSON body. Both throw the server's reason when the request fails; the error carries the `status` and, for a validation failure, the `errors` by field.
 
-An endpoint states what the user hears when its request succeeds or fails, and `requestServer` shows it. Two helpers do that for the requests that aren't endpoints:
-
-- `useServerData(load)` loads something for a component, with its loading state.
-- `reportChange(messages, change)`, dispatched, runs a change the user asked for and shows how it went.
+An endpoint states what the user hears when its request succeeds or fails, and `requestServer` shows it. The requests that aren't endpoints are the ones about who is signed in, the ones that send or answer with a sound or a file, and the broadcast connection's own.
 
 ### Theme System
 

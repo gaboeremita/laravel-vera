@@ -1,8 +1,8 @@
 import { useEffect, useState } from 'react';
 import { Search, X } from 'lucide-react';
-import { api } from '../../../utils/api.ts';
 import { HudButton, HudChip, HudMeter } from '../hud/HudControls.tsx';
-import type { CreatorRegion, CreatorResident } from '../../../hooks/world/useCreatorMenu.ts';
+import { useSetSentimentMutation } from '../../../store/world/creator.ts';
+import type { CreatorRegion, CreatorResident } from '../../../store/world/creator.ts';
 import type { CreatorTabProps } from './creatorContext.ts';
 
 const NEAR_METERS = 12;
@@ -51,6 +51,7 @@ function SendPicker({ regions, onSend, onCancel }: SendPickerProps) {
 
 /** Every resident of the world: where they are, what they think and feel, and the creator's commands over them. */
 export default function CreatorResidentsTab({ overview, creator, context, arrowHandlerRef, openItems }: Omit<CreatorTabProps, 'itemsHolder'>) {
+	const [setSentiment] = useSetSentimentMutation();
 	const focusedResidentId = creator.focusedResidentId;
 	const [selectedId, setSelectedId] = useState(focusedResidentId ?? overview.residents[0]?.id ?? null);
 	const [seenFocusedResidentId, setSeenFocusedResidentId] = useState(focusedResidentId);
@@ -82,7 +83,7 @@ export default function CreatorResidentsTab({ overview, creator, context, arrowH
 	const metersAway = distance(selected);
 	const thought = context.thoughts[selected.id] ?? null;
 	const from = { regionId: selected.regionId, zoneName: selected.zoneName };
-	const setSentiment = (name: string, value: number) => creator.run(`set ${selected.name}'s ${name} to ${value > 0 ? '+' : ''}${value}`, () => api.put(creator.route('residents.sentiments.update', { resident: selected.id }), { values: { [name]: value } }));
+	const changeSentiment = (name: string, value: number) => creator.run(`set ${selected.name}'s ${name} to ${value > 0 ? '+' : ''}${value}`, (change) => setSentiment({ ...change, residentId: selected.id, name, value }));
 
 	return (
 		<div className="grid grid-cols-[17rem_1fr] gap-5">
@@ -150,7 +151,7 @@ export default function CreatorResidentsTab({ overview, creator, context, arrowH
 					<span className="world-hud-label">Feelings toward you</span>
 					{overview.sentimentNames.length === 0
 						? <span className="text-fg-3 text-xs">This world has no sentiments.</span>
-						: overview.sentimentNames.map((name) => <HudMeter key={name} label={name} value={selected.sentiments[name] ?? 0} onChange={(value) => setSentiment(name, value)} />)}
+						: overview.sentimentNames.map((name) => <HudMeter key={name} label={name} value={selected.sentiments[name] ?? 0} onChange={(value) => changeSentiment(name, value)} />)}
 				</div>
 
 				<div className="flex flex-wrap gap-2">

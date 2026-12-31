@@ -1,8 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { route } from 'ziggy-js';
 import type { PlayerView, Resident } from '../../types/world.ts';
-import { api, ensureOk, errorStatus, readJson } from '../../utils/api.ts';
-import { failureReason } from '../../utils/reportChange.ts';
 import type { LineCache } from '../../components/world/audio/worldVoice.ts';
 import type { LiveWorld } from './useLiveWorld.ts';
 import { stripForSpeech } from '../../utils/parsers.ts';
@@ -12,17 +9,13 @@ import { isFar, isIdle, turnGap } from '../../components/world/residents/residen
 import { createLineCache, deliverLine, facesPoint, voicesLine } from '../../components/world/audio/worldVoice.ts';
 import { speaks } from '../../utils/assistantBody.ts';
 import { useAppDispatch } from '../../store/hooks.ts';
-import { toastShown } from '../../store/toasts.ts';
+import { residentConversationsApi } from '../../store/world/residentConversations.ts';
+import type { ConversationLine } from '../../store/world/residentConversations.ts';
+import type { SessionIds } from '../../store/world/sessions.ts';
 
 const TURN_GAP_MS = 5000;
 const SPEECH_LINGER_MS = 4000;
 const PAUSED_RECHECK_MS = 500;
-
-export interface ConversationLine {
-	id: number | string;
-	residentId: number | null;
-	content: string;
-}
 
 /** A conversation two residents have with each other. */
 export interface ResidentsConversation {
@@ -31,14 +24,6 @@ export interface ResidentsConversation {
 	names: [first: string, second: string];
 	lines: ConversationLine[];
 	status: 'active' | 'paused';
-}
-
-/** What the server answers when the next line of a conversation is asked for. */
-interface ConversationTurn {
-	status: 'active' | 'paused';
-	message: (ConversationLine & { pose: string | null }) | null;
-	shimmeringResidentIds?: number[];
-	fakeShimmeringResidentIds?: number[];
 }
 
 interface ConversationOpening {
@@ -58,12 +43,10 @@ interface ResidentConversationsOptions extends SharedWithLiveWorld {
 	enabled: boolean;
 	paused?: boolean;
 	voiceEnabled?: boolean;
-	worldId: number | string;
-	sessionId: number | string | null;
+	sessionIds: SessionIds | null;
 	residents: Resident[] | undefined;
 	getView: () => PlayerView | null;
 	onSpeech: (residentId: number, line: string | null) => void;
-	onShimmeringChange: (shimmeringResidentIds: number[], fakeShimmeringResidentIds: number[]) => void;
 }
 
 interface ResidentConversations {
@@ -82,11 +65,11 @@ interface ResidentConversations {
  * it. Both residents are busy for as long as it runs; a paused world holds
  * it mid-way, and so does everyone in it being more than 60 m from the user.
  */
-export function useResidentConversations({ enabled, paused = false, voiceEnabled = false, worldId, sessionId, residents, residentCommands, residentPositions, residentVoices, getPositions, getView, onSpeech, onShimmeringChange }: ResidentConversationsOptions): ResidentConversations {
+export function useResidentConversations({ enabled, paused = false, voiceEnabled = false, sessionIds, residents, residentCommands, residentPositions, residentVoices, getPositions, getView, onSpeech }: ResidentConversationsOptions): ResidentConversations {
 	const dispatch = useAppDispatch();
 	const conversationsRef = useRef(new Map<number, ResidentsConversation>());
 	const [conversations, setConversations] = useState<ResidentsConversation[]>([]);
-	const current = { residents, getPositions, getView, onSpeech, onShimmeringChange, voiceEnabled };
+	const current = { residents, getPositions, getView, onSpeech, voiceEnabled };
 	const latestRef = useRef(current);
 	const pausedRef = useRef(paused);
 	const lineCacheRef = useRef<LineCache | null>(null);
@@ -148,7 +131,8 @@ export function useResidentConversations({ enabled, paused = false, voiceEnabled
 	}, [publish]);
 
 	const run = useCallback(async (conversation: ResidentsConversation) => {
-		if (!sessionId) return;
+		if (!sessionIds) return;
+		const { sayNextLine } = residentConversationsApi.endpoints;
 		const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
 		let wait = TURN_GAP_MS;
 		while (conversation.status === 'active') {
@@ -156,22 +140,17 @@ export function useResidentConversations({ enabled, paused = false, voiceEnabled
 			const everyoneIdle = () => conversation.residentIds.every((residentId) => isIdle(residentPositions.current.get(residentId), latestRef.current.getPositions().user));
 			while ((pausedRef.current || everyoneIdle()) && conversation.status === 'active') await sleep(PAUSED_RECHECK_MS);
 			if (conversation.status !== 'active') return;
-			let data: ConversationTurn;
-			try {
-				const postures = Object.fromEntries(conversation.residentIds.map((residentId) => [residentId, residentCommands.current.get(residentId)?.posture() ?? 'standing']));
-				const response = await api.post(route('worlds.sessions.conversations.turns.store', { world: worldId, session: sessionId, residentConversation: conversation.id }), { positions: latestRef.current.getPositions(), postures });
-				if (response.status === 429) {
-					const { retryIn } = await response.json() as { retryIn: number | null };
-					wait = Math.max(1, retryIn ?? 1) * 1000;
-					continue;
-				}
-				data = await readJson<ConversationTurn>(response);
-			} catch (error) {
-				dispatch(toastShown(`${conversation.names.join(' and ')} stopped talking: ${failureReason(error, `HTTP ${errorStatus(error)}`)}`, 'error'));
+			const postures = Object.fromEntries(conversation.residentIds.map((residentId) => [residentId, residentCommands.current.get(residentId)?.posture() ?? 'standing']));
+			const moment = { positions: latestRef.current.getPositions(), postures };
+			const { data, error } = await dispatch(sayNextLine.initiate({ ...sessionIds, conversationId: conversation.id, names: conversation.names, moment }, { track: false }));
+			if (error && 'status' in error && error.status === 429) {
+				wait = Math.max(1, error.retryIn ?? 1) * 1000;
+				continue;
+			}
+			if (!data) {
 				finish(conversation.id);
 				return;
 			}
-			if (data.shimmeringResidentIds) latestRef.current.onShimmeringChange(data.shimmeringResidentIds, data.fakeShimmeringResidentIds ?? []);
 			let seconds = 0;
 			if (data.message) {
 				const { id, residentId, content, pose } = data.message;
@@ -187,7 +166,7 @@ export function useResidentConversations({ enabled, paused = false, voiceEnabled
 			const farAway = conversation.residentIds.every((residentId) => isFar(residentPositions.current.get(residentId), user));
 			wait = seconds * 1000 + turnGap(TURN_GAP_MS, farAway);
 		}
-	}, [worldId, sessionId, speak, publish, finish, residentCommands, residentPositions, dispatch]);
+	}, [sessionIds, speak, publish, finish, residentCommands, residentPositions, dispatch]);
 
 	const start = useCallback(async ({ conversationId, starterId, otherId, line, pose = null }: ConversationOpening) => {
 		if (conversationsRef.current.has(conversationId)) return;
@@ -209,14 +188,10 @@ export function useResidentConversations({ enabled, paused = false, voiceEnabled
 	}, [residentCommands, residentPositions, speak, run, publish]);
 
 	const stop = useCallback(async (conversationId: number) => {
-		if (!sessionId || !conversationsRef.current.has(conversationId)) return;
+		if (!sessionIds || !conversationsRef.current.has(conversationId)) return;
 		finish(conversationId);
-		try {
-			await ensureOk(await api.post(route('worlds.sessions.conversations.pause', { world: worldId, session: sessionId, residentConversation: conversationId })));
-		} catch (error) {
-			console.error('[useResidentConversations] could not stop a conversation', error);
-		}
-	}, [worldId, sessionId, finish]);
+		await dispatch(residentConversationsApi.endpoints.pauseConversation.initiate({ ...sessionIds, conversationId }, { track: false }));
+	}, [sessionIds, finish, dispatch]);
 
 	const conversationOf = useCallback((residentId: number) => [...conversationsRef.current.values()].find((conversation) => conversation.residentIds.includes(residentId)) ?? null, []);
 	const isBusy = useCallback((residentId: number) => conversationOf(residentId) !== null, [conversationOf]);

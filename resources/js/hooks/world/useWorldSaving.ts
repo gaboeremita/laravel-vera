@@ -1,14 +1,15 @@
 import { useCallback, useEffect, useRef } from 'react';
-import { route } from 'ziggy-js';
 import type { Point } from '../../types/world.ts';
-import { api, errorStatus, readJson } from '../../utils/api.ts';
+import { errorStatus } from '../../utils/api.ts';
+import { useAppDispatch } from '../../store/hooks.ts';
+import { sessionsApi } from '../../store/world/sessions.ts';
+import type { SessionIds } from '../../store/world/sessions.ts';
 import type { LiveWorld } from './useLiveWorld.ts';
 
 const SAVE_EVERY_MS = 10000;
 
 interface WorldSavingOptions {
-	worldId: number | string;
-	sessionId: number | string | null;
+	sessionIds: SessionIds | null;
 	live: LiveWorld;
 	onSessionGone: () => void;
 }
@@ -24,7 +25,8 @@ export interface WorldSaving {
  * everything else about their bodies, the residents'. Both are saved every
  * ten seconds and when the session is left.
  */
-export default function useWorldSaving({ worldId, sessionId, live, onSessionGone }: WorldSavingOptions): WorldSaving {
+export default function useWorldSaving({ sessionIds, live, onSessionGone }: WorldSavingOptions): WorldSaving {
+	const dispatch = useAppDispatch();
 	const { residentCommands } = live;
 	const playerPosition = useRef<Point | null>(null);
 
@@ -33,32 +35,24 @@ export default function useWorldSaving({ worldId, sessionId, live, onSessionGone
 	}, []);
 
 	const savePlayer = useCallback(async () => {
-		if (!sessionId || !playerPosition.current) return;
-		try {
-			await readJson(await api.put(route('worlds.sessions.position.update', { world: worldId, session: sessionId }), { position: playerPosition.current }));
-		} catch (error) {
-			if (errorStatus(error) === 404) onSessionGone();
-			else console.error("[useWorldSaving] could not save the player's position", error);
-		}
-	}, [worldId, sessionId, onSessionGone]);
+		if (!sessionIds || !playerPosition.current) return;
+		const { error } = await dispatch(sessionsApi.endpoints.savePlayerPosition.initiate({ ...sessionIds, position: playerPosition.current }, { track: false }));
+		if (errorStatus(error) === 404) onSessionGone();
+	}, [sessionIds, onSessionGone, dispatch]);
 
 	const saveResidents = useCallback(async () => {
-		if (!sessionId) return;
+		if (!sessionIds) return;
 		await Promise.all([...residentCommands.current].map(async ([residentId, commands]) => {
-			try {
-				await readJson(await api.put(route('worlds.sessions.residents.state.update', { world: worldId, session: sessionId, resident: residentId }), commands.state()));
-			} catch (error) {
-				console.error(`[useWorldSaving] could not save resident ${residentId}'s state`, error);
-			}
+			await dispatch(sessionsApi.endpoints.saveResidentState.initiate({ ...sessionIds, residentId, state: commands.state() }, { track: false }));
 		}));
-	}, [worldId, sessionId, residentCommands]);
+	}, [sessionIds, residentCommands, dispatch]);
 
 	useEffect(() => {
 		playerPosition.current = null;
-	}, [sessionId]);
+	}, [sessionIds]);
 
 	useEffect(() => {
-		if (!sessionId) return undefined;
+		if (!sessionIds) return undefined;
 		const saveAll = () => {
 			void savePlayer();
 			void saveResidents();
@@ -68,7 +62,7 @@ export default function useWorldSaving({ worldId, sessionId, live, onSessionGone
 			clearInterval(interval);
 			saveAll();
 		};
-	}, [sessionId, savePlayer, saveResidents]);
+	}, [sessionIds, savePlayer, saveResidents]);
 
 	return { setPlayerPosition, savePlayer, saveResidents };
 }

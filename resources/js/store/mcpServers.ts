@@ -1,7 +1,7 @@
 import { route } from 'ziggy-js';
 import { mcpServerAddress } from '../utils/mcpConnections.ts';
 import type { McpOffer, McpRole, McpRolePermissions, McpServerAddress } from '../utils/mcpConnections.ts';
-import { failureReason } from '../utils/reportChange.ts';
+import { failureReason } from '../utils/failureReason.ts';
 import type { McpServerTools, ToolsByServer } from '../utils/tools.ts';
 import { serverApi } from './serverApi.ts';
 

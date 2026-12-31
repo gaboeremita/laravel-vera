@@ -6,12 +6,14 @@ interface RequestOptions {
 interface ErrorBody {
 	message?: string;
 	errors?: FieldErrors;
+	retryIn?: number | null;
 }
 
-/** What `ensureOk` throws: the response's `status`, and its `errors` by field when validation failed. */
+/** What `ensureOk` throws: the response's `status`, its `errors` by field when validation failed, and the seconds to wait before asking again when the server says so. */
 export interface RequestError extends Error {
 	status: number;
 	errors: FieldErrors | null;
+	retryIn: number | null;
 }
 
 /** The messages of a failed validation, by the field each is about. */
@@ -54,9 +56,6 @@ export function sendRequest({ url, method = 'GET', body }: ServerRequest): Promi
 export const api = {
 	get: (url: string): Promise<Response> => request(url),
 	post: (url: string, data?: unknown): Promise<Response> => request(url, { method: 'POST', body: JSON.stringify(data) }),
-	put: (url: string, data?: unknown): Promise<Response> => request(url, { method: 'PUT', body: JSON.stringify(data) }),
-	patch: (url: string, data?: unknown): Promise<Response> => request(url, { method: 'PATCH', body: JSON.stringify(data) }),
-	delete: (url: string): Promise<Response> => request(url, { method: 'DELETE' }),
 	postForm: (url: string, formData: FormData): Promise<Response> => requestWithForm(url, 'POST', formData),
 
 	getCsrfCookie: (): Promise<Response> => fetch('/sanctum/csrf-cookie', { credentials: 'include' }),
@@ -76,20 +75,25 @@ export async function ensureOk(response: Response): Promise<void> {
 	if (response.ok) return;
 
 	const body = await response.json().catch(() => null) as ErrorBody | null;
-	const error: RequestError = Object.assign(new Error(validationMessages(body)), { status: response.status, errors: body?.errors ?? null });
+	const error: RequestError = Object.assign(new Error(validationMessages(body)), { status: response.status, errors: body?.errors ?? null, retryIn: body?.retryIn ?? null });
 	throw error;
 }
 
-/** The status of the response behind an error, or null for an error of another kind. */
+/** The status of the response behind an error, whether it was thrown or an endpoint answered with it, or null for an error of another kind. */
 export function errorStatus(error: unknown): number | null {
-	return error instanceof Error && 'status' in error && typeof error.status === 'number' ? error.status : null;
+	return typeof error === 'object' && error !== null && 'status' in error && typeof error.status === 'number' ? error.status : null;
 }
+
+const isRequestError = (error: unknown): error is RequestError => error instanceof Error && 'status' in error && 'errors' in error;
 
 /** The messages by field behind a failed validation, or null for an error of another kind. */
 export function errorFields(error: unknown): FieldErrors | null {
-	const isRequestError = (candidate: unknown): candidate is RequestError => candidate instanceof Error && 'status' in candidate && 'errors' in candidate;
-
 	return isRequestError(error) ? error.errors : null;
+}
+
+/** How many seconds the server asks to wait before the request is sent again, or null when it doesn't say. */
+export function errorRetryIn(error: unknown): number | null {
+	return isRequestError(error) ? error.retryIn : null;
 }
 
 /** The body of a successful response, or an empty object when it has none. A failed one throws as ensureOk does. */

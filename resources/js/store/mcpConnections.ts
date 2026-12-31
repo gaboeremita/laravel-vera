@@ -2,7 +2,7 @@ import { route } from 'ziggy-js';
 import type { ServerRequest } from '../utils/api.ts';
 import { rolesToConnect } from '../utils/mcpConnections.ts';
 import type { McpConnections } from '../utils/mcpConnections.ts';
-import { failureReason } from '../utils/reportChange.ts';
+import { failureReason } from '../utils/failureReason.ts';
 import { serverApi } from './serverApi.ts';
 
 /** The connection of an assistant to a server. */

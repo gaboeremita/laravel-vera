@@ -4,9 +4,11 @@ import { serverApi } from './serverApi.ts';
 import { themeReducer } from './theme.ts';
 import { toastsReducer } from './toasts.ts';
 import { waitingMessagesReducer } from './waitingMessages.ts';
+import { madeItemsReducer } from './world/madeItems.ts';
 
 export const store = configureStore({
 	reducer: {
+		madeItems: madeItemsReducer,
 		portrait: portraitReducer,
 		theme: themeReducer,
 		toasts: toastsReducer,

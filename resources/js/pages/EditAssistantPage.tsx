@@ -19,7 +19,7 @@ import { FIELD_LABEL } from '../utils/formFieldStyles.ts';
 import { hasConnectionWithoutRoles, toMcpConnections } from '../utils/mcpConnections.ts';
 import { modelVoiceSettings, toModelVoice } from '../utils/modelVoiceSettings.ts';
 import { pageStatus } from '../utils/pageStatus.ts';
-import { failureReason } from '../utils/reportChange.ts';
+import { failureReason } from '../utils/failureReason.ts';
 import { toSentimentRows } from '../utils/sentiments.ts';
 import { useAssistantQuery, useUpdateAssistantMutation } from '../store/assistants.ts';
 import { useAppDispatch } from '../store/hooks.ts';

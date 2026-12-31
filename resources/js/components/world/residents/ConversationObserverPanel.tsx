@@ -1,8 +1,7 @@
-import { useEffect, useRef, useState } from 'react';
-import { route } from 'ziggy-js';
-import { api, ensureOk, readJson } from '../../../utils/api.ts';
-import type { ConversationLine } from '../../../hooks/world/useResidentConversations.ts';
-import type { ConversationTranscript } from '../../../types/chat.ts';
+import { useEffect, useRef } from 'react';
+import { useOverheardConversationQuery } from '../../../store/world/residentConversations.ts';
+import type { ConversationLine } from '../../../store/world/residentConversations.ts';
+import type { SessionIds } from '../../../store/world/sessions.ts';
 
 interface HeardLine {
 	id: number | string;
@@ -11,8 +10,7 @@ interface HeardLine {
 }
 
 interface ConversationObserverPanelProps {
-	worldId: number | string;
-	sessionId: number | string;
+	sessionIds: SessionIds;
 	conversationId: number;
 	names: string[];
 	liveLines: ConversationLine[];
@@ -26,25 +24,16 @@ interface ConversationObserverPanelProps {
  * Listening in on two residents talking, without taking part: what they said
  * before the user arrived, then each new line as it is spoken.
  */
-export default function ConversationObserverPanel({ worldId, sessionId, conversationId, names, liveLines, residentNames, active, onStop, onClose }: ConversationObserverPanelProps) {
-	const [history, setHistory] = useState<HeardLine[]>([]);
+export default function ConversationObserverPanel({ sessionIds, conversationId, names, liveLines, residentNames, active, onStop, onClose }: ConversationObserverPanelProps) {
+	const { currentData: conversation, refetch } = useOverheardConversationQuery({ ...sessionIds, conversationId });
 	const scrollRef = useRef<HTMLDivElement>(null);
 
+	// The lines spoken live are gone once the conversation stops, and the server has them by then.
 	useEffect(() => {
-		let cancelled = false;
-		void (async () => {
-			try {
-				const params = { world: worldId, session: sessionId, residentConversation: conversationId };
-				await ensureOk(await api.post(route('worlds.sessions.conversations.observers.store', params)));
-				const { data } = await readJson<{ data: ConversationTranscript }>(await api.get(route('worlds.sessions.conversations.show', params)));
-				if (!cancelled) setHistory(data.messages.map((message) => ({ id: message.id, name: message.speaker?.name ?? 'Someone', content: message.content })));
-			} catch (error) {
-				console.error('[ConversationObserverPanel] could not load the conversation', error);
-			}
-		})();
-		return () => { cancelled = true; };
-	}, [worldId, sessionId, conversationId, active]);
+		void refetch();
+	}, [active, refetch]);
 
+	const history: HeardLine[] = (conversation?.messages ?? []).map((message) => ({ id: message.id, name: message.speaker?.name ?? 'Someone', content: message.content }));
 	const seen = new Set(history.map((line) => line.id));
 	const nameOf = (residentId: number | null) => (residentId === null ? undefined : residentNames.get(residentId)) ?? 'Someone';
 	const lines: HeardLine[] = [...history, ...liveLines.filter((line) => !seen.has(line.id) && !String(line.id).startsWith('opening-')).map((line) => ({ id: line.id, name: nameOf(line.residentId), content: line.content }))];

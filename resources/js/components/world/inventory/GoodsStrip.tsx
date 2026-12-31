@@ -1,9 +1,6 @@
 import ItemThumb from './ItemThumb.tsx';
-import { formatAmount } from './inventoryChanges.ts';
-import type { InventoryItem } from '../../../types/world.ts';
-
-/** An item a vendor sells. */
-export type Good = Pick<InventoryItem, 'itemId' | 'name' | 'description' | 'quantity' | 'basePrice' | 'cardImageUrl'>;
+import { formatAmount } from '../../../utils/world/inventoryChanges.ts';
+import type { Good } from '../../../store/world/inventory.ts';
 
 interface GoodsStripProps {
 	goods: Good[];

@@ -6,7 +6,7 @@ import { toastShown } from '../store/toasts.ts';
 import { changed, formState } from '../utils/editableRecords.ts';
 import type { Editable } from '../utils/editableRecords.ts';
 import { savePayload } from '../utils/providerPayloads.ts';
-import { failureReason } from '../utils/reportChange.ts';
+import { failureReason } from '../utils/failureReason.ts';
 
 export type EditedModel = Editable<ModelFields & { id?: number }>;
 

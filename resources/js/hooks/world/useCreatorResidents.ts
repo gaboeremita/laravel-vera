@@ -1,8 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import { route } from 'ziggy-js';
-import type { CurrentWorld, Point, Resident, ResidentExpression, ResidentPose, ResidentState, Zone } from '../../types/world.ts';
-import { api, readJson } from '../../utils/api.ts';
-import { failureReason } from '../../utils/reportChange.ts';
+import type { CurrentWorld, Point, Resident, ResidentPose, ResidentState, Zone } from '../../types/world.ts';
 import type { CreatorMenuState } from './useCreatorMenu.ts';
 import type { LiveWorld } from './useLiveWorld.ts';
 import type { ResidentChat } from './useResidentChat.ts';
@@ -15,11 +12,15 @@ import { zoneAt } from '../../components/world/navigation/worldLocation.ts';
 import { zoneLanding } from '../../components/world/navigation/zoneLanding.ts';
 import { useAppDispatch } from '../../store/hooks.ts';
 import { toastShown } from '../../store/toasts.ts';
+import { creatorApi } from '../../store/world/creator.ts';
+import type { CreatorMove } from '../../store/world/creator.ts';
+import { residentConversationsApi } from '../../store/world/residentConversations.ts';
+import type { SessionIds } from '../../store/world/sessions.ts';
+import { residentPlaced } from '../../store/world/visits.ts';
 
 const SUMMON_SIDE_METERS = 1;
-
-/** What a creator does to a resident that they say something about. */
-type CreatorMove = 'summoned' | 'followed' | 'moved' | 'walked' | 'sent' | 'sent_home' | 'frozen' | 'unfrozen' | 'posed';
+const { endpoints } = creatorApi;
+const { writeReaction } = endpoints;
 
 /** Where a resident was before the creator moved them. */
 export interface ResidentPlace {
@@ -59,29 +60,13 @@ export interface ResidentArrival {
 	residentId: number;
 }
 
-/** A conversation the user has with an assistant, that a resident can go on with. */
-export interface ResidentConversation {
-	id: number;
-	title: string | null;
-	updatedAt: string;
-	current: boolean;
-}
-
-interface CreatorLine {
-	line: string;
-	expression: ResidentExpression | null;
-}
-
 interface CreatorResidentsOptions {
-	worldId: number | string;
-	sessionId: number | string | null;
+	sessionIds: SessionIds | null;
 	world: CurrentWorld | null;
 	live: LiveWorld;
 	talks: ResidentTalks;
 	chat: ResidentChat;
 	creator: CreatorMenuState;
-	setResidentState: (residentId: number, state: ResidentState | null) => void;
-	setFrozen: (residentId: number, frozen: boolean) => void;
 }
 
 export interface CreatorResidents {
@@ -103,11 +88,10 @@ export interface CreatorResidents {
 	talkTo: (resident: Resident, other: Resident) => Promise<void>;
 	walkTo: (resident: Resident, zone: Zone) => Promise<void>;
 	strikePose: (resident: Resident, pose: StruckPose) => void;
-	loadConversations: (resident: Resident) => Promise<ResidentConversation[]>;
 	switchConversation: (resident: Resident, conversationId: number) => Promise<unknown>;
 	placeOf: (resident: Resident) => ResidentPlace;
 	/** Has a resident say something about what the creator just did to them, without waiting for it. */
-	react: (resident: Resident, move: CreatorMove, details?: MoveDetails) => void;
+	react: (resident: Resident, kind: CreatorMove['kind'], details?: MoveDetails) => void;
 }
 
 const standingState = (regionId: number | null, position: Point, facing: number): ResidentState => ({ regionId, position, rotation: { y: facing }, spotId: null, activityId: null, posture: 'standing', exitPosition: null });
@@ -117,7 +101,7 @@ const standingState = (regionId: number | null, position: Point, facing: number)
  * and who they talk to. Each one is sent to the server, shown in the world,
  * and answered by the resident in their own words.
  */
-export default function useCreatorResidents({ worldId, sessionId, world, live, talks, chat, creator, setResidentState, setFrozen }: CreatorResidentsOptions): CreatorResidents {
+export default function useCreatorResidents({ sessionIds, world, live, talks, chat, creator }: CreatorResidentsOptions): CreatorResidents {
 	const dispatch = useAppDispatch();
 	const { playerView, playerState, residentPositions, residentCommands, occupiedSpots, navigation, getFollowTarget, getResidentPosition } = live;
 	const regionId = world?.regionId ?? null;
@@ -139,20 +123,18 @@ export default function useCreatorResidents({ worldId, sessionId, world, live, t
 	const placeAt = (position: Point | undefined): ResidentPlace => ({ regionId, zoneName: position && layout ? zoneAt(layout, position)?.name ?? null : null });
 	const placeOf = (resident: Resident) => placeAt(residentPositions.current.get(resident.id));
 
-	const sayReaction = async (resident: Resident, kind: CreatorMove, { from = null, pose = null, toZoneId = null }: MoveDetails = {}) => {
+	const sayReaction = async (resident: Resident, kind: CreatorMove['kind'], { from = null, pose = null, toZoneId = null }: MoveDetails = {}) => {
 		if (from && !from.regionId) return;
-		try {
-			const { line, expression } = await readJson<CreatorLine>(await api.post(creator.route('residents.reaction', { resident: resident.id }), { kind, fromRegionId: from?.regionId ?? null, fromZoneName: from?.zoneName ?? null, poseName: pose?.name ?? null, posture: pose?.posture ?? null, toZoneId }));
-			if (!line || !residentCommands.current.has(resident.id)) return;
-			if (kind === 'summoned' || kind === 'followed') talks.inviteUser(resident);
-			await talks.speak(resident.id, line, kind === 'posed' || kind === 'walked' ? null : expression?.pose ?? null, { toUser: true });
-		} catch (error) {
-			console.error(`[useCreatorResidents] ${resident.assistant.name} could not react to what the creator did`, error);
-			dispatch(toastShown(`${resident.assistant.name} couldn't react to what you did (${failureReason(error, 'unknown error')})`, 'error'));
-		}
+		if (!sessionIds) return;
+		const move = { kind, fromRegionId: from?.regionId ?? null, fromZoneName: from?.zoneName ?? null, poseName: pose?.name ?? null, posture: pose?.posture ?? null, toZoneId };
+		const { data: reaction } = await dispatch(writeReaction.initiate({ ...sessionIds, residentId: resident.id, residentName: resident.assistant.name, move }, { track: false }));
+		if (!reaction?.line || !residentCommands.current.has(resident.id)) return;
+		if (kind === 'summoned' || kind === 'followed') talks.inviteUser(resident);
+		await talks.speak(resident.id, reaction.line, kind === 'posed' || kind === 'walked' ? null : reaction.expression?.pose ?? null, { toUser: true });
 	};
-	const react = (resident: Resident, kind: CreatorMove, details?: MoveDetails) => { void sayReaction(resident, kind, details); };
+	const react = (resident: Resident, kind: CreatorMove['kind'], details?: MoveDetails) => { void sayReaction(resident, kind, details); };
 
+	const place = (resident: Resident, state: ResidentState | null) => { if (sessionIds) dispatch(residentPlaced(sessionIds, resident.id, state)); };
 	const interrupt = (resident: Resident) => {
 		if (chat.resident?.id === resident.id) chat.close();
 		talks.stopConversationOf(resident.id);
@@ -176,9 +158,9 @@ export default function useCreatorResidents({ worldId, sessionId, world, live, t
 		const position = { x, y, z };
 		const facing = Math.atan2(foot.x - x, foot.z - z);
 		interrupt(resident);
-		if (!await creator.run(`summoned ${resident.assistant.name}`, () => api.post(creator.route('residents.summon', { resident: resident.id }), { position, facing }))) return false;
+		if (!await creator.run(`summoned ${resident.assistant.name}`, (change) => dispatch(endpoints.summonResident.initiate({ ...change, residentId: resident.id, position, facing }, { track: false })))) return false;
 		const origin = from ?? placeOf(resident);
-		setResidentState(resident.id, standingState(regionId, position, facing));
+		place(resident, standingState(regionId, position, facing));
 		showArrival(resident, position, facing);
 		react(resident, 'summoned', { from: origin });
 		return true;
@@ -193,9 +175,9 @@ export default function useCreatorResidents({ worldId, sessionId, world, live, t
 			return false;
 		}
 		interrupt(resident);
-		const arrival = await creator.run<{ regionId: number; position: Point }>(`sent ${resident.assistant.name} to another zone`, () => api.post(creator.route('residents.send', { resident: resident.id }), { regionId: toRegionId, zoneId, position }));
+		const arrival = await creator.run(`sent ${resident.assistant.name} to another zone`, (change) => dispatch(endpoints.sendResident.initiate({ ...change, residentId: resident.id, regionId: toRegionId, zoneId, position }, { track: false })));
 		if (!arrival) return false;
-		setResidentState(resident.id, standingState(arrival.regionId, arrival.position, 0));
+		place(resident, standingState(arrival.regionId, arrival.position, 0));
 		if (isHere) showArrival(resident, arrival.position, 0);
 		react(resident, 'sent', { from: origin });
 		return true;
@@ -204,8 +186,8 @@ export default function useCreatorResidents({ worldId, sessionId, world, live, t
 	const sendHome = async (resident: Resident, from?: ResidentPlace) => {
 		const origin = from ?? placeOf(resident);
 		interrupt(resident);
-		if (!await creator.run(`sent ${resident.assistant.name} home`, () => api.delete(creator.route('residents.state.destroy', { resident: resident.id })))) return false;
-		setResidentState(resident.id, null);
+		if (!await creator.run(`sent ${resident.assistant.name} home`, (change) => dispatch(endpoints.sendResidentHome.initiate({ ...change, residentId: resident.id }, { track: false })))) return false;
+		place(resident, null);
 		if (resident.regionId === regionId) {
 			const home = homeState(resident, layout) ?? resident;
 			if (home.position) showArrival(resident, home.position, home.rotation?.y ?? 0);
@@ -216,20 +198,19 @@ export default function useCreatorResidents({ worldId, sessionId, world, live, t
 
 	const freeze = async (resident: Resident, frozen: boolean) => {
 		if (frozen) void residentCommands.current.get(resident.id)?.stop();
-		if (!await creator.run(`${frozen ? 'froze' : 'unfroze'} ${resident.assistant.name}`, () => api.put(creator.route('residents.frozen.update', { resident: resident.id }), { frozen }))) return false;
-		setFrozen(resident.id, frozen);
+		if (!await creator.run(`${frozen ? 'froze' : 'unfroze'} ${resident.assistant.name}`, (change) => dispatch(endpoints.freezeResident.initiate({ ...change, residentId: resident.id, frozen }, { track: false })))) return false;
 		react(resident, frozen ? 'frozen' : 'unfrozen');
 		return true;
 	};
 
-	const noteUrge = async (resident: Resident, other: Resident) => {
-		if (!sessionId) return;
-		try {
-			await readJson(await api.post(route('worlds.sessions.residents.observations.store', { world: worldId, session: sessionId, resident: resident.id }), { line: `*Something moves me to go talk to ${other.assistant.name}*` }));
-		} catch (error) {
-			console.error(`[useCreatorResidents] could not note that ${resident.assistant.name} went to talk to ${other.assistant.name}`, error);
-			dispatch(toastShown(`Could not note that ${resident.assistant.name} went to talk to ${other.assistant.name} (${failureReason(error, 'unknown error')})`, 'error'));
-		}
+	const noteUrge = (resident: Resident, other: Resident) => {
+		if (!sessionIds) return;
+		void dispatch(residentConversationsApi.endpoints.addObservation.initiate({
+			...sessionIds,
+			residentId: resident.id,
+			line: `*Something moves me to go talk to ${other.assistant.name}*`,
+			what: `Could not note that ${resident.assistant.name} went to talk to ${other.assistant.name}`,
+		}, { track: false }));
 	};
 
 	const talkTo = async (resident: Resident, other: Resident) => {
@@ -241,10 +222,10 @@ export default function useCreatorResidents({ worldId, sessionId, world, live, t
 		}
 		talkingTo.current.set(resident.id, other.assistant.name);
 		talks.think(resident.id, `Going to talk to ${other.assistant.name}…`);
-		void noteUrge(resident, other);
+		noteUrge(resident, other);
 		talks.stopConversationOf(resident.id);
 		await commands.stop();
-		const opening = creator.run<CreatorLine>(`sent ${resident.assistant.name} to talk to ${other.assistant.name}`, () => api.post(creator.route('residents.opening', { resident: resident.id }), { with: other.id }));
+		const opening = creator.run(`sent ${resident.assistant.name} to talk to ${other.assistant.name}`, (change) => dispatch(endpoints.writeOpening.initiate({ ...change, residentId: resident.id, otherId: other.id }, { track: false })));
 		let openingFailed = false;
 		const result = await executeAction({ verb: 'talk_to', target: other.id }, {
 			commands,
@@ -291,15 +272,9 @@ export default function useCreatorResidents({ worldId, sessionId, world, live, t
 		react(resident, 'posed', { pose: { name: pose.name, posture: pose.posture } });
 	};
 
-	const loadConversations = async (resident: Resident) => {
-		const conversations = await readJson<{ id: number; title: string | null; updated_at: string; world_session_id: number | null }[]>(await api.get(route('conversations.index', { assistant: resident.assistant.id })));
-		return conversations
-			.filter((conversation) => conversation.world_session_id === null || conversation.world_session_id === Number(sessionId))
-			.map((conversation) => ({ id: conversation.id, title: conversation.title, updatedAt: conversation.updated_at, current: conversation.world_session_id !== null }));
-	};
 	const switchConversation = (resident: Resident, conversationId: number) => creator.run(
 		`switched to another conversation with ${resident.assistant.name}`,
-		() => api.put(creator.route('residents.conversation.update', { resident: resident.id }), { conversationId }),
+		(change) => dispatch(endpoints.switchConversation.initiate({ ...change, residentId: resident.id, conversationId }, { track: false })),
 	);
 
 	const startMoving = (resident: Resident) => {
@@ -313,11 +288,11 @@ export default function useCreatorResidents({ worldId, sessionId, world, live, t
 		if (!resident) return;
 		const position = { x, y, z };
 		stopMoving();
-		if (!await creator.run(`moved ${resident.assistant.name}`, () => api.post(creator.route('residents.summon', { resident: resident.id }), { position, facing: origin.facing }))) {
+		if (!await creator.run(`moved ${resident.assistant.name}`, (change) => dispatch(endpoints.summonResident.initiate({ ...change, residentId: resident.id, position, facing: origin.facing }, { track: false })))) {
 			residentCommands.current.get(resident.id)?.teleport(origin.position, origin.facing);
 			return;
 		}
-		setResidentState(resident.id, standingState(regionId, position, origin.facing));
+		place(resident, standingState(regionId, position, origin.facing));
 		react(resident, 'moved', { from: placeAt(origin.position) });
 	};
 
@@ -332,7 +307,7 @@ export default function useCreatorResidents({ worldId, sessionId, world, live, t
 		menu, openMenu, closeMenu: () => setMenu(null),
 		movingResident, startMoving, stopMoving, placeMovingResident,
 		arrivals, finishArrival: (key: string) => setArrivals((current) => current.filter((arrival) => arrival.key !== key)),
-		summon, send, sendHome, freeze, talkTo, walkTo, strikePose, loadConversations, switchConversation,
+		summon, send, sendHome, freeze, talkTo, walkTo, strikePose, switchConversation,
 		placeOf, react,
 	};
 }

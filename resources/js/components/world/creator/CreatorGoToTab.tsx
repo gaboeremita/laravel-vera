@@ -3,7 +3,7 @@ import { zoneTree } from '../navigation/worldLocation.ts';
 import { projectToMap } from '../map/worldMapProjection.ts';
 import { outlineCentroid } from '../navigation/zoneLanding.ts';
 import { HudButton } from '../hud/HudControls.tsx';
-import type { CreatorRegion, CreatorResident } from '../../../hooks/world/useCreatorMenu.ts';
+import type { CreatorRegion, CreatorResident } from '../../../store/world/creator.ts';
 import type { GroundPoint, Outline, Point } from '../../../types/world.ts';
 import type { MapBounds } from '../map/worldMapProjection.ts';
 import type { CreatorTabProps } from './creatorContext.ts';

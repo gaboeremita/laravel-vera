@@ -1,17 +1,9 @@
+import { useRevealAttemptsQuery } from '../../../store/world/sessionLogs.ts';
+import type { RevealAttempt } from '../../../store/world/sessionLogs.ts';
+import type { SessionIds } from '../../../store/world/sessions.ts';
+import LogEntries from '../sessions/LogEntries.tsx';
 import SessionLog from '../sessions/SessionLog.tsx';
 import type { LoggedSessions } from '../sessions/SessionLog.tsx';
-
-interface RevealAttempt {
-	id: number;
-	factTopic: string;
-	holderName: string;
-	source: string;
-	reason: string | null;
-	reviewed: boolean;
-	approved: boolean;
-	verdict: string | null;
-	createdAt: string;
-}
 
 const SOURCE_LABELS: Record<string, string> = { in_character: 'IN CHARACTER', ooc_turn: 'OOC TURN', creator: 'CREATOR', item: 'ITEM', activity: 'ACTIVITY' };
 
@@ -32,16 +24,13 @@ function AttemptRow({ entry: attempt }: { entry: RevealAttempt }) {
 	);
 }
 
+function RevealAttempts(ids: SessionIds) {
+	const { currentData: attempts, isLoading } = useRevealAttemptsQuery(ids);
+
+	return <LogEntries entries={attempts} isLoading={isLoading} emptyMessage="No one has tried to reveal anything in this session yet." Row={AttemptRow} />;
+}
+
 /** Every attempt to make a fact known in one session: its reason, the review's verdict and the outcome. */
 export default function RevealLog(props: LoggedSessions) {
-	return (
-		<SessionLog
-			label="REVEAL LOG"
-			routeName="worlds.sessions.reveal-attempts.index"
-			emptyMessage="No one has tried to reveal anything in this session yet."
-			failure="Failed to load the reveal log"
-			Row={AttemptRow}
-			{...props}
-		/>
-	);
+	return <SessionLog label="REVEAL LOG" Entries={RevealAttempts} {...props} />;
 }

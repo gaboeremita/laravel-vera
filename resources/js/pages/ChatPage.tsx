@@ -31,7 +31,7 @@ import type { AssistantContext } from '../layouts/AssistantLayout.tsx';
 import type { AssistantMenuItem } from '../utils/assistantMenu.tsx';
 import type { ToolCall } from '../types/chat.ts';
 import type { PageStatus } from '../utils/pageStatus.ts';
-import { failureReason } from '../utils/reportChange.ts';
+import { failureReason } from '../utils/failureReason.ts';
 import { NO_EXPRESSIONS, useExpressionsQuery } from '../store/expressions.ts';
 import { useAppDispatch } from '../store/hooks.ts';
 import { useToolCallsSoFarQuery } from '../store/messages.ts';

@@ -12,10 +12,10 @@ import { useWorldQuery } from '../../store/world/worlds.ts';
 
 export default function WorldSessionsPage() {
 	const dispatch = useAppDispatch();
-	const { worldId } = useParams() as { worldId: string };
+	const worldId = Number((useParams() as { worldId: string }).worldId);
 	const navigate = useNavigate();
-	const { chats: sessions, isLoading, create, rename, remove } = useSavedChats('session', Number(worldId));
-	const { currentData: world } = useWorldQuery(Number(worldId));
+	const { chats: sessions, isLoading, create, rename, remove } = useSavedChats('session', worldId);
+	const { currentData: world } = useWorldQuery(worldId);
 	const portraitImageUrl = world?.portraitImageUrl || null;
 	const hasSpawn = world?.hasSpawn ?? true;
 

@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { failureReason } from '../../../utils/reportChange.ts';
+import { failureReason } from '../../../utils/failureReason.ts';
 import Accordion from '../../common/Accordion.tsx';
 import { DeleteConfirmation } from '../../common/ConfirmationModal.tsx';
 import { FormActions } from '../../common/FormButtons.tsx';

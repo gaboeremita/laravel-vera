@@ -9,7 +9,7 @@ import { useAddDocumentsMutation } from '../../store/documents.ts';
 import { api, ensureOk } from '../../utils/api.ts';
 import { toEntryPayload, toEntryRows } from '../../utils/archiveEntries.ts';
 import type { EntryRow } from '../../utils/archiveEntries.ts';
-import { reportChange } from '../../utils/reportChange.ts';
+import { failureReason } from '../../utils/failureReason.ts';
 import { DeleteConfirmation } from '../common/ConfirmationModal.tsx';
 import { SaveButton } from '../common/FormButtons.tsx';
 import NumberField from '../common/fields/NumberField.tsx';
@@ -19,6 +19,7 @@ import DocumentsSection from './DocumentsSection.tsx';
 import EntryAccordion from './EntryAccordion.tsx';
 import NewDocumentsSection from './NewDocumentsSection.tsx';
 import { useAppDispatch } from '../../store/hooks.ts';
+import { toastShown } from '../../store/toasts.ts';
 import type { ArchivePayload } from '../../store/archives.ts';
 
 /** An archive as its editor holds it. `files` are the ones picked before its first save. */
@@ -140,11 +141,18 @@ export default function ArchiveEditor({ archiveId, archive, setArchive, onCreate
 		setIsSaving(false);
 	};
 
-	const exportArchive = (archiveId: number) => dispatch(reportChange({ failure: 'Failed to export archive', setIsBusy: setIsExporting }, async () => {
-		const response = await api.get(route('archives.export', { archive: archiveId }));
-		await ensureOk(response);
-		saveToDisk(await response.blob(), sentFilename(response, `${name || 'archive'}.md`));
-	}));
+	const exportArchive = async (archiveId: number) => {
+		setIsExporting(true);
+		try {
+			const response = await api.get(route('archives.export', { archive: archiveId }));
+			await ensureOk(response);
+			saveToDisk(await response.blob(), sentFilename(response, `${name || 'archive'}.md`));
+		} catch (error) {
+			dispatch(toastShown(failureReason(error, 'Failed to export archive')));
+		} finally {
+			setIsExporting(false);
+		}
+	};
 
 	return (
 		<>

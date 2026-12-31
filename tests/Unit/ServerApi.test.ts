@@ -51,7 +51,7 @@ test('a refused request gives the server reason, its status and the fields it is
 
 	const { error } = await store.dispatch(endpoints.archive.initiate(4));
 
-	assert.deepEqual(error, { status: 422, message: 'The name field is required.', errors });
+	assert.deepEqual(error, { status: 422, message: 'The name field is required.', errors, retryIn: null });
 	assert.deepEqual(store.getState().toasts, []);
 });
 

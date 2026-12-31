@@ -1,8 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { route } from 'ziggy-js';
 import type { Resident, ResidentAction } from '../../types/world.ts';
-import { api, errorStatus, readJson } from '../../utils/api.ts';
-import { failureReason } from '../../utils/reportChange.ts';
 import type { LiveWorld } from './useLiveWorld.ts';
 import type { ResidentsConversation, Speak } from './useResidentConversations.ts';
 import type { BusyResident } from '../../components/world/residents/conversationClaims.ts';
@@ -10,8 +7,10 @@ import type { ActionTarget } from '../../components/world/residents/residentActi
 import { createConversationClaims } from '../../components/world/residents/conversationClaims.ts';
 import { RESIDENT_BUSY } from '../../components/world/residents/residentActions.ts';
 import { useResidentConversations } from './useResidentConversations.ts';
+import { errorStatus } from '../../utils/api.ts';
 import { useAppDispatch } from '../../store/hooks.ts';
-import { toastShown } from '../../store/toasts.ts';
+import { residentConversationsApi } from '../../store/world/residentConversations.ts';
+import type { SessionIds } from '../../store/world/sessions.ts';
 
 const INVITE_MS = 30000;
 
@@ -26,12 +25,10 @@ interface ResidentTalksOptions {
 	enabled: boolean;
 	paused: boolean;
 	voiceEnabled: boolean;
-	worldId: number | string;
-	sessionId: number | string | null;
+	sessionIds: SessionIds | null;
 	residents: Resident[] | undefined;
 	live: LiveWorld;
 	chatResident: Resident | null;
-	onShimmeringChange: (shimmeringResidentIds: number[], fakeShimmeringResidentIds: number[]) => void;
 }
 
 export interface ResidentTalks {
@@ -64,7 +61,7 @@ export interface ResidentTalks {
  * holds them. The user is busy with whoever they chat with, or whoever is on
  * the way to them or waiting for an answer.
  */
-export default function useResidentTalks({ enabled, paused, voiceEnabled, worldId, sessionId, residents, live, chatResident, onShimmeringChange }: ResidentTalksOptions): ResidentTalks {
+export default function useResidentTalks({ enabled, paused, voiceEnabled, sessionIds, residents, live, chatResident }: ResidentTalksOptions): ResidentTalks {
 	const dispatch = useAppDispatch();
 	const { residentCommands, residentPositions, residentVoices, playerView, getPositions } = live;
 	const [claims] = useState(createConversationClaims);
@@ -85,8 +82,7 @@ export default function useResidentTalks({ enabled, paused, voiceEnabled, worldI
 		enabled,
 		paused,
 		voiceEnabled,
-		worldId,
-		sessionId,
+		sessionIds,
 		residents,
 		residentCommands,
 		residentPositions,
@@ -94,7 +90,6 @@ export default function useResidentTalks({ enabled, paused, voiceEnabled, worldI
 		getPositions,
 		getView: () => playerView.current,
 		onSpeech: showSpeech,
-		onShimmeringChange,
 	});
 
 	const stopConversationOf = useCallback((residentId: number) => {
@@ -119,26 +114,22 @@ export default function useResidentTalks({ enabled, paused, voiceEnabled, worldI
 
 	const speakTo = useCallback<ResidentTalks['speakTo']>(async (residentId, { target, line = '', expression = null, pose = null }) => {
 		const resident = residents?.find((candidate) => candidate.id === residentId);
-		if (!resident || !sessionId) return false;
-		const session = { world: worldId, session: sessionId, resident: residentId };
-		try {
-			if (target === 'user') {
-				await readJson(await api.post(route('worlds.sessions.residents.observations.store', session), { line, expression }));
-				inviteUser(resident);
-				await speak(residentId, line, pose, { toUser: true });
-				return true;
-			}
-			const otherId = Number(target);
-			const { conversationId } = await readJson<{ conversationId: number }>(await api.post(route('worlds.sessions.residents.conversations.store', session), { with: otherId, line, expression }));
-			await startConversation({ conversationId, starterId: residentId, otherId, line, pose });
+		if (!resident || !sessionIds) return false;
+		const { addObservation, startResidentConversation } = residentConversationsApi.endpoints;
+		const { name: residentName } = resident.assistant;
+		if (target === 'user') {
+			const { error } = await dispatch(addObservation.initiate({ ...sessionIds, residentId, line, expression, what: `${residentName} couldn't start talking` }, { track: false }));
+			if (error) return false;
+			inviteUser(resident);
+			await speak(residentId, line, pose, { toUser: true });
 			return true;
-		} catch (error) {
-			if (errorStatus(error) === 409) return RESIDENT_BUSY;
-			console.error(`[useResidentTalks] ${resident.assistant.name} could not start talking`, error);
-			dispatch(toastShown(`${resident.assistant.name} couldn't start talking (${failureReason(error, 'unknown error')})`, 'error'));
-			return false;
 		}
-	}, [residents, worldId, sessionId, speak, inviteUser, startConversation, dispatch]);
+		const otherId = Number(target);
+		const { data: started, error } = await dispatch(startResidentConversation.initiate({ ...sessionIds, residentId, residentName, otherId, line, expression }, { track: false }));
+		if (!started) return errorStatus(error) === 409 ? RESIDENT_BUSY : false;
+		await startConversation({ conversationId: started.conversationId, starterId: residentId, otherId, line, pose });
+		return true;
+	}, [residents, sessionIds, speak, inviteUser, startConversation, dispatch]);
 
 	useEffect(() => {
 		if (chatResidentId === null) return;

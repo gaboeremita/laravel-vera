@@ -2,10 +2,12 @@ import { route } from 'ziggy-js';
 import type { ChatMessage, ConversationOfAssistant, ReportExport, ToolCall } from '../types/chat.ts';
 import { attachReportExport } from '../utils/chatMessages.ts';
 import type { ChatReply, StoredMessage } from '../utils/chatMessages.ts';
-import { failureReason } from '../utils/reportChange.ts';
+import { failureReason } from '../utils/failureReason.ts';
 import type { ServerError } from './requestServer.ts';
 import { serverApi } from './serverApi.ts';
 import type { AppDispatch, RootState } from './store.ts';
+import { residentParams } from './world/sessions.ts';
+import type { ResidentOfSession } from './world/sessions.ts';
 import { toastShown } from './toasts.ts';
 import { messageSettled } from './waitingMessages.ts';
 
@@ -25,13 +27,6 @@ interface ConversationMessages {
 interface PageOfConversation extends ConversationOfAssistant {
 	before?: StoredMessage['id'];
 	failure: string;
-}
-
-/** The resident a conversation in a world is with. */
-export interface ResidentOfSession {
-	worldId: number;
-	sessionId: number | string;
-	residentId: number;
 }
 
 /** A message to an assistant. One to a resident has the `resident`, and in `context` what the server needs to know about the world. */
@@ -57,7 +52,7 @@ const isTimeout = ({ message }: ServerError) => TIMEOUT_REASONS.some((reason) =>
 const messagesUrl = ({ assistantId, conversationId, before }: ConversationOfAssistant & Pick<PageOfConversation, 'before'>) => route('conversations.show', { assistant: assistantId, conversation: conversationId, before });
 
 const sendUrl = ({ assistantId, conversationId, resident }: NewMessage) => (resident
-	? route('worlds.sessions.residents.chat.messages.store', { world: resident.worldId, session: resident.sessionId, resident: resident.residentId })
+	? route('worlds.sessions.residents.chat.messages.store', residentParams(resident))
 	: route('conversations.sendMessage', { assistant: assistantId, conversation: conversationId }));
 
 export const messagesApi = serverApi.injectEndpoints({

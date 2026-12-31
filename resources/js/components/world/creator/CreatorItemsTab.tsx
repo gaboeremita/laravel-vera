@@ -1,19 +1,15 @@
-import { useEffect, useLayoutEffect, useRef, useState } from 'react';
-import { api, readJson } from '../../../utils/api.ts';
+import { useLayoutEffect, useRef, useState } from 'react';
 import ItemThumb from '../inventory/ItemThumb.tsx';
 import { HudButton, HudCounter } from '../hud/HudControls.tsx';
-import type { ExchangedItem, Inventory, InventoryChanges, InventoryHolder } from '../../../types/world.ts';
+import { useChangeCreditsMutation, useGrantItemMutation, useHeldItemsQuery, useMoveItemMutation } from '../../../store/world/creator.ts';
+import type { SessionIds } from '../../../store/world/sessions.ts';
+import type { ExchangedItem, InventoryHolder } from '../../../types/world.ts';
 import type { CreatorTabProps } from './creatorContext.ts';
 
 const PLAYER: InventoryHolder = { type: 'player' };
 const FLY_MS = 300;
 const CREDIT_STEP = 100;
-
-/** What the player holds after a change, and what it changed. */
-interface PlayerChange {
-	inventory: Inventory;
-	changes: InventoryChanges;
-}
+const NOTHING: ExchangedItem[] = [];
 
 /** An item on its way to another inventory, and where it was on the screen. */
 interface Flight {
@@ -68,66 +64,55 @@ function ItemGrid({ title, items, gridKey, onPick, emptyText }: ItemGridProps) {
 	);
 }
 
+/** What a holder has: null until it has been read, and nothing when it can't be. */
+function useItemsOf(sessionIds: SessionIds, holder: InventoryHolder) {
+	const { currentData: items, isError } = useHeldItemsQuery({ ...sessionIds, holder });
+
+	return items ?? (isError ? NOTHING : null);
+}
+
 /** Credits, any item of the world, and every holder's inventory, moved by the creator. */
 export default function CreatorItemsTab({ overview, creator, context, itemsHolder }: Pick<CreatorTabProps, 'overview' | 'creator' | 'context' | 'itemsHolder'>) {
 	const [fromKey, setFromKey] = useState(() => holderKey(itemsHolder ?? (overview.residents[0] ? { type: 'resident', residentId: overview.residents[0].id } : PLAYER)));
-	const [inventories, setInventories] = useState<Record<string, ExchangedItem[]>>({});
-	const [reloadKey, setReloadKey] = useState(0);
 	const [itemId, setItemId] = useState<number | string>(overview.items[0]?.id ?? '');
 	const [quantity, setQuantity] = useState(1);
 	const [customCredits, setCustomCredits] = useState('');
 	const flight = useRef<Flight>(null);
 	const from = holderFromKey(fromKey);
-	const creatorRoute = creator.route;
-
-	useEffect(() => {
-		let cancelled = false;
-		const load = async () => {
-			try {
-				const entries = await Promise.all([fromKey, 'player'].map(async (key) => {
-					const { items } = await readJson<{ items: ExchangedItem[] }>(await api.get(creatorRoute('inventories.show', { holder: holderFromKey(key) })));
-					return [key, items] as const;
-				}));
-				if (!cancelled) setInventories(Object.fromEntries(entries));
-			} catch (error) {
-				console.error('[CreatorItemsTab] could not load inventories', error);
-				if (!cancelled) setInventories({ [fromKey]: [], player: [] });
-			}
-		};
-		void load();
-		return () => { cancelled = true; };
-	}, [fromKey, reloadKey, creatorRoute]);
+	const fromItems = useItemsOf(context.sessionIds, from);
+	const playerItems = useItemsOf(context.sessionIds, PLAYER);
+	const [moveItem] = useMoveItemMutation();
+	const [grantItem] = useGrantItemMutation();
+	const [sendCredits] = useChangeCreditsMutation();
 
 	useLayoutEffect(() => {
 		const pending = flight.current;
 		if (!pending) return;
 		const target = document.querySelector(`[data-fly="${pending.to}:${pending.itemId}"]`);
-		flight.current = null;
 		if (!target) return;
+		flight.current = null;
 		const end = target.getBoundingClientRect();
 		target.animate([
 			{ transform: `translate(${pending.rect.left - end.left}px, ${pending.rect.top - end.top}px)`, opacity: 0.6 },
 			{ transform: 'none', opacity: 1 },
 		], { duration: FLY_MS, easing: 'cubic-bezier(0.2, 0.8, 0.2, 1)' });
-	}, [inventories]);
+	}, [fromItems, playerItems]);
 
-	const afterChange = (body: PlayerChange | false) => {
-		if (!body) return false;
-		context.applyInventory(body.inventory);
-		setReloadKey((current) => current + 1);
-		return body;
+	const chooseHolder = (key: string) => {
+		flight.current = null;
+		setFromKey(key);
 	};
 	const move = async (item: ExchangedItem, element: HTMLElement, source: InventoryHolder, target: InventoryHolder, toKey: string) => {
 		const rect = element.getBoundingClientRect();
-		const body = await creator.run<PlayerChange>(`moved one ${item.name}`, () => api.post(creator.route('inventories.move'), { from: source, to: target, itemId: item.itemId, quantity: 1 }));
-		if (body) flight.current = { to: toKey, itemId: item.itemId, rect };
-		return afterChange(body);
+		const moved = await creator.run(`moved one ${item.name}`, (change) => moveItem({ ...change, from: source, to: target, itemId: item.itemId, quantity: 1 }));
+		if (moved) flight.current = { to: toKey, itemId: item.itemId, rect };
+		return moved;
 	};
-	const changeCredits = async (amount: number) => afterChange(await creator.run<PlayerChange>(`${amount > 0 ? 'added' : 'took'} ${Math.abs(amount)} credits`, () => api.post(creator.route('credits.store'), { amount })));
+	const changeCredits = (amount: number) => creator.run(`${amount > 0 ? 'added' : 'took'} ${Math.abs(amount)} credits`, (change) => sendCredits({ ...change, amount }));
 	const grab = async (holder: InventoryHolder, label: string) => {
 		const item = overview.items.find((candidate) => candidate.id === Number(itemId));
 		if (!item) return false;
-		return afterChange(await creator.run<PlayerChange>(`gave ${label} ${quantity} ${item.name}`, () => api.post(creator.route('inventories.grant'), { holder, itemId: item.id, quantity: Number(quantity) })));
+		return creator.run(`gave ${label} ${quantity} ${item.name}`, (change) => grantItem({ ...change, holder, itemId: item.id, quantity: Number(quantity) }));
 	};
 	const holderOptions = [
 		...overview.residents.map((resident) => ({ key: holderKey({ type: 'resident', residentId: resident.id }), label: resident.name })),
@@ -151,15 +136,15 @@ export default function CreatorItemsTab({ overview, creator, context, itemsHolde
 
 			<div className="flex flex-wrap items-center gap-2">
 				<span className="world-hud-label">From</span>
-				<select value={fromKey} onChange={(event) => setFromKey(event.target.value)} className={selectClass} aria-label="Holder">
+				<select value={fromKey} onChange={(event) => chooseHolder(event.target.value)} className={selectClass} aria-label="Holder">
 					{holderOptions.map((option) => <option key={option.key} value={option.key}>{option.label}</option>)}
 				</select>
 			</div>
 
 			<div className="grid grid-cols-[1fr_auto_1fr] items-start gap-3">
-				<ItemGrid title={`From · ${fromLabel}`} items={inventories[fromKey] ?? null} gridKey={fromKey} emptyText="Nothing here." onPick={(item, element) => move(item, element, from, PLAYER, 'player')} />
+				<ItemGrid title={`From · ${fromLabel}`} items={fromItems} gridKey={fromKey} emptyText="Nothing here." onPick={(item, element) => move(item, element, from, PLAYER, 'player')} />
 				<span className="self-center text-2xl text-accent" aria-hidden="true">⇄</span>
-				<ItemGrid title="To · you" items={inventories.player ?? null} gridKey="player" emptyText="You hold nothing." onPick={(item, element) => move(item, element, PLAYER, from, fromKey)} />
+				<ItemGrid title="To · you" items={playerItems} gridKey="player" emptyText="You hold nothing." onPick={(item, element) => move(item, element, PLAYER, from, fromKey)} />
 			</div>
 
 			<div className="flex flex-wrap items-center gap-2 border-t border-line-1 pt-4">

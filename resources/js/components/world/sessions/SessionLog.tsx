@@ -1,46 +1,23 @@
-import { useCallback, useState } from 'react';
+import { useState } from 'react';
 import type { ComponentType } from 'react';
-import { route } from 'ziggy-js';
-import { api, readJson } from '../../../utils/api.ts';
 import Accordion from '../../common/Accordion.tsx';
 import SelectField from '../../common/fields/SelectField.tsx';
-import useServerData from '../../../hooks/useServerData.ts';
+import type { SessionIds } from '../../../store/world/sessions.ts';
 
 /** The sessions of a world a log can be opened for. */
 export interface LoggedSessions {
-	worldId: number | string;
+	worldId: number;
 	sessions: { id: number; title: string | null }[];
 }
 
-interface LogSource<Entry> {
-	routeName: 'worlds.sessions.quest-events.index' | 'worlds.sessions.reveal-attempts.index';
-	emptyMessage: string;
-	failure: string;
-	Row: ComponentType<{ entry: Entry }>;
-}
-
-interface EntriesProps<Entry> extends LogSource<Entry> {
-	worldId: number | string;
-	sessionId: number;
-}
-
-interface SessionLogProps<Entry> extends LogSource<Entry>, LoggedSessions {
+interface SessionLogProps extends LoggedSessions {
 	label: string;
-}
-
-function Entries<Entry extends { id: number }>({ routeName, worldId, sessionId, emptyMessage, failure, Row }: EntriesProps<Entry>) {
-	const load = useCallback(async () => readJson<Entry[]>(await api.get(route(routeName, { world: worldId, session: sessionId }))), [routeName, worldId, sessionId]);
-	const { data: entries, isLoading } = useServerData<Entry[] | null>(load, { initial: null, failure });
-
-	if (isLoading) return <p className="text-fg-3 text-xs">Loading...</p>;
-	if (entries === null) return null;
-	if (entries.length === 0) return <p className="text-fg-3 text-xs border border-dashed border-line-1 px-3 py-3">{emptyMessage}</p>;
-
-	return <div className="space-y-2">{entries.map((entry) => <Row key={entry.id} entry={entry} />)}</div>;
+	/** Reads what was recorded in a session, and shows it. */
+	Entries: ComponentType<SessionIds>;
 }
 
 /** What was recorded in one of a world's sessions, chosen by the user. It is loaded when the log is opened. */
-export default function SessionLog<Entry extends { id: number }>({ label, routeName, worldId, sessions, emptyMessage, failure, Row }: SessionLogProps<Entry>) {
+export default function SessionLog({ label, worldId, sessions, Entries }: SessionLogProps) {
 	const [collapsed, setCollapsed] = useState(true);
 	const [chosenId, setChosenId] = useState<number | null>(null);
 
@@ -57,7 +34,7 @@ export default function SessionLog<Entry extends { id: number }>({ label, routeN
 						{sessions.map((session) => <option key={session.id} value={session.id}>{session.title || `Session ${session.id}`}</option>)}
 					</SelectField>
 				</div>
-				<Entries key={sessionId} routeName={routeName} worldId={worldId} sessionId={sessionId} emptyMessage={emptyMessage} failure={failure} Row={Row} />
+				<Entries key={sessionId} worldId={worldId} sessionId={sessionId} />
 			</Accordion>
 		</div>
 	);

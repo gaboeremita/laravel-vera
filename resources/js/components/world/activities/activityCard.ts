@@ -1,6 +1,6 @@
 import type { Posture } from '../../../types/assistants.ts';
 import type { Activity, ActivityResponse, ActivityTerms, ExchangedItem, HandoverRequest, Inventory, ObjectState, OccupiedSpots, RegionLayout, WorldObject, Zone } from '../../../types/world.ts';
-import { formatAmount } from '../inventory/inventoryChanges.ts';
+import { formatAmount } from '../../../utils/world/inventoryChanges.ts';
 import { spotAvailability } from '../navigation/objectFocus.ts';
 import type { SpotAvailability } from '../navigation/objectFocus.ts';
 import { zoneChain } from '../navigation/worldLocation.ts';

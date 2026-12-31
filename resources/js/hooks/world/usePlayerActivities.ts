@@ -1,8 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
-import { route } from 'ziggy-js';
-import type { Activity, CurrentWorld, ExchangedItem, Inventory, InventoryChanges, KnownFact, Narration, ObjectState, OccupiedSpots, SessionObjectState, Spot, WorldObject, Zone, ActivityTerms, Floor } from '../../types/world.ts';
-import { api, readJson } from '../../utils/api.ts';
-import { failureReason } from '../../utils/reportChange.ts';
+import { skipToken } from '@reduxjs/toolkit/query/react';
+import type { Activity, CurrentWorld, ExchangedItem, Inventory, Narration, ObjectState, OccupiedSpots, Spot, WorldObject, Zone, ActivityTerms, Floor } from '../../types/world.ts';
 import type { LiveWorld } from './useLiveWorld.ts';
 import type { ActivityLines } from './useOnlookers.ts';
 import type { ResidentChat } from './useResidentChat.ts';
@@ -18,7 +16,9 @@ import { openingActivityId } from '../../utils/world/activityResponses.ts';
 import useOnlookers from './useOnlookers.ts';
 import { useKeyShortcuts } from './useWorldKeys.ts';
 import { useAppDispatch } from '../../store/hooks.ts';
-import { toastShown } from '../../store/toasts.ts';
+import { activityUsesApi } from '../../store/world/activityUses.ts';
+import { useObjectStockQuery, useTakeItemMutation } from '../../store/world/inventory.ts';
+import type { SessionIds } from '../../store/world/sessions.ts';
 
 const ACTIVITY_MS = 3000;
 const OCCUPANCY_REFRESH_MS = 500;
@@ -60,17 +60,6 @@ export interface HudEntry {
 	text: string;
 }
 
-/** What the server answers when the player uses an activity with terms. */
-export interface ActivityOutcome {
-	allowed: boolean;
-	narration: string | null;
-	action: string | null;
-	inventory: Inventory | null;
-	changes: InventoryChanges | null;
-	learnedFacts: KnownFact[];
-	objectState: SessionObjectState | null;
-}
-
 interface BeginOptions {
 	attempt?: string | null;
 	isConfirmed?: boolean;
@@ -79,8 +68,7 @@ interface BeginOptions {
 
 interface PlayerActivitiesOptions {
 	world: CurrentWorld | null;
-	worldId: number | string;
-	sessionId: number | string | null;
+	sessionIds: SessionIds | null;
 	location: PlayerLocation | null;
 	focusedObject: WorldObject | null;
 	objectStates: Record<string, ObjectState>;
@@ -88,10 +76,7 @@ interface PlayerActivitiesOptions {
 	inventory: Inventory | null;
 	live: LiveWorld;
 	chat: ResidentChat;
-	onInventory: (inventory: Inventory | null) => void;
-	onLearnedFacts: (learnedFacts: KnownFact[]) => void;
 	onNarration: (title: string, body: Narration) => void;
-	onObjectState: (objectState: SessionObjectState) => void;
 }
 
 export interface PlayerActivities {
@@ -137,7 +122,7 @@ function linesFor(activity: Activity, object: WorldObject | null, action: string
  * of them or the zone they are in, what an activity asks of them before it
  * starts, and the activity they are doing.
  */
-export function usePlayerActivities({ world, worldId, sessionId, location, focusedObject, objectStates, residentNames, inventory, live, chat, onInventory, onLearnedFacts, onNarration, onObjectState }: PlayerActivitiesOptions): PlayerActivities {
+export function usePlayerActivities({ world, sessionIds, location, focusedObject, objectStates, residentNames, inventory, live, chat, onNarration }: PlayerActivitiesOptions): PlayerActivities {
 	const dispatch = useAppDispatch();
 	const { playerState, playerCommands, residentPositions, occupiedSpots } = live;
 	const layout = world?.layout;
@@ -145,8 +130,6 @@ export function usePlayerActivities({ world, worldId, sessionId, location, focus
 	const [activity, setActivity] = useState<PlayerActivity | null>(null);
 	const [hudEntries, setHudEntries] = useState<HudEntry[]>([]);
 	const [occupancy, setOccupancy] = useState<OccupiedSpots>(() => new Map());
-	const [stock, setStock] = useState<{ objectId: string; takeable: ExchangedItem[] } | null>(null);
-	const [stockVersion, setStockVersion] = useState(0);
 	const isGettingUp = useRef(false);
 
 	const chatResidentId = chat.resident?.id ?? null;
@@ -159,12 +142,17 @@ export function usePlayerActivities({ world, worldId, sessionId, location, focus
 	const cardZone = card?.kind === 'zone' && location?.zone?.id === card.id ? location.zone : null;
 	if (card && !cardObject && !cardZone) setCard(null);
 
-	const tellOnlookers = useOnlookers({ world, worldId, sessionId, live, chat, residentNames });
+	const cardObjectId = cardObject?.id ?? null;
+	const cardStock = sessionIds && world && cardObjectId ? { ...sessionIds, regionId: world.regionId, objectId: cardObjectId } : skipToken;
+	const { currentData: takeable = NOTHING } = useObjectStockQuery(cardStock);
+	const [sendTake] = useTakeItemMutation();
+
+	const tellOnlookers = useOnlookers({ world, sessionIds, live, chat, residentNames });
 
 	const detailsOf = (object: WorldObject, heldInventory: Inventory | null) => ({ activityTerms: world?.activityTerms ?? NOTHING, inventory: heldInventory, objectState: objectStates[object.id], occupancy, residentNames });
 	const buildCard = () => {
 		if (!layout) return null;
-		if (cardObject) return objectCard(cardObject, { layout, takeable: stock?.objectId === cardObject.id ? stock.takeable : NOTHING, ...detailsOf(cardObject, inventory) });
+		if (cardObject) return objectCard(cardObject, { layout, takeable, ...detailsOf(cardObject, inventory) });
 		return cardZone && zoneCard(cardZone, layout);
 	};
 	const cardView = buildCard();
@@ -177,25 +165,6 @@ export function usePlayerActivities({ world, worldId, sessionId, location, focus
 		setOccupancy(new Map(occupiedSpots.current));
 		setCard(cardOf('object', objectId));
 	};
-
-	const cardObjectId = cardObject?.id ?? null;
-	const regionId = world?.regionId;
-	useEffect(() => {
-		if (!cardObjectId || !sessionId) return undefined;
-		let cancelled = false;
-		const load = async () => {
-			try {
-				const { takeable } = await readJson<{ takeable: ExchangedItem[] }>(await api.get(`${route('worlds.sessions.objects.show', { world: worldId, session: sessionId, object: cardObjectId })}?regionId=${regionId}`));
-				if (!cancelled) setStock({ objectId: cardObjectId, takeable });
-			} catch {
-				if (!cancelled) dispatch(toastShown('Unable to see what is here to take', 'error'));
-			}
-		};
-		void load();
-		return () => {
-			cancelled = true;
-		};
-	}, [cardObjectId, sessionId, worldId, regionId, stockVersion, dispatch]);
 
 	const isCardOpen = card !== null;
 	useEffect(() => {
@@ -221,31 +190,15 @@ export function usePlayerActivities({ world, worldId, sessionId, location, focus
 	};
 
 	const takeItem = async (item: ExchangedItem) => {
-		if (!sessionId || !cardObjectId) return;
-		try {
-			onInventory((await readJson<{ inventory: Inventory }>(await api.post(route('worlds.sessions.objects.take', { world: worldId, session: sessionId, object: cardObjectId }), { regionId, itemId: item.itemId }))).inventory);
-		} catch (error) {
-			dispatch(toastShown(failureReason(error, `Unable to take ${item.name}`), 'error'));
-		} finally {
-			setStockVersion((version) => version + 1);
-		}
+		if (cardStock !== skipToken) await sendTake({ ...cardStock, item });
 	};
 
-	/** Has the server check and settle an activity's terms; resolves to its answer, or to null after showing why it failed. */
+	/** Has the server check and settle an activity's terms. Gives its answer, or null when it failed. */
 	const settleTerms = async (object: WorldObject, { activity: wanted }: ObjectActivityRow, attempt: string | null = null) => {
-		if (!sessionId) return null;
-		try {
-			const answer = await readJson<ActivityOutcome>(await api.post(route('worlds.sessions.activity-uses.store', { world: worldId, session: sessionId }), { regionId, objectId: object.id, activityId: wanted.id, attempt }));
-			onInventory(answer.inventory);
-			onLearnedFacts(answer.learnedFacts);
-			if (answer.narration) onNarration(wanted.name.toUpperCase(), { narration: answer.narration, succeeded: answer.allowed, changes: answer.changes });
-			if (answer.allowed) setStockVersion((version) => version + 1);
-			if (answer.objectState) onObjectState(answer.objectState);
-			return answer;
-		} catch (error) {
-			dispatch(toastShown(failureReason(error, `Unable to ${wanted.name.toLowerCase()}`), 'error'));
-			return null;
-		}
+		if (!sessionIds || !world) return null;
+		const { data: answer = null } = await dispatch(activityUsesApi.endpoints.performActivity.initiate({ ...sessionIds, regionId: world.regionId, objectId: object.id, activity: wanted, attempt }, { track: false }));
+		if (answer?.narration) onNarration(wanted.name.toUpperCase(), { narration: answer.narration, succeeded: answer.allowed, changes: answer.changes });
+		return answer;
 	};
 
 	const findVendor = (terms: ActivityTerms | null) => {
@@ -282,7 +235,7 @@ export function usePlayerActivities({ world, worldId, sessionId, location, focus
 			return;
 		}
 		if (!row) return;
-		if (!row.terms || !sessionId) {
+		if (!row.terms || !sessionIds) {
 			await perform(row.activity, object, spot, linesFor(row.activity, object));
 			return;
 		}

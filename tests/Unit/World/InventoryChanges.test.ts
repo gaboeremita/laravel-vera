@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { formatAmount, inventoryChangeEntries, inventoryChanges, isReceivedMadeItem } from '../../../resources/js/components/world/inventory/inventoryChanges.ts';
+import { formatAmount, inventoryChangeEntries, inventoryChanges, isReceivedMadeItem } from '../../../resources/js/utils/world/inventoryChanges.ts';
 import { fromPartial } from '../fromPartial.ts';
 import type { Inventory, InventoryItem } from '../../../resources/js/types/world.ts';
 
@@ -24,20 +24,20 @@ test('shows unlimited amounts as ∞', () => {
 });
 
 test('turns the server changes into short lines', async () => {
-	const { changeLines } = await import('../../../resources/js/components/world/inventory/inventoryChanges.ts');
+	const { changeLines } = await import('../../../resources/js/utils/world/inventoryChanges.ts');
 	assert.deepEqual(changeLines({ credits: -5, items: [{ itemId: 1, name: 'Drink', delta: 1 }] }), ['-5 credits', '+1 Drink']);
 	assert.deepEqual(changeLines(null), []);
 });
 
 test('carries each changed item\'s image and sound', async () => {
-	const { inventoryChangeEntries } = await import('../../../resources/js/components/world/inventory/inventoryChanges.ts');
+	const { inventoryChangeEntries } = await import('../../../resources/js/utils/world/inventoryChanges.ts');
 	const tacos = fromPartial<InventoryItem>({ itemId: 7, name: 'Order of tacos al pastor', quantity: 1, cardImageUrl: '/tacos.png', soundUrl: '/sounds/abc.wav', soundHash: 'abc' });
 	const [entry] = inventoryChangeEntries({ credits: 0, items: [] }, { credits: 0, items: [tacos] });
 	assert.deepEqual(entry, { text: '+1 Order of tacos al pastor', delta: 1, imageUrl: '/tacos.png', sound: { url: '/sounds/abc.wav', hash: 'abc' }, item: tacos });
 });
 
 test('picking a vendor\'s item asks for one of it', async () => {
-	const { askForLine } = await import('../../../resources/js/components/world/inventory/inventoryChanges.ts');
+	const { askForLine } = await import('../../../resources/js/utils/world/inventoryChanges.ts');
 	assert.equal(askForLine({ name: 'Order of tacos al pastor' }), '*asks for an order of tacos al pastor*');
 	assert.equal(askForLine({ name: 'Canned coffee' }), '*asks for a canned coffee*');
 });

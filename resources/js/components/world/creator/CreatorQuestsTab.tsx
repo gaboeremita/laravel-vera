@@ -1,8 +1,8 @@
 import { useEffect, useState } from 'react';
 import type { SubmitEvent } from 'react';
-import { api } from '../../../utils/api.ts';
 import { HudButton } from '../hud/HudControls.tsx';
-import type { CreatorEndpoint, CreatorQuest } from '../../../hooks/world/useCreatorMenu.ts';
+import { useEndQuestMutation, useReopenQuestMutation, useSetBeatFinishedMutation, useSetQuestFlagMutation, useStartQuestMutation } from '../../../store/world/creator.ts';
+import type { CreatorQuest } from '../../../store/world/creator.ts';
 import type { CreatorTabProps } from './creatorContext.ts';
 
 const STATUS_LABELS: Record<CreatorQuest['status'], string> = { none: 'Not started', available: 'Not started', active: 'Active', completed: 'Completed', failed: 'Failed', abandoned: 'Abandoned' };
@@ -42,6 +42,11 @@ export default function CreatorQuestsTab({ overview, creator, arrowHandlerRef }:
 	const [selectedId, setSelectedId] = useState(overview.quests[0]?.id ?? null);
 	const [newFlag, setNewFlag] = useState('');
 	const [emptying, setEmptying] = useState<string[]>([]);
+	const [startQuest] = useStartQuestMutation();
+	const [endQuest] = useEndQuestMutation();
+	const [reopenQuest] = useReopenQuestMutation();
+	const [setBeatFinished] = useSetBeatFinishedMutation();
+	const [setQuestFlag] = useSetQuestFlagMutation();
 	const index = Math.max(0, overview.quests.findIndex((quest) => quest.id === selectedId));
 	const selected = overview.quests[index] ?? null;
 
@@ -55,11 +60,11 @@ export default function CreatorQuestsTab({ overview, creator, arrowHandlerRef }:
 
 	if (!selected) return <p className="text-fg-3 text-sm">This world has no quests yet.</p>;
 
-	const send = <Body,>(text: string, method: 'post' | 'put', name: CreatorEndpoint, params: Record<string, string> = {}, body?: object) => creator.run<Body>(text, () => api[method](creator.route(name, { quest: selected.id, ...params }), body));
+	const questId = selected.id;
 	const active = selected.status === 'active';
 	const ended = ['completed', 'failed', 'abandoned'].includes(selected.status);
 	const toggleBeat = async (beat: CreatorBeat) => {
-		const body = await send<{ undone: string[] }>(`${beat.finished ? 'undid' : 'finished'} "${beat.text}"`, 'put', 'quests.beats.update', { beat: beat.id }, { finished: !beat.finished });
+		const body = await creator.run(`${beat.finished ? 'undid' : 'finished'} "${beat.text}"`, (change) => setBeatFinished({ ...change, questId, beatId: beat.id, finished: !beat.finished }));
 		if (body && body.undone.length > 0) {
 			body.undone.forEach((beatId, order) => setTimeout(() => setEmptying((current) => [...current, beatId]), order * UNDO_STEP_MS));
 			setTimeout(() => setEmptying([]), body.undone.length * UNDO_STEP_MS + 400);
@@ -68,8 +73,9 @@ export default function CreatorQuestsTab({ overview, creator, arrowHandlerRef }:
 	};
 	const addFlag = async (event: SubmitEvent) => {
 		event.preventDefault();
-		if (!newFlag.trim()) return;
-		const done = await send(`set the flag ${newFlag.trim()}`, 'put', 'quests.flags.update', { flag: newFlag.trim() }, { on: true });
+		const flag = newFlag.trim();
+		if (!flag) return;
+		const done = await creator.run(`set the flag ${flag}`, (change) => setQuestFlag({ ...change, questId, flag, on: true }));
 		if (done) setNewFlag('');
 	};
 
@@ -107,7 +113,7 @@ export default function CreatorQuestsTab({ overview, creator, arrowHandlerRef }:
 					<span className="world-hud-label">Flags</span>
 					<div className="flex flex-wrap items-center gap-1.5">
 						{selected.flags.map((flag) => (
-							<button key={flag} type="button" onClick={() => void send(`cleared the flag ${flag}`, 'put', 'quests.flags.update', { flag }, { on: false })} className="hud-chip hud-enter-fade cursor-pointer text-accent hover:text-danger">
+							<button key={flag} type="button" onClick={() => void creator.run(`cleared the flag ${flag}`, (change) => setQuestFlag({ ...change, questId, flag, on: false }))} className="hud-chip hud-enter-fade cursor-pointer text-accent hover:text-danger">
 								{flag} ×
 							</button>
 						))}
@@ -120,10 +126,10 @@ export default function CreatorQuestsTab({ overview, creator, arrowHandlerRef }:
 					</div>
 				</div>
 				<div className="flex flex-wrap gap-2">
-					{!active && <HudButton variant="primary" onClick={() => send(`started ${selected.title}`, 'post', 'quests.start')}>Start</HudButton>}
-					{active && <HudButton variant="primary" onClick={() => send(`completed ${selected.title}`, 'post', 'quests.end', {}, { outcome: 'completed' })}>Complete</HudButton>}
-					{active && <HudButton variant="danger" onClick={() => send(`failed ${selected.title}`, 'post', 'quests.end', {}, { outcome: 'failed' })}>Fail</HudButton>}
-					{selected.status !== 'none' && <HudButton onClick={() => send(`reopened ${selected.title}`, 'post', 'quests.reset')}>Reopen</HudButton>}
+					{!active && <HudButton variant="primary" onClick={() => creator.run(`started ${selected.title}`, (change) => startQuest({ ...change, questId }))}>Start</HudButton>}
+					{active && <HudButton variant="primary" onClick={() => creator.run(`completed ${selected.title}`, (change) => endQuest({ ...change, questId, outcome: 'completed' }))}>Complete</HudButton>}
+					{active && <HudButton variant="danger" onClick={() => creator.run(`failed ${selected.title}`, (change) => endQuest({ ...change, questId, outcome: 'failed' }))}>Fail</HudButton>}
+					{selected.status !== 'none' && <HudButton onClick={() => creator.run(`reopened ${selected.title}`, (change) => reopenQuest({ ...change, questId }))}>Reopen</HudButton>}
 				</div>
 			</div>
 		</div>

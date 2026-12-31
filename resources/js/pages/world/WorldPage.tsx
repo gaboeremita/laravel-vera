@@ -1,12 +1,12 @@
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { ComponentProps, ReactNode } from 'react';
 import { useNavigate, useParams, useSearchParams } from 'react-router-dom';
+import { skipToken } from '@reduxjs/toolkit/query/react';
 import { playRecording } from '../../utils/speech.ts';
 import useCreatorMenu from '../../hooks/world/useCreatorMenu.ts';
 import useCreatorResidents from '../../hooks/world/useCreatorResidents.ts';
 import useCurrentWorld from '../../hooks/world/useCurrentWorld.ts';
 import useInventory from '../../hooks/world/useInventory.ts';
-import useKnownFacts from '../../hooks/world/useKnownFacts.ts';
 import useLiveWorld from '../../hooks/world/useLiveWorld.ts';
 import useOverhearing from '../../hooks/world/useOverhearing.ts';
 import { usePlayerActivities } from '../../hooks/world/usePlayerActivities.ts';
@@ -48,7 +48,7 @@ import PerformanceOverlay from '../../components/world/hud/PerformanceOverlay.ts
 import PostureHint from '../../components/world/hud/PostureHint.tsx';
 import SwimOverlay from '../../components/world/hud/SwimOverlay.tsx';
 import ZoneTitleCard from '../../components/world/hud/ZoneTitleCard.tsx';
-import { changeLines } from '../../components/world/inventory/inventoryChanges.ts';
+import { changeLines } from '../../utils/world/inventoryChanges.ts';
 import WorldMap from '../../components/world/map/WorldMap.tsx';
 import TalkTargetTracker from '../../components/world/navigation/TalkTargetTracker.tsx';
 import WorldPlayer from '../../components/world/navigation/WorldPlayer.tsx';
@@ -62,8 +62,11 @@ import QuestTracker from '../../components/world/quests/QuestTracker.tsx';
 import ConversationObserverPanel from '../../components/world/residents/ConversationObserverPanel.tsx';
 import ResidentClickPicker from '../../components/world/residents/ResidentClickPicker.tsx';
 import WorldResidents from '../../components/world/residents/WorldResidents.tsx';
-import { useAppDispatch } from '../../store/hooks.ts';
+import { useAppDispatch, useAppSelector } from '../../store/hooks.ts';
 import { worldEntered, worldLeft } from '../../store/portrait.ts';
+import { useKnownFactsQuery } from '../../store/world/knownFacts.ts';
+import { madeItemSeen } from '../../store/world/madeItems.ts';
+import type { SessionIds } from '../../store/world/sessions.ts';
 import { greetingResident } from '../../components/world/residents/greetOnArrival.ts';
 import type { CreatorContext } from '../../components/world/creator/creatorContext.ts';
 import type { PerformanceStats } from '../../components/world/environment/PerformanceProbe.tsx';
@@ -72,9 +75,10 @@ import type { MovementMode } from '../../components/world/navigation/playerMotio
 import type { CreatorMenuState } from '../../hooks/world/useCreatorMenu.ts';
 import type { CreatorResidents, ResidentMenu, ScreenPoint } from '../../hooks/world/useCreatorResidents.ts';
 import type { PlayerLocation } from '../../hooks/world/usePlayerActivities.ts';
-import type { CurrentWorld, Narration, RegionLayout, Resident, WorldObject, WorldSession } from '../../types/world.ts';
+import type { CurrentWorld, KnownFact, Narration, RegionLayout, Resident, WorldObject, WorldSession } from '../../types/world.ts';
 
 const DIRECT_CONTROL = { reason: 'direct control' };
+const NO_FACTS: KnownFact[] = [];
 
 /** What came of something the player tried, as its card shows it. */
 interface ShownNarration extends Pick<Narration, 'narration' | 'succeeded'> {
@@ -106,7 +110,7 @@ interface ClickedResidentMenuProps {
 	menu: ResidentMenu;
 	resident: Resident;
 	world: CurrentWorld;
-	session: WorldSession | null;
+	session: WorldSession;
 	creator: CreatorMenuState;
 	creatorResidents: CreatorResidents;
 }
@@ -129,15 +133,15 @@ function ClickedResidentMenu({ menu, resident, world, session, creator, creatorR
 
 	return (
 		<CreatorResidentMenu
-			resident={{ name: resident.assistant.name }}
+			resident={{ name: resident.assistant.name, assistantId: resident.assistant.id }}
+			sessionId={session.id}
 			others={others}
 			poses={resident.assistant.poses}
 			zones={zoneTree(world.layout.zones)}
 			point={point}
-			frozen={session?.frozenResidentIds.includes(resident.id) ?? false}
+			frozen={session.frozenResidentIds.includes(resident.id)}
 			goingToTalkTo={goingToTalkTo}
 			onTalkTo={talkTo}
-			loadConversations={() => creatorResidents.loadConversations(resident)}
 			onSwitchConversation={(conversationId) => void creatorResidents.switchConversation(resident, conversationId)}
 			onPose={(pose) => creatorResidents.strikePose(resident, pose)}
 			onGoTo={(zone) => void creatorResidents.walkTo(resident, zone)}
@@ -172,9 +176,10 @@ function usePlayerLocation({ layout, onZoneChange }: PlayerLocationOptions) {
 
 /** Walking around a world: everything that goes on in it, and the screens the player opens over it. */
 export default function WorldPage() {
-	const { worldId } = useParams() as { worldId: string };
+	const worldId = Number((useParams() as { worldId: string }).worldId);
 	const [searchParams] = useSearchParams();
-	const sessionId = searchParams.get('session');
+	const sessionId = Number(searchParams.get('session')) || null;
+	const sessionIds = useMemo<SessionIds | null>(() => (sessionId === null ? null : { worldId, sessionId }), [worldId, sessionId]);
 	const navigate = useNavigate();
 	const dispatch = useAppDispatch();
 	const exit = useCallback(() => void navigate(`/worlds/${worldId}/sessions`), [navigate, worldId]);
@@ -200,11 +205,11 @@ export default function WorldPage() {
 	const offscreenIndicator = useRef<HTMLDivElement>(null);
 	const focusLabel = useRef<HTMLDivElement>(null);
 
-	const { world, region, session, status, arrivalFacing, objectStates, residentNames, allResidents, isSessionLoaded, enterRegion, handleReady, handleSceneError, setShimmering, setFrozen, setResidentState, applyObjectState } = useCurrentWorld({ worldId, sessionId });
+	const { world, region, session, status, arrivalFacing, objectStates, residentNames, allResidents, enteredAt, handleReady, handleSceneError } = useCurrentWorld({ worldId, sessionId });
 	const layout = world?.layout;
 	const isReady = status === 'ready';
 	const live = useLiveWorld(layout);
-	const saving = useWorldSaving({ worldId, sessionId, live, onSessionGone: exit });
+	const saving = useWorldSaving({ sessionIds, live, onSessionGone: exit });
 	const { location, forgetLocation, handleLocationChange, titleCard, dismissTitleCard } = usePlayerLocation({
 		layout,
 		// Quests hear zone crossings from saved positions, which otherwise save only every ten seconds.
@@ -212,33 +217,31 @@ export default function WorldPage() {
 	});
 
 	const showNarration = (title: string, body: Narration) => setNarration({ key: Date.now(), title, narration: body.narration, succeeded: body.succeeded, changes: changeLines(body.changes) });
-	const { knownFacts, applyLearnedFacts, forgetFact } = useKnownFacts(worldId, sessionId);
-	const { inventory, applyInventory, examineItem, tryItem, busyItemId, receivedMadeItem, dismissReceivedMadeItem } = useInventory({ worldId, sessionId, onNarration: showNarration, onLearnedFacts: applyLearnedFacts });
-	const quests = useQuests(worldId, sessionId, applyInventory);
-	const creator = useCreatorMenu({ worldId, sessionId, initiallyUnlocked: Boolean(session?.creatorUnlocked) });
+	const { currentData: knownFacts = NO_FACTS } = useKnownFactsQuery(sessionIds ?? skipToken);
+	const { inventory, examineItem, tryItem, busyItemId } = useInventory({ sessionIds, onNarration: showNarration });
+	const receivedMadeItem = useAppSelector((state) => state.madeItems[0]);
+	const quests = useQuests(sessionIds);
+	const creator = useCreatorMenu({ sessionIds, unlocked: Boolean(session?.creatorUnlocked) });
 
 	const clearTheWayForChat = useCallback(() => {
 		setPickedResidentId(null);
 		setIsMapOpen(false);
 	}, []);
-	const chat = useResidentChat({ worldId, sessionId, live, onOpen: clearTheWayForChat, onInventory: applyInventory, onQuestRun: quests.applyRun });
+	const chat = useResidentChat({ sessionIds, live, onOpen: clearTheWayForChat });
 	const chatResident = chat.resident;
 	const isChatting = chatResident !== null;
 	const chatResidentId = chatResident?.id ?? null;
-	const talks = useResidentTalks({ enabled: isReady, paused, voiceEnabled, worldId, sessionId, residents: world?.residents, live, chatResident, onShimmeringChange: setShimmering });
+	const talks = useResidentTalks({ enabled: isReady, paused, voiceEnabled, sessionIds, residents: world?.residents, live, chatResident });
 	const overhearing = useOverhearing({ live, conversations: talks.conversations, isChatting });
-	const creatorResidents = useCreatorResidents({ worldId, sessionId, world, live, talks, chat, creator, setResidentState, setFrozen });
-	const travel = useWorldTravel({ worldId, sessionId, world, region, isReady, live, saving, chat, creator, creatorResidents, enterRegion, onLeaveRegion: forgetLocation });
+	const creatorResidents = useCreatorResidents({ sessionIds, world, live, talks, chat, creator });
+	const travel = useWorldTravel({ sessionIds, world, region, isReady, live, saving, chat, creator, creatorResidents, onLeaveRegion: forgetLocation });
 
 	const isFrozen = paused || creator.open;
 	const autonomy = { enabled: isReady, paused: isFrozen, residents: world?.residents, regionId: world?.regionId, layout, chatResidentId, live };
-	useResidentAgency({ ...autonomy, worldId, sessionId, talks, frozenResidentIds: session?.frozenResidentIds });
+	useResidentAgency({ ...autonomy, sessionIds, talks, frozenResidentIds: session?.frozenResidentIds });
 	useResidentRoutes({ ...autonomy, isBusy: talks.isBusy });
-	const act = useResidentActions({ worldId, sessionId, world, live });
-	const player = usePlayerActivities({
-		world, worldId, sessionId, location, focusedObject, objectStates, residentNames, inventory, live, chat,
-		onInventory: applyInventory, onLearnedFacts: applyLearnedFacts, onNarration: showNarration, onObjectState: applyObjectState,
-	});
+	const act = useResidentActions({ sessionIds, world, live });
+	const player = usePlayerActivities({ world, sessionIds, location, focusedObject, objectStates, residentNames, inventory, live, chat, onNarration: showNarration });
 
 	useEffect(() => {
 		dispatch(worldEntered());
@@ -252,7 +255,7 @@ export default function WorldPage() {
 		if (greeter) chat.open(greeter);
 	}
 
-	const hasSession = Boolean(sessionId);
+	const hasSession = sessionIds !== null;
 	const isInterrupted = [paused, travel.pendingPassage, openPanel, chat.handoverRequest, player.purchase, quests.ending, chat.isQuestOfferOpen, receivedMadeItem, creator.open].some(Boolean);
 	const isExploring = isReady && !isInterrupted;
 	const { movingResident } = creatorResidents;
@@ -316,7 +319,7 @@ export default function WorldPage() {
 	});
 
 	if (status === 'error') return <div className="flex h-full items-center justify-center bg-bg-0"><button className="button-primary" onClick={exit}>RETURN TO WORLDS</button></div>;
-	if (!world || !region || !isSessionLoaded) return <div className="flex h-full items-center justify-center bg-bg-0 text-fg-3 text-sm tracking-[0.1em]">LOADING WORLD...</div>;
+	if (!world || !region) return <div className="flex h-full items-center justify-center bg-bg-0 text-fg-3 text-sm tracking-[0.1em]">LOADING WORLD...</div>;
 
 	const hasZones = world.layout.zones.length > 0;
 	const hasMultipleFloors = world.layout.floors.length > 1;
@@ -326,7 +329,8 @@ export default function WorldPage() {
 	const endedRun = quests.runs.filter((run) => run.status !== 'available').find((run) => run.id === endedRunId);
 	const closePanel = () => setOpenPanel(null);
 	const menuResident = world.residents.find((resident) => resident.id === creatorResidents.menu?.residentId);
-	const creatorContext: CreatorContext = {
+	const creatorContext: CreatorContext | null = sessionIds && {
+		sessionIds,
 		regionId: region.id,
 		residents: allResidents,
 		thoughts: talks.thoughts,
@@ -337,21 +341,20 @@ export default function WorldPage() {
 		send: creatorResidents.send,
 		sendHome: creatorResidents.sendHome,
 		freeze: creatorResidents.freeze,
-		applyInventory, applyLearnedFacts, forgetFact, applyObjectState,
 	};
 	const mapHeader = (
 		<div className="flex flex-col items-end gap-1.5">
-			<ControlsLegend hasZones={hasZones} hasInventory={sessionId !== null} />
+			<ControlsLegend hasZones={hasZones} hasInventory={hasSession} />
 			{hasZones && <LocationReadout text={placeName} />}
-			{sessionId && <CreditsReadout credits={inventory?.credits} />}
-			{sessionId && <QuestTracker runs={quests.runs} />}
+			{hasSession && <CreditsReadout credits={inventory?.credits} />}
+			{hasSession && <QuestTracker runs={quests.runs} />}
 			{quests.notice && <BeatNotice key={quests.notice.key} notice={quests.notice} onDone={quests.dismissNotice} />}
 		</div>
 	);
 
 	return (
 		<div className="relative h-full min-h-0 overflow-hidden bg-black">
-			<WorldScene key={`${world.id}:${world.regionId}:${world.environmentUrl}:${sessionId ?? 'default'}`} world={world} live={live} objectStates={objectStates} paused={isFrozen} statsRef={performanceStats} onReady={handleReady} onError={handleSceneError} onFloorMaps={setFloorMaps}>
+			<WorldScene key={`visit:${enteredAt}`} world={world} live={live} objectStates={objectStates} paused={isFrozen} statsRef={performanceStats} onReady={handleReady} onError={handleSceneError} onFloorMaps={setFloorMaps}>
 				{(environment) => (
 					<>
 						<WorldPlayer
@@ -385,15 +388,15 @@ export default function WorldPage() {
 
 			{chatResident && sessionId && (
 				<div className="absolute left-5 top-16 bottom-5 z-20 w-[min(26rem,40%)] min-w-72">
-					<WorldChat key={chatResidentId} world={world} sessionId={sessionId} resident={chatResident} live={live} chat={chat} inventory={inventory} onInventory={applyInventory} onLearnedFacts={applyLearnedFacts} onAction={(action, text) => void act(chatResident, action, { narration: text })} onPlayVoice={playVoice} />
+					<WorldChat key={chatResidentId} world={world} sessionId={sessionId} resident={chatResident} live={live} chat={chat} inventory={inventory} onAction={(action, text) => void act(chatResident, action, { narration: text })} onPlayVoice={playVoice} />
 				</div>
 			)}
 			{chatResident && <OffscreenIndicator ref={offscreenIndicator} name={chatResident.assistant.name} />}
 			{chat.isWalkingAway && chatResident && <TopNotice>YOU ARE WALKING AWAY FROM {chatResident.assistant.name.toUpperCase()}</TopNotice>}
 			{talks.invite && !isChatting && <TopNotice className="border-accent text-accent">{talks.invite.name.toUpperCase()} IS TALKING TO YOU — C TO ANSWER</TopNotice>}
-			{observed && sessionId && (
+			{observed && sessionIds && (
 				<div className="absolute left-5 top-16 bottom-5 z-20 w-[min(26rem,40%)] min-w-72">
-					<ConversationObserverPanel key={observed.id} worldId={worldId} sessionId={sessionId} conversationId={observed.id} names={observed.names} liveLines={overhearing.observedConversation?.lines ?? []} residentNames={residentNames} active={overhearing.observedConversation !== null} onStop={() => void talks.stopConversation(observed.id)} onClose={overhearing.stopListening} />
+					<ConversationObserverPanel key={observed.id} sessionIds={sessionIds} conversationId={observed.id} names={observed.names} liveLines={overhearing.observedConversation?.lines ?? []} residentNames={residentNames} active={overhearing.observedConversation !== null} onStop={() => void talks.stopConversation(observed.id)} onClose={overhearing.stopListening} />
 				</div>
 			)}
 
@@ -415,24 +418,24 @@ export default function WorldPage() {
 			)}
 
 			{narration && <NarrationCard key={narration.key} title={narration.title} narration={narration.narration} succeeded={narration.succeeded} changes={narration.changes} onDone={() => setNarration(null)} />}
-			{openPanel === 'inventory' && sessionId && <InventoryPanel worldId={worldId} sessionId={sessionId} inventory={inventory} busyItemId={busyItemId} onExamine={examineItem} onUse={tryItem} onClose={closePanel} />}
+			{openPanel === 'inventory' && sessionIds && <InventoryPanel sessionIds={sessionIds} inventory={inventory} busyItemId={busyItemId} onExamine={examineItem} onUse={tryItem} onClose={closePanel} />}
 			{openPanel === 'learnedFacts' && <LearnedFactsPanel knownFacts={knownFacts} onClose={closePanel} />}
-			{openPanel === 'questLog' && <QuestLogPanel runs={quests.runs} campaigns={quests.campaigns} onAbandon={quests.abandon} onRetry={(runId) => void quests.retryEnding(runId)} onShowEnding={(ending) => { closePanel(); quests.showEnding(ending); }} onClose={closePanel} />}
+			{openPanel === 'questLog' && <QuestLogPanel runs={quests.runs} campaigns={quests.campaigns} onAbandon={quests.abandon} onRetry={quests.retryEnding} onShowEnding={(ending) => { closePanel(); quests.showEnding(ending); }} onClose={closePanel} />}
 			{chat.handoverRequest ? (
 				<HandoverRequestConfirm request={chat.handoverRequest} isAnswering={chat.isAnswering} onAccept={() => void chat.answerHandoverRequest(true)} onDecline={() => void chat.answerHandoverRequest(false)} />
 			) : (
 				<>
-					{ending && <EndingCard key={ending.key} ending={ending} reward={endedRun?.reward ?? null} onRetry={endedRunId ? () => { void quests.retryEnding(endedRunId); quests.dismissEnding(); } : null} onClose={quests.dismissEnding} />}
+					{ending && <EndingCard key={ending.key} ending={ending} reward={endedRun?.reward ?? null} onRetry={endedRunId ? () => { quests.retryEnding(endedRunId); quests.dismissEnding(); } : null} onClose={quests.dismissEnding} />}
 					{player.purchase && <HandoverRequestConfirm key={player.purchase.id} request={player.purchase} isAnswering={false} label="A PURCHASE" verb="charges you" confirmLabel="PAY" declineLabel="CANCEL" onAccept={() => void player.confirmPurchase()} onDecline={player.cancelPurchase} />}
 					{chat.isQuestOfferOpen && chat.questOffer && <QuestOfferCard key={chat.questOffer.id} offer={chat.questOffer} isAnswering={chat.isAnswering} onAccept={() => void chat.answerQuestOffer(true)} onDecline={() => void chat.answerQuestOffer(false)} />}
-					{receivedMadeItem && openPanel !== 'inventory' && <MadeItemCard key={receivedMadeItem.itemId} item={receivedMadeItem} onKeep={dismissReceivedMadeItem} />}
+					{receivedMadeItem && openPanel !== 'inventory' && <MadeItemCard key={receivedMadeItem.itemId} item={receivedMadeItem} onKeep={() => dispatch(madeItemSeen())} />}
 				</>
 			)}
 			{travel.pendingPassage && <PassageConfirm fromRegionName={region.name} toRegionName={travel.pendingPassage.toRegionName} onConfirm={() => void travel.confirmPassage()} onCancel={travel.cancelPassage} />}
 			<PauseOverlay paused={paused} onResume={togglePause} onExit={exit} />
 			{travel.flashKey !== null && <div key={travel.flashKey} className="hud-flash pointer-events-none absolute inset-0 z-30 bg-accent" />}
-			{creatorResidents.menu && menuResident && creator.unlocked && isExploring && !isChatting && <ClickedResidentMenu menu={creatorResidents.menu} resident={menuResident} world={world} session={session} creator={creator} creatorResidents={creatorResidents} />}
-			{sessionId && <CreatorMenu creator={creator} sessionTitle={session?.title ?? ''} context={creatorContext} />}
+			{creatorResidents.menu && menuResident && session && creator.unlocked && isExploring && !isChatting && <ClickedResidentMenu menu={creatorResidents.menu} resident={menuResident} world={world} session={session} creator={creator} creatorResidents={creatorResidents} />}
+			{creatorContext && <CreatorMenu creator={creator} sessionTitle={session?.title ?? ''} context={creatorContext} />}
 			<LoadingCover world={world} isShown={!isReady} />
 			{showPerformance && <div className="absolute right-5 top-20 z-10"><PerformanceOverlay statsRef={performanceStats} /></div>}
 
