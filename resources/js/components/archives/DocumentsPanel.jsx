@@ -1,6 +1,6 @@
 import { useRef } from 'react';
 import { Trash2 } from 'lucide-react';
-import ToolModelSelect from '../ai/ToolModelSelect.jsx';
+import ModelSelect from '../ai/ModelSelect.jsx';
 import IconButton from '../common/IconButton.jsx';
 import { Table, TableCell, TableHead, TableHeader } from '../common/Table.jsx';
 import { HiddenFileInput } from '../common/fields/UploadFields.jsx';
@@ -20,7 +20,7 @@ export function DocumentRow({ removeLabel, onRemove, children }) {
 }
 
 /** A list of documents with the button that adds files to it and the model that drafts entries from them. `actions` are more buttons, and `children` are the rows. */
-export default function DocumentsPanel({ count, columns, isLoading = false, isSaving = false, isAdding = false, onPick, draftingModelId, onDraftingModelChange, actions = null, children }) {
+export default function DocumentsPanel({ count, columns, isLoading = false, isSaving = false, isAdding = false, onPick, aiProviders, draftingModelId, onDraftingModelChange, actions = null, children }) {
 	const inputRef = useRef(null);
 
 	return (
@@ -36,10 +36,12 @@ export default function DocumentsPanel({ count, columns, isLoading = false, isSa
 			</div>
 
 			<div className="mb-3">
-				<ToolModelSelect
+				<ModelSelect
 					label="Drafting model"
 					hint="(writes entries from the documents; needs tool calling)"
 					emptyLabel="— choose a model —"
+					providers={aiProviders}
+					requiresTools
 					value={draftingModelId}
 					onChange={onDraftingModelChange}
 				/>

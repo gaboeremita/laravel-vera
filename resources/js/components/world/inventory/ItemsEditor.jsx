@@ -7,11 +7,10 @@ import Accordion from '../../common/Accordion.jsx';
 import { DeleteConfirmation } from '../../common/ConfirmationModal.jsx';
 import { FormActions } from '../../common/FormButtons.jsx';
 import NumberField from '../../common/fields/NumberField.jsx';
-import SelectField from '../../common/fields/SelectField.jsx';
+import SelectField, { GroupedSelect } from '../../common/fields/SelectField.jsx';
 import TextAreaField from '../../common/fields/TextAreaField.jsx';
 import TextField from '../../common/fields/TextField.jsx';
 import Toggle from '../../common/fields/Toggle.jsx';
-import ArchiveEntrySelect from '../../archives/ArchiveEntrySelect.jsx';
 import FactSelect from '../facts/FactSelect.jsx';
 import ItemListField from './ItemListField.jsx';
 import ItemThumb from './ItemThumb.jsx';
@@ -88,7 +87,15 @@ function ItemFields({ draft, setDraft, items, facts, archiveEntries, residents, 
 			<div className="grid grid-cols-1 md:grid-cols-2 gap-3">
 				<div>
 					<label className={FIELD_LABEL}>Holding it adds entry <span className={HINT}>(joins the prompt of any resident who holds it)</span></label>
-					<ArchiveEntrySelect entries={archiveEntries} value={draft.stateEntryId} onChange={set('stateEntryId')} ariaLabel="Holding it adds entry" />
+					<GroupedSelect
+						ariaLabel="Holding it adds entry"
+						emptyLabel="— no entry —"
+						options={archiveEntries}
+						groupBy={(entry) => entry.archiveName}
+						optionLabel={(entry) => entry.title}
+						value={draft.stateEntryId}
+						onChange={set('stateEntryId')}
+					/>
 				</div>
 				<SelectField label="Offered by" hint="(only they can pass it on, and only by an offer the other resident accepts)" value={draft.offeredByAssistantId} onChange={(id) => set('offeredByAssistantId')(id === '' ? null : Number(id))}>
 					<option value="">— anyone can give it —</option>

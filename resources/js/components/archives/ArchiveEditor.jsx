@@ -3,6 +3,7 @@ import { Search, X } from 'lucide-react';
 import { AnimatePresence } from 'framer-motion';
 import { route } from 'ziggy-js';
 import useArchiveSearch from '../../hooks/useArchiveSearch.js';
+import { useAiProviders } from '../../hooks/useProviders.js';
 import { api, ensureOk, readJson } from '../../utils/api.js';
 import { addDocuments, saveDraftingModel } from '../../utils/archiveDocuments.js';
 import { toEntryPayload, toEntryRows } from '../../utils/archiveEntries.js';
@@ -69,6 +70,7 @@ function saveToDisk(blob, filename) {
 export default function ArchiveEditor({ archiveId, archive, setArchive, onCreated, addToast }) {
 	const { name, description, retrievalLimit, entries } = archive;
 	const isNew = archiveId === null;
+	const aiProviders = useAiProviders(addToast);
 	const [query, setQuery] = useState('');
 	const { matches, isSemanticMatch, isSearching } = useArchiveSearch(archiveId, entries, query);
 	const [deleteTarget, setDeleteTarget] = useState(null);
@@ -133,6 +135,7 @@ export default function ArchiveEditor({ archiveId, archive, setArchive, onCreate
 
 				{isNew ? (
 					<NewDocumentsSection
+						aiProviders={aiProviders}
 						files={archive.files}
 						onFilesChange={(files) => change({ files })}
 						isSaving={isSaving}
@@ -141,6 +144,7 @@ export default function ArchiveEditor({ archiveId, archive, setArchive, onCreate
 					/>
 				) : (
 					<DocumentsSection
+						aiProviders={aiProviders}
 						archiveId={archiveId}
 						draftingModelId={archive.draftingModelId}
 						onDraftingModelChange={(draftingModelId) => change({ draftingModelId })}

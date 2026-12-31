@@ -26,7 +26,7 @@ function draftAllLabel({ documents, hasUndrafted, isDrafting }) {
 }
 
 /** The Markdown files of an archive and the model that drafts entries from them. Every change here takes effect at once. */
-export default function DocumentsSection({ archiveId, draftingModelId, onDraftingModelChange, addToast }) {
+export default function DocumentsSection({ archiveId, aiProviders, draftingModelId, onDraftingModelChange, addToast }) {
 	const load = useCallback(async () => readJson(await api.get(route('archives.documents.index', { archive: archiveId }))), [archiveId]);
 	const { data: documents, setData: setDocuments, isLoading, reload } = useServerData(load, { initial: [], failure: 'Failed to load documents', addToast });
 	const [pickedFiles, setPickedFiles] = useState(null);
@@ -70,6 +70,7 @@ export default function DocumentsSection({ archiveId, draftingModelId, onDraftin
 	return (
 		<>
 			<DocumentsPanel
+				aiProviders={aiProviders}
 				count={documents.length}
 				columns={['Name', 'Size', 'Updated', 'Entries']}
 				isLoading={isLoading}

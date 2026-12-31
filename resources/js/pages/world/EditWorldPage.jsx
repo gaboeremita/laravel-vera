@@ -14,7 +14,9 @@ import useWorldInventoryConfig from '../../hooks/world/useWorldInventoryConfig.j
 import QuestsEditor from '../../components/world/quests/QuestsEditor.jsx';
 import CampaignsEditor from '../../components/world/quests/CampaignsEditor.jsx';
 import { toSentimentRows, toSentimentPayload } from '../../utils/sentiments.js';
-import useCampaigns from '../../hooks/world/useCampaigns.js';
+import useQuestOptions from '../../hooks/world/useQuestOptions.js';
+import { useAiProviders } from '../../hooks/useProviders.js';
+import useServerData from '../../hooks/useServerData.js';
 
 const TABS = [{ id: 'world', label: 'WORLD' }, { id: 'regions', label: 'REGIONS' }];
 
@@ -22,22 +24,33 @@ function toValue(world) {
 	return { ...world, spawnRegionId: world.spawnRegionId ?? null, spawnPassageId: world.spawnPassageId ?? null, regions: world.regions ?? [], residents: world.residents ?? [], sentimentDefinitions: toSentimentRows(world.sentimentDefinitions) };
 }
 
+function QuestsAndCampaigns({ worldId, worldVersion, addToast }) {
+	const loadQuests = useCallback(async () => readJson(await api.get(route('worlds.quests.index', { world: worldId }))), [worldId]);
+	const loadCampaigns = useCallback(async () => readJson(await api.get(route('worlds.campaigns.index', { world: worldId }))), [worldId]);
+	const { data: quests, reload: reloadQuests } = useServerData(loadQuests, { initial: [], failure: 'Failed to load quests', addToast, version: worldVersion });
+	const { data: campaigns, reload: reloadCampaigns } = useServerData(loadCampaigns, { initial: [], failure: 'Failed to load campaigns', addToast });
+	const { options, reload: reloadOptions } = useQuestOptions(worldId, addToast, worldVersion);
+	const refresh = () => Promise.all([reloadQuests(), reloadCampaigns(), reloadOptions()]);
+
+	return (
+		<>
+			<QuestsEditor worldId={worldId} quests={quests} campaigns={campaigns} options={options} onChanged={refresh} addToast={addToast} />
+			<CampaignsEditor worldId={worldId} quests={quests} campaigns={campaigns} onChanged={refresh} addToast={addToast} />
+		</>
+	);
+}
+
 export default function EditWorldPage() {
 	const { worldId } = useParams();
 	const navigate = useNavigate();
 	const { addToast } = useOutletContext();
+	const aiProviders = useAiProviders(addToast);
 	const [value, setValue] = useState(null);
 	const [tab, setTab] = useState('world');
 	const [isSaving, setIsSaving] = useState(false);
 	const [confirmingDelete, setConfirmingDelete] = useState(false);
 	const inventoryConfig = useWorldInventoryConfig(worldId, addToast);
-	const { campaigns, reload: reloadCampaigns } = useCampaigns(worldId, addToast);
-	const [questsVersion, setQuestsVersion] = useState(0);
 	const [worldVersion, setWorldVersion] = useState(0);
-	const questsChanged = async () => {
-		setQuestsVersion((version) => version + 1);
-		await reloadCampaigns();
-	};
 
 	const fetchWorld = useCallback(async () => toValue(await readJson(await api.get(route('worlds.show', { world: worldId })))), [worldId]);
 	const giveUp = useEffectEvent((error) => {
@@ -102,6 +115,7 @@ export default function EditWorldPage() {
 							value={value}
 							onChange={setValue}
 							regions={value.regions}
+							aiProviders={aiProviders}
 							itemsEditor={<ItemsEditor worldId={value.id} items={inventoryConfig.items} facts={inventoryConfig.facts} archiveEntries={inventoryConfig.archiveEntries} residents={value.residents} onItemsChange={inventoryConfig.reloadItems} addToast={addToast} />}
 							playerInventoryEditor={
 								<StartingInventoryEditor
@@ -116,8 +130,7 @@ export default function EditWorldPage() {
 							isSaving={isSaving}
 							onSubmit={save}
 						/>
-						<QuestsEditor worldId={value.id} campaigns={campaigns} worldVersion={worldVersion} onQuestsChange={questsChanged} addToast={addToast} />
-						<CampaignsEditor worldId={value.id} campaigns={campaigns} questsVersion={questsVersion} onChanged={reloadCampaigns} addToast={addToast} />
+						<QuestsAndCampaigns key={value.id} worldId={value.id} worldVersion={worldVersion} addToast={addToast} />
 					</>
 				) : (
 					<RegionsTab world={value} inventoryConfig={inventoryConfig} onWorldReload={reloadWorld} onResidentsChange={setResidents} addToast={addToast} />

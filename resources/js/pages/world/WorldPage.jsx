@@ -23,7 +23,6 @@ import WorldScene from '../../components/world/WorldScene.jsx';
 import { contextLineFor } from '../../components/world/activities/activityCard.js';
 import WorldTrackPlayer from '../../components/world/audio/WorldTrackPlayer.jsx';
 import { readVoiceEnabled, storeVoiceEnabled } from '../../components/world/audio/worldVoice.js';
-import CreatorArrivalFlash from '../../components/world/creator/CreatorArrivalFlash.jsx';
 import CreatorMenu from '../../components/world/creator/CreatorMenu.jsx';
 import CreatorResidentMenu from '../../components/world/creator/CreatorResidentMenu.jsx';
 import ResidentPlacer from '../../components/world/creator/ResidentPlacer.jsx';
@@ -386,7 +385,7 @@ export default function WorldPage() {
 			)}
 			{travel.pendingPassage && <PassageConfirm fromRegionName={region.name} toRegionName={travel.pendingPassage.toRegionName} onConfirm={() => void travel.confirmPassage()} onCancel={travel.cancelPassage} />}
 			<PauseOverlay paused={paused} onResume={togglePause} onExit={exit} />
-			<CreatorArrivalFlash flashKey={travel.flashKey} />
+			{travel.flashKey !== null && <div key={travel.flashKey} className="hud-flash pointer-events-none absolute inset-0 z-30 bg-accent" />}
 			{menuResident && creator.unlocked && isExploring && !isChatting && <ClickedResidentMenu resident={menuResident} world={world} session={session} creator={creator} creatorResidents={creatorResidents} />}
 			{sessionId && <CreatorMenu creator={creator} sessionTitle={session?.title ?? ''} context={creatorContext} />}
 			<LoadingCover world={world} isShown={!isReady} />

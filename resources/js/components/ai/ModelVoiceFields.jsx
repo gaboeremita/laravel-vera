@@ -5,24 +5,16 @@ import { api, readJson } from '../../utils/api.js';
 import TextField from '../common/fields/TextField.jsx';
 import ModelSelect from './ModelSelect.jsx';
 
-const NO_PROVIDERS = { ai: [], imageGen: [], voice: [] };
+const NO_PROVIDERS = { imageGen: [], voice: [] };
 
 const loadProviders = async () => {
-	const [ai, imageGen, voice] = await Promise.all(
-		['ai-providers', 'image-gen-providers', 'voice-providers'].map(async (name) => readJson(await api.get(route(`${name}.index`)))),
+	const [imageGen, voice] = await Promise.all(
+		['image-gen-providers', 'voice-providers'].map(async (name) => readJson(await api.get(route(`${name}.index`)))),
 	);
-	return { ai, imageGen, voice };
+	return { imageGen, voice };
 };
 
-/**
- * LLM model, image model, voice model and voice for a character, chosen from
- * the providers set up on the AI Providers, Image Gen Providers and Voice pages.
- *
- * @param {{ aiModelId: ?number, imageGenModelId: ?number, ttsModelId: ?number, ttsVoice: ?string }} value
- * @param {function} onChange - (changes) => void, with any of aiModelId, imageGenModelId, ttsModelId, ttsVoice
- * @param {function} addToast
- */
-export default function ModelVoiceFields({ value, onChange, addToast }) {
+export default function ModelVoiceFields({ value, onChange, aiProviders, addToast }) {
 	const voiceListId = useId();
 	const { data: providers } = useServerData(loadProviders, { initial: NO_PROVIDERS, failure: 'Failed to load models', addToast });
 	const [voiceDraft, setVoiceDraft] = useState(value.ttsVoice ?? '');
@@ -46,7 +38,7 @@ export default function ModelVoiceFields({ value, onChange, addToast }) {
 				label="LLM Model"
 				hint="(living in a world needs a model that supports tool calling)"
 				emptyLabel="— Default model —"
-				providers={providers.ai}
+				providers={aiProviders}
 				value={value.aiModelId}
 				onChange={(aiModelId) => onChange({ aiModelId })}
 				describe={(model) => (model.supports_tools ? ' · tools' : '')}
