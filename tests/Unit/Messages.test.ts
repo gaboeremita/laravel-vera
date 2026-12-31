@@ -1,10 +1,11 @@
 import assert from 'node:assert/strict';
 import { afterEach, mock, test } from 'node:test';
-import { messagesApi, replySettled, sendMessage } from '../../resources/js/store/messages.ts';
+import { messagesApi, olderMessagesRead, replySettled, sendMessage } from '../../resources/js/store/messages.ts';
 import { serverApi } from '../../resources/js/store/serverApi.ts';
 import { store } from '../../resources/js/store/store.ts';
 import { messageSent } from '../../resources/js/store/waitingMessages.ts';
 import type { ChatMessage } from '../../resources/js/types/chat.ts';
+import { fromPartial } from './fromPartial.ts';
 
 const uris = { 'conversations.show': 'chats/{assistant}/{conversation}', 'conversations.sendMessage': 'chats/{assistant}/{conversation}' };
 Object.assign(globalThis, { Ziggy: { url: 'http://vera.test', port: null, defaults: {}, routes: Object.fromEntries(Object.entries(uris).map(([name, uri]) => [name, { uri, methods: ['GET', 'HEAD', 'POST'] }])) } });
@@ -51,6 +52,26 @@ test('a conversation opened again while its reply was written shows each message
 
 	assert.deepEqual(shownTexts(), ['Earlier', 'Hello', 'Hi']);
 });
+
+for (const { outcome, answer, expected } of [
+	{ outcome: 'read again', answer: { messages: [{ id: 3, role: 'user', content: 'Hello' }, { id: 4, role: 'assistant', content: 'Hi' }], has_more: true }, expected: ['Oldest', 'Earlier', 'Hello', 'Hi'] },
+	{ outcome: 'not readable', answer: null, expected: ['Oldest', 'Earlier', 'Hello', 'Hi'] },
+]) {
+	test(`a reply to a conversation opened again keeps the older messages and is shown when the conversation is ${outcome}`, async () => {
+		mock.method(console, 'error', () => {});
+		const sentAt = Date.now() - 1;
+		send(sentAt);
+		server.mock.mockImplementation(() => respond({ messages: [{ id: 2, role: 'user', content: 'Earlier' }, { id: 3, role: 'user', content: 'Hello' }], has_more: true }));
+		await store.dispatch(messagesApi.endpoints.messages.initiate(conversation));
+		store.dispatch(olderMessagesRead(conversation, { messages: [fromPartial({ id: 1, role: 'user', content: 'Oldest' })], has_more: false }));
+		server.mock.mockImplementation(() => respond(answer, answer ? 200 : 500));
+
+		await store.dispatch(replySettled(conversation, { sentAt, added: [question, reply] }));
+
+		assert.deepEqual(shownTexts(), expected);
+		assert.equal(messagesApi.endpoints.messages.select(conversation)(store.getState()).data?.hasMore, false);
+	});
+}
 
 test('a message is sent again with the same id when the server takes too long', async () => {
 	mock.timers.enable({ apis: ['setTimeout'] });

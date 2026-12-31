@@ -19,9 +19,9 @@ Add endpoints with `serverApi.injectEndpoints`, and build their URLs with `route
 
 What the user hears about a request goes in `query`, next to its URL: `success`, as text or as a function of the answer, and `failure`, the words shown when the server gives no reason, or a function of the error that words every failure and gives null for one the caller handles, such as a refusal that means to try again later. A request without them shows no toast, and its failure goes to the console. When the same change is worded differently in two places, its argument carries the words.
 
-A small change, such as a choice in a list, shows at once: the mutation writes it into the cached data in `onQueryStarted` and undoes it when the server refuses. An answer that holds the new data is written into the cache the same way, and so is what the server broadcasts, so nothing has to be read again.
+A small change, such as a choice in a list, shows at once: the mutation writes it into the cached data in `onQueryStarted`, and names that data in `invalidatesTags` so it is read again whether the server saved or refused it. Undoing it by hand would also undo a newer change. An answer that holds the new data is written into the cache the same way, and so is what the server broadcasts, so nothing has to be read again.
 
-A request that can take minutes, such as one that waits for a model, or that is sent again and again in the background, is sent with `track: false`. A tracked request holds back every reload in the app until it ends. Only mutations can be sent that way, so a slow read is a mutation too.
+A mutation sent with `dispatch(endpoint.initiate(…))` gets `track: false`, or its result stays in the store for good. What a mutation changed is read again right away, even while other requests are pending.
 
 ## Copies of server data
 Read server data from its endpoint's hook wherever it's needed, and keep no copy of it in a slice or in `useState`. The one exception is the draft of an edit form. The page waits for `useFreshAnswer` before it opens the form, because the cached copy shown until then can be old, and saving it would undo newer changes.

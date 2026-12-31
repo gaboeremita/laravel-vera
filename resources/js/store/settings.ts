@@ -42,13 +42,13 @@ const settingsApi = serverApi.injectEndpoints({
 			query: (assistant) => ({ url: route('settings.show', { assistant }), failure: 'Failed to load the settings' }),
 			providesTags: ['Settings'],
 		}),
-		/** The change shows at once, and is taken back when the server refuses it. */
+		/** The change shows at once, and the settings are read again to show what the server has. */
 		updateSettings: build.mutation<unknown, SettingsUpdate>({
 			query: ({ assistantId, changes, messages }) => ({ url: route('settings.update', { assistant: assistantId }), method: 'PUT', body: changes, ...messages }),
-			onQueryStarted: async ({ assistantId, changes }, { dispatch, queryFulfilled }) => {
-				const shown = dispatch(settingsApi.util.updateQueryData('settings', assistantId, (settings) => { Object.assign(settings, changes); }));
-				await queryFulfilled.catch(shown.undo);
+			onQueryStarted: ({ assistantId, changes }, { dispatch }) => {
+				dispatch(settingsApi.util.updateQueryData('settings', assistantId, (settings) => { Object.assign(settings, changes); }));
 			},
+			invalidatesTags: ['Settings'],
 		}),
 		saveBranding: build.mutation<SavedSettings, BrandingUpdate>({
 			query: ({ assistantId, form, theme, streaming, messages }) => ({

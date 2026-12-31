@@ -26,7 +26,7 @@ const chatUrl = ({ kind, ownerId, id }: ChatInList, action: 'update' | 'destroy'
 	? route(`conversations.${action}`, { assistant: ownerId, conversation: id })
 	: route(`worlds.sessions.${action}`, { world: ownerId, session: id }));
 
-const savedChatsApi = serverApi.injectEndpoints({
+export const savedChatsApi = serverApi.injectEndpoints({
 	endpoints: (build) => ({
 		savedChats: build.query<SavedChat[], SavedChatList>({
 			query: (list) => ({ url: listUrl(list, 'index'), failure: `Failed to load ${list.kind}s` }),
@@ -36,16 +36,16 @@ const savedChatsApi = serverApi.injectEndpoints({
 			query: (list) => ({ url: listUrl(list, 'store'), method: 'POST', failure: `Failed to start a new ${list.kind}` }),
 			invalidatesTags: ['SavedChat'],
 		}),
-		/** The new title shows at once, and is taken back when the server refuses it. */
+		/** The new title shows at once, and the list is read again to show the one the server has. */
 		renameSavedChat: build.mutation<unknown, ChatInList & { title: string }>({
 			query: ({ title, ...chat }) => ({ url: chatUrl(chat, 'update'), method: 'PATCH', body: { title }, failure: `Failed to rename the ${chat.kind}` }),
-			onQueryStarted: async ({ kind, ownerId, id, title }, { dispatch, queryFulfilled }) => {
-				const shown = dispatch(savedChatsApi.util.updateQueryData('savedChats', { kind, ownerId }, (chats) => {
+			onQueryStarted: ({ kind, ownerId, id, title }, { dispatch }) => {
+				dispatch(savedChatsApi.util.updateQueryData('savedChats', { kind, ownerId }, (chats) => {
 					const renamed = chats.find((chat) => chat.id === id);
 					if (renamed) renamed.title = title;
 				}));
-				await queryFulfilled.catch(shown.undo);
 			},
+			invalidatesTags: ['SavedChat'],
 		}),
 		deleteSavedChat: build.mutation<unknown, ChatInList>({
 			query: (chat) => ({ url: chatUrl(chat, 'destroy'), method: 'DELETE', failure: `Failed to delete the ${chat.kind}` }),

@@ -45,17 +45,18 @@ const discordApi = serverApi.injectEndpoints({
 	endpoints: (build) => ({
 		discordDiscovery: build.query<Discovery, number>({
 			query: (assistant) => ({ url: route('discord.discovery', { assistant }), failure: 'Failed to load Discord settings' }),
+			providesTags: ['DiscordDiscovery'],
 		}),
-		/** The change shows at once, and is taken back when the server refuses it. */
+		/** The change shows at once, and the channels are read again to show what the server has. */
 		updateChannelTrigger: build.mutation<unknown, TriggerUpdate>({
 			query: ({ assistantId, channelId, triggerMode }) => ({ url: route('discord.channels.update', { assistant: assistantId, channelId }), method: 'PUT', body: { triggerMode }, success: 'Channel updated', failure: 'Failed to update channel' }),
-			onQueryStarted: async ({ assistantId, channelId, triggerMode }, { dispatch, queryFulfilled }) => {
-				const shown = dispatch(discordApi.util.updateQueryData('discordDiscovery', assistantId, ({ guilds = [] }) => {
+			onQueryStarted: ({ assistantId, channelId, triggerMode }, { dispatch }) => {
+				dispatch(discordApi.util.updateQueryData('discordDiscovery', assistantId, ({ guilds = [] }) => {
 					const channel = guilds.flatMap(({ channels }) => channels).find(({ id }) => id === channelId);
 					if (channel) channel.trigger_mode = triggerMode;
 				}));
-				await queryFulfilled.catch(shown.undo);
 			},
+			invalidatesTags: ['DiscordDiscovery'],
 		}),
 		saveDiscordPrompt: build.mutation<unknown, DiscordPlace & { sections: PromptSections }>({
 			query: ({ assistantId, place, id, sections }) => ({

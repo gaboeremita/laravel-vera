@@ -12,7 +12,7 @@ import { creatorApi } from '../../store/world/creator.ts';
 import type { TravelDestination } from '../../store/world/creator.ts';
 import { useTravelThroughPassageMutation } from '../../store/world/sessions.ts';
 import type { SessionIds, TravelArrival } from '../../store/world/sessions.ts';
-import { regionEntered } from '../../store/world/visits.ts';
+import { failedTripChecked, regionEntered } from '../../store/world/visits.ts';
 
 const LANDING_POLL_MS = 200;
 
@@ -77,13 +77,18 @@ export default function useWorldTravel({ sessionIds, world, region, isReady, liv
 			const followerIds = getFollowerIds();
 			await saveResidents();
 			setPlayerPosition(null);
-			const arrival = await requestArrival(followerIds);
-			if (!arrival) return false;
-			pendingZoneId.current = arrival.landInZone ?? null;
-			return await dispatch(regionEntered(ids, arrival, () => {
+			const leaveRegion = () => {
 				forgetRegion();
 				onLeaveRegion();
-			}));
+				setPlayerPosition(null);
+			};
+			const arrival = await requestArrival(followerIds);
+			if (!arrival) {
+				await dispatch(failedTripChecked(ids, leaveRegion));
+				return false;
+			}
+			pendingZoneId.current = arrival.landInZone ?? null;
+			return await dispatch(regionEntered(ids, arrival, leaveRegion));
 		} finally {
 			isTraveling.current = false;
 		}

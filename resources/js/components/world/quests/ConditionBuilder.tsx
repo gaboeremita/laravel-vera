@@ -508,4 +508,3 @@ export default function ConditionBuilder({ value, onChange, options, context, pa
 
 	return <ConditionGroup node={root} onChange={emit} onRemove={null} options={options} context={context} depth={0} path={path} wrapped={wrapped} errorsAt={errorsAt} />;
 }
-

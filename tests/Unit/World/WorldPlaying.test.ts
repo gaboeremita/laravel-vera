@@ -6,7 +6,7 @@ import { activityUsesApi } from '../../../resources/js/store/world/activityUses.
 import { exchangesApi } from '../../../resources/js/store/world/inventory.ts';
 import { knownFactsApi } from '../../../resources/js/store/world/knownFacts.ts';
 import { residentConversationsApi } from '../../../resources/js/store/world/residentConversations.ts';
-import { regionEntered, visitsApi } from '../../../resources/js/store/world/visits.ts';
+import { failedTripChecked, regionEntered, visitsApi } from '../../../resources/js/store/world/visits.ts';
 
 const uris = {
 	'worlds.show': 'worlds/{world}',
@@ -79,16 +79,44 @@ test('arriving in a region leaves the one before and brings the session as it is
 	assert.partialDeepStrictEqual(visit(), { regionId: 4, arrivalFacing: 1, session: { regionId: 4, position: { x: 9, y: 0, z: 9 } } });
 });
 
-test('a region that cannot be read leaves the player where they are', async () => {
+const regionIsGone = { body: { message: 'The region is gone' }, status: 404 };
+const savedInMarket = { body: { regionId: 4, position: { x: 9, y: 0, z: 9 }, arrivalFacing: null } };
+const arrival = { regionId: 4, position: { x: 9, y: 0, z: 9 }, facing: 1 };
+
+test('an arrival whose region could not be read opens the session where the server has the player', async () => {
 	await openVisit();
-	answers['GET /worlds/1/regions/4'] = { body: { message: 'The region is gone' }, status: 404 };
-	const onLeave = mock.fn();
+	answers['POST /worlds/1/sessions/7/resume'] = savedInMarket;
+	answers['GET /worlds/1/sessions'] = { body: { message: 'Try again' }, status: 500 };
+	const onLeave = mock.fn(() => { answers['GET /worlds/1/sessions'] = { body: [session] }; });
 
-	assert.equal(await store.dispatch(regionEntered(ids, { regionId: 4, position: { x: 0, y: 0, z: 0 }, facing: 0 }, onLeave)), false);
+	assert.equal(await store.dispatch(regionEntered(ids, arrival, onLeave)), true);
 
-	assert.equal(visit().regionId, 2);
-	assert.equal(onLeave.mock.callCount(), 0);
+	assert.partialDeepStrictEqual(visit(), { regionId: 4, session: { regionId: 4, position: { x: 9, y: 0, z: 9 } } });
+	assert.equal(onLeave.mock.callCount(), 1);
+});
+
+test('an arrival in a region that stays unreadable fails the visit with the reason', async () => {
+	await openVisit();
+	answers['POST /worlds/1/sessions/7/resume'] = savedInMarket;
+	answers['GET /worlds/1/regions/4'] = regionIsGone;
+
+	assert.equal(await store.dispatch(regionEntered(ids, arrival, () => {})), false);
+
+	assert.equal(visitsApi.endpoints.visit.select(ids)(store.getState()).isError, true);
 	assert.equal(toasts().at(-1), 'The region is gone');
+});
+
+test('a failed trip moves the player only when the server has them somewhere else', async () => {
+	await openVisit();
+	const { enteredAt } = visit();
+	await store.dispatch(failedTripChecked(ids, () => {}));
+	assert.equal(visit().enteredAt, enteredAt);
+
+	answers['GET /worlds/1/sessions'] = { body: [{ ...session, regionId: 4 }] };
+	answers['POST /worlds/1/sessions/7/resume'] = savedInMarket;
+	await store.dispatch(failedTripChecked(ids, () => {}));
+
+	assert.equal(visit().regionId, 4);
 });
 
 test('an activity changes what the player holds and knows, its object, and what is left to take', async () => {

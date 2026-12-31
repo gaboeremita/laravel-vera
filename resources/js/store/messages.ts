@@ -65,6 +65,15 @@ export const messagesApi = serverApi.injectEndpoints({
 		messages: build.query<ConversationMessages, ConversationOfAssistant>({
 			query: (conversation) => messagesUrl(conversation),
 			transformResponse: ({ messages, has_more: hasMore }: MessagePage) => ({ stored: messages, added: [], hasMore }),
+			// The server answers with the newest page, and the older ones that were loaded stay before it.
+			merge: (shown, newest) => {
+				const [first] = newest.stored;
+				const olderCount = first ? shown.stored.findIndex(({ id }) => id === first.id) : 0;
+				if (olderCount < 1) return newest;
+				shown.stored.splice(olderCount, shown.stored.length, ...newest.stored);
+				shown.added = [];
+				return undefined;
+			},
 		}),
 		messagePage: build.query<MessagePage, PageOfConversation>({
 			query: ({ failure, ...page }) => ({ url: messagesUrl(page), failure }),
@@ -99,7 +108,7 @@ export const messagesApi = serverApi.injectEndpoints({
 
 export const { useMessagesQuery, useLazyMessagePageQuery, useToolCallsSoFarQuery } = messagesApi;
 
-/** Sends a message. The API cache doesn't track it, because a tracked request holds back every reload until it ends, and a reply can take minutes. Gives null when it failed. */
+/** Sends a message. Gives null when it failed. */
 export const sendMessage = (sent: NewMessage) => async (dispatch: AppDispatch): Promise<ChatReply | null> => {
 	const { data = null } = await dispatch(messagesApi.endpoints.sendMessage.initiate(sent, { track: false }));
 	return data;
@@ -125,20 +134,22 @@ export const messagesAdded = (conversation: ConversationOfAssistant, added: Chat
 /**
  * Ends the wait for a reply and adds what came of the message. The server
  * keeps a message as soon as it arrives, so a copy of the conversation read
- * after that already has it, and is read again.
+ * after that already has it, and is read again. If that fails, only what
+ * answers the message is added.
  */
 export const replySettled = (conversation: ConversationOfAssistant, { sentAt, added, reportExport }: SettledMessage) => async (dispatch: AppDispatch, getState: () => RootState): Promise<void> => {
 	const { messages } = messagesApi.endpoints;
 	await dispatch(messagesApi.util.getRunningQueryThunk('messages', conversation));
 	const { fulfilledTimeStamp: readAt = 0 } = messages.select(conversation)(getState());
+	let missing = added;
 	if (readAt > sentAt) {
-		await dispatch(messages.initiate(conversation, { subscribe: false, forceRefetch: true }));
-	} else {
-		dispatch(messagesAdded(conversation, added));
-		dispatch(messagesApi.util.updateQueryData('messages', conversation, (shown) => {
-			shown.stored = attachReportExport(shown.stored, reportExport);
-			shown.added = attachReportExport(shown.added, reportExport);
-		}));
+		const { isError } = await dispatch(messages.initiate(conversation, { subscribe: false, forceRefetch: true }));
+		missing = isError ? added.filter(({ role }) => role !== 'user') : [];
 	}
+	dispatch(messagesAdded(conversation, missing));
+	dispatch(messagesApi.util.updateQueryData('messages', conversation, (shown) => {
+		shown.stored = attachReportExport(shown.stored, reportExport);
+		shown.added = attachReportExport(shown.added, reportExport);
+	}));
 	dispatch(messageSettled(conversation.conversationId));
 };

@@ -2,7 +2,7 @@ import { route } from 'ziggy-js';
 import type { ResidentState, SessionObjectState, WorldSession } from '../../types/world.ts';
 import type { ServerError } from '../requestServer.ts';
 import { serverApi } from '../serverApi.ts';
-import type { AppDispatch } from '../store.ts';
+import type { AppDispatch, RootState } from '../store.ts';
 import { toastShown } from '../toasts.ts';
 import { regionsApi } from './regions.ts';
 import { sessionParams, sessionsApi } from './sessions.ts';
@@ -73,21 +73,36 @@ export const visitsApi = serverApi.injectEndpoints({
 
 export const { useVisitQuery } = visitsApi;
 
+/** Opens the session again, which puts the player where the server has them. Gives whether that worked. */
+const visitReopened = (ids: SessionIds, onLeave: () => void) => async (dispatch: AppDispatch): Promise<boolean> => {
+	onLeave();
+	const { isError } = await dispatch(visitsApi.endpoints.visit.initiate(ids, READ_AGAIN));
+	return !isError;
+};
+
 /**
- * Takes the player to the region they arrived in, once it has been read.
- * `onLeave` runs right before the region they were in goes away. Gives
- * whether they got there.
+ * Takes the player to the region they arrived in, once it has been read. The
+ * server already has them there, so when it can't be read the session is
+ * opened again. `onLeave` runs right before the region they were in goes
+ * away. Gives whether they got there.
  */
 export const regionEntered = (ids: SessionIds, { regionId, facing }: RegionArrival, onLeave: () => void) => async (dispatch: AppDispatch): Promise<boolean> => {
 	const [region, session] = await Promise.all([
 		dispatch(regionsApi.endpoints.region.initiate({ worldId: ids.worldId, regionId }, READ_AGAIN)),
 		readSession(dispatch, ids),
 	]);
-	if (region.isError || !session) return false;
+	if (region.isError || !session) return dispatch(visitReopened(ids, onLeave));
 
 	onLeave();
 	dispatch(visitsApi.util.updateQueryData('visit', ids, () => ({ regionId, arrivalFacing: facing, enteredAt: Date.now(), session })));
 	return true;
+};
+
+/** Opens the session again when the server has the player in another region than the one they see, as when the answer to a trip got lost. */
+export const failedTripChecked = (ids: SessionIds, onLeave: () => void) => async (dispatch: AppDispatch, getState: () => RootState): Promise<void> => {
+	const session = await readSession(dispatch, ids);
+	const { data: visit } = visitsApi.endpoints.visit.select(ids)(getState());
+	if (session && visit && session.regionId !== visit.regionId) await dispatch(visitReopened(ids, onLeave));
 };
 
 const sessionChanged = (ids: SessionIds, change: (session: WorldSession) => void) => (dispatch: AppDispatch): void => {

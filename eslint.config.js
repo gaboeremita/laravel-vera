@@ -12,6 +12,7 @@ export default defineConfig([
 			"**/public/build/**",
 			"**/public/basis/**",
 			".claude/**",
+			".codex/**",
 			"resources/js/ziggy.js",
 			"storage/**",
 		],
