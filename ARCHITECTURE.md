@@ -259,13 +259,16 @@ The Redux store in `resources/js/store` holds the state that components far apar
 - `toasts` has the messages on screen. Any code shows one by dispatching `toastShown`.
 - `theme` has the current theme and whether it is dark.
 - `portrait` has who the portrait shows, their emotion and pose, and whether a world hides it.
+- `waitingMessages` has the message that waits for its reply in each conversation, so a chat the user leaves and opens again still shows that the assistant is answering.
 - `serverApi` caches what the server sends.
 
 All other state lives in hooks and is passed down through props and the outlet context.
 
-The lists, the settings and the forms outside worlds read and change server data through the endpoints of `serverApi`, one file per resource next to it, such as `archives.ts`. A page that opens again shows the cached copy at once and reads it from the server again. A mutation names the tags of what it changed, and everything on screen that shows it reads it again. An edit form keeps its own draft, and `useFreshAnswer` tells its page when the server has answered, so the draft never starts from an old copy.
+The lists, the settings, the forms outside worlds and the chat read and change server data through the endpoints of `serverApi`, one file per resource next to it, such as `archives.ts`. A page that opens again shows the cached copy at once and reads it from the server again. A mutation names the tags of what it changed, and everything on screen that shows it reads it again. An edit form keeps its own draft, and `useFreshAnswer` tells its page when the server has answered, so the draft never starts from an old copy.
 
-For the chat and the worlds, a hook owns the API calls of its feature and returns the data with the functions that change it. `useConversationChat`, for example, sends messages for both `ChatPage` and `WorldChat`.
+`useConversationChat` shows a conversation and sends its messages for both `ChatPage` and `WorldChat`. What the server broadcasts, such as a finished video, is written into the cached conversation through `useConversationEvent`. The pieces of a reply being written stay in `useLiveReply`, because only the open chat shows them.
+
+For the worlds, a hook owns the API calls of its feature and returns the data with the functions that change it.
 
 ### Requests
 
@@ -772,7 +775,7 @@ sequenceDiagram
 
 The text the model writes with a tool call is part of the reply. On every call the model also fills in `needsResult`: whether it has to read the result before it can finish its reply. `NeededResult` adds that field to the tools and takes it out before a tool runs or its call is saved. When the model wrote text, needs none of the results and every call worked, the turn ends with that text. Otherwise the model gets the results and goes on, and what it writes next is added below. The tools that end a turn themselves (`EndsTurn`) don't have the field, and neither do those of a subagent, which finishes by calling `deliver_findings`. `ReplyWithToolCallsPrompt` explains the field to the model.
 
-While the turn runs, `useToolCallsSoFar` asks for its tool calls every 2 seconds. `Conversation::toolCallsSoFar()` reads them from the saved messages and adds the one that is running, whose name is in the cache. The live reply shows the latest one next to the moving logo. `AgentToolCallsTrace` has the earlier ones, and all of them in the finished reply, behind a line that opens like the "Usage" block. There, each call of a finished reply opens what it asked for and what the tool returned. `Readable` shows both, and the sources of an answer: rows as a table, SQL and programs as code colored by `highlight.js`, and the rest as text or as names and values.
+While the turn runs, the chat page asks for its tool calls every 2 seconds. `Conversation::toolCallsSoFar()` reads them from the saved messages and adds the one that is running, whose name is in the cache. The live reply shows the latest one next to the moving logo. `AgentToolCallsTrace` has the earlier ones, and all of them in the finished reply, behind a line that opens like the "Usage" block. There, each call of a finished reply opens what it asked for and what the tool returned. `Readable` shows both, and the sources of an answer: rows as a table, SQL and programs as code colored by `highlight.js`, and the rest as text or as names and values.
 
 ### Built-in Tools
 

@@ -1,5 +1,6 @@
 import { changedRowCount, describeChange, isWaiting } from '../../utils/changeRequests.ts';
-import type { ChangedRow, ChangeRequest } from '../../utils/changeRequests.ts';
+import type { ActionOfAssistant } from '../../store/mcpActions.ts';
+import type { ChangeRequest } from '../../utils/changeRequests.ts';
 import ActionCard from '../common/ActionCard.tsx';
 import CodeBlock from '../common/CodeBlock.tsx';
 import CollapsibleSection from '../common/CollapsibleSection.tsx';
@@ -7,7 +8,7 @@ import ChangeRequestRows from './ChangeRequestRows.tsx';
 
 interface ChangeRequestCardProps {
 	change: ChangeRequest;
-	loadRows: (offset: number) => Promise<ChangedRow[]>;
+	action: ActionOfAssistant;
 	disabled: boolean;
 	isAnswering: boolean;
 	onAnswer: (accept: boolean) => void;
@@ -24,7 +25,7 @@ const STATUSES: Record<ChangeRequest['status'], { label: string; color: string }
 };
 
 /** A change the assistant asks for: why, what it does and the rows it changes, to approve or deny. */
-export default function ChangeRequestCard({ change, loadRows, disabled, isAnswering, onAnswer }: ChangeRequestCardProps) {
+export default function ChangeRequestCard({ change, action, disabled, isAnswering, onAnswer }: ChangeRequestCardProps) {
 	return (
 		<ActionCard
 			label="A REQUEST"
@@ -42,7 +43,7 @@ export default function ChangeRequestCard({ change, loadRows, disabled, isAnswer
 		>
 			{change.status === 'outdated' && <p className="text-warning text-xs">The rows changed after you saw them, so nothing was done. This is what it would change now.</p>}
 			<CollapsibleSection title="Rows">
-				<ChangeRequestRows key={change.version} loadRows={loadRows} total={changedRowCount(change)} generated={change.generated} />
+				<ChangeRequestRows key={change.version} action={action} total={changedRowCount(change)} generated={change.generated} />
 			</CollapsibleSection>
 			{change.payload.sql && (
 				<CollapsibleSection title="SQL">

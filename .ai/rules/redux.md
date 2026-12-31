@@ -17,9 +17,11 @@ Store code lives in `resources/js/store/`: one file per slice, and one per serve
 ## Endpoints
 Add endpoints with `serverApi.injectEndpoints`, and build their URLs with `route()`. A query names the tags of what it reads in `providesTags`, and a mutation names what it changes in `invalidatesTags`, so everything on screen that shows the data reads it again. Requests that answer with a file go through `utils/api.ts`, because the store can't hold one.
 
-What the user hears about a request goes in `query`, next to its URL: `success`, as text or as a function of the answer, and `failure`, the words shown when the server gives no reason. A request without them shows no toast. When the same change is worded differently in two places, its argument carries the words.
+What the user hears about a request goes in `query`, next to its URL: `success`, as text or as a function of the answer, and `failure`, the words shown when the server gives no reason. A request without them shows no toast, and its failure goes to the console. When the same change is worded differently in two places, its argument carries the words.
 
-A small change, such as a choice in a list, shows at once: the mutation writes it into the cached data in `onQueryStarted` and undoes it when the server refuses.
+A small change, such as a choice in a list, shows at once: the mutation writes it into the cached data in `onQueryStarted` and undoes it when the server refuses. An answer that holds the new data is written into the cache the same way, and so is what the server broadcasts, so nothing has to be read again.
+
+A request that can take minutes is sent with `track: false`. A tracked request holds back every reload in the app until it ends.
 
 ## Copies of server data
 Read server data from its endpoint's hook wherever it's needed, and keep no copy of it in a slice or in `useState`. The one exception is the draft of an edit form. The page waits for `useFreshAnswer` before it opens the form, because the cached copy shown until then can be old, and saving it would undo newer changes.

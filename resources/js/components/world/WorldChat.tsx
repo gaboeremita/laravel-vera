@@ -1,4 +1,4 @@
-import { Fragment, useCallback, useEffect, useEffectEvent, useRef, useState } from 'react';
+import { Fragment, useCallback, useEffect, useEffectEvent, useMemo, useRef, useState } from 'react';
 import { Gift } from 'lucide-react';
 import { route } from 'ziggy-js';
 import { api, ensureOk, readJson } from '../../utils/api.ts';
@@ -196,13 +196,14 @@ export default function WorldChat({ world, sessionId, resident, live, chat, inve
 	};
 	useEffect(() => () => clearTimeout(speakingTimer.current), []);
 
+	const poseNames = useMemo(() => (assistant.poses ?? []).map((pose) => pose.name), [assistant.poses]);
 	const { messages, isLoaded, isLoading, sendMessage } = useConversationChat<ResidentReply>({
 		assistantId: assistant.id,
 		conversationId,
-		sendUrl: route('worlds.sessions.residents.chat.messages.store', { world: world.id, session: sessionId, resident: resident.id }),
+		resident: { worldId: world.id, sessionId, residentId: resident.id },
 		getContext: () => ({ regionId: world.regionId, ...live.describeFor(resident.id) }),
 		portraitType: 'avatar3d',
-		poseNames: (assistant.poses ?? []).map((pose) => pose.name),
+		poseNames,
 		onPose: (name) => void residentCommands()?.react(name),
 		onReply: (reply, { voiceMode, ttsInstructions }) => {
 			const text = stripForSpeech(reply);

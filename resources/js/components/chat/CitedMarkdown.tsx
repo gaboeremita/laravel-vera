@@ -65,14 +65,14 @@ function CitationReturn({ href, 'aria-label': label, children }: CitationReturnP
 }
 
 function CitedSource({ id, sourceId, children }: CitedSourceProps) {
-	const sources = useContext(SourcesContext);
+	const conversation = useContext(SourcesContext);
 	const [isOpen, setIsOpen] = useState(false);
 
 	return (
 		<li id={id} tabIndex={-1} className="text-fg-2 focus:text-fg-1 outline-none">
 			{children}
-			{sources && <button type="button" onClick={() => setIsOpen(!isOpen)} aria-expanded={isOpen} className="text-fg-3 text-[0.65rem] tracking-[0.1em] uppercase hover:text-accent transition-colors cursor-pointer">{isOpen ? 'Hide source' : 'Show source'}</button>}
-			{sources && isOpen && <SourceDetails sources={sources} sourceId={sourceId} />}
+			{conversation && <button type="button" onClick={() => setIsOpen(!isOpen)} aria-expanded={isOpen} className="text-fg-3 text-[0.65rem] tracking-[0.1em] uppercase hover:text-accent transition-colors cursor-pointer">{isOpen ? 'Hide source' : 'Show source'}</button>}
+			{conversation && isOpen && <SourceDetails conversation={conversation} sourceId={sourceId} />}
 		</li>
 	);
 }

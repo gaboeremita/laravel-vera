@@ -1,72 +1,21 @@
-import { useEffect, useState } from 'react';
-import { route } from 'ziggy-js';
-import { api, readJson } from '../utils/api.ts';
-import echo from '../echo.ts';
+import { skipToken } from '@reduxjs/toolkit/query/react';
+import { useState } from 'react';
+import { avatarBackgroundsApi, useAvatarBackgroundQuery } from '../store/avatarBackgrounds.ts';
+import type { AvatarBackground, AvatarScene } from '../store/avatarBackgrounds.ts';
+import { useAppDispatch } from '../store/hooks.ts';
+import type { ConversationOfAssistant } from '../types/chat.ts';
+import useConversationEvent from './useConversationEvent.ts';
 
-export interface AvatarScene {
-	floor_url: string;
-	surroundings_url: string;
-}
+/** The scene behind the avatar in the open conversation. After it closes, its scene stays until another one opens. */
+export default function useAvatarBackground(assistantId: number | null, conversationId: number | null): AvatarScene | null {
+	const dispatch = useAppDispatch();
+	const [shown, setShown] = useState<ConversationOfAssistant | null>(null);
+	if (assistantId && conversationId && conversationId !== shown?.conversationId) setShown({ assistantId, conversationId });
+	const { currentData } = useAvatarBackgroundQuery(shown ?? skipToken);
 
-interface AvatarBackgroundStatus {
-	in_progress: boolean;
-	background: AvatarScene | null;
-}
+	useConversationEvent<AvatarBackground>(shown?.conversationId, '.avatar-background.updated', ({ background }) => {
+		if (shown && background) dispatch(avatarBackgroundsApi.util.updateQueryData('avatarBackground', shown, (current) => { current.background = background; }));
+	});
 
-interface AvatarBackground {
-	background: AvatarScene | null;
-	inProgress: boolean;
-}
-
-export default function useAvatarBackground(assistantId: number | string | null | undefined, conversationId: number | string | null | undefined, active: boolean): AvatarBackground {
-	const [background, setBackground] = useState<AvatarScene | null>(null);
-	const [inProgress, setInProgress] = useState(false);
-
-	// Turning inactive stops listening and keeps the last known background visible.
-	const [wasActive, setWasActive] = useState(active);
-	if (active !== wasActive) {
-		setWasActive(active);
-		if (!active) setInProgress(false);
-	}
-
-	const [shownConversationId, setShownConversationId] = useState(conversationId);
-	if (conversationId && conversationId !== shownConversationId) {
-		setShownConversationId(conversationId);
-		setBackground(null);
-		setInProgress(false);
-	}
-
-	useEffect(() => {
-		if (!active || !assistantId || !conversationId) return;
-
-		let cancelled = false;
-
-		const applyStatus = (data: AvatarBackgroundStatus) => {
-			if (cancelled) return;
-			setInProgress(data.in_progress);
-			if (data.background) setBackground(data.background);
-		};
-
-		// The broadcast below only brings what changes from now on.
-		const load = async () => {
-			try {
-				applyStatus(await readJson<AvatarBackgroundStatus>(await api.get(route('conversations.avatar-background', { assistant: assistantId, conversation: conversationId }))));
-			} catch (error) {
-				console.error('[useAvatarBackground] could not load the background', error);
-			}
-		};
-		void load();
-
-		const channelName = `conversation.${conversationId}`;
-		const channel = echo.private(channelName);
-		channel.listen('.avatar-background.updated', applyStatus);
-
-		return () => {
-			cancelled = true;
-			channel.stopListening('.avatar-background.updated');
-			echo.leave(channelName);
-		};
-	}, [active, assistantId, conversationId]);
-
-	return { background, inProgress };
+	return currentData?.background ?? null;
 }

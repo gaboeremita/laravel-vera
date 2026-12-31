@@ -1,0 +1,71 @@
+import assert from 'node:assert/strict';
+import { afterEach, mock, test } from 'node:test';
+import { messagesApi, replySettled, sendMessage } from '../../resources/js/store/messages.ts';
+import { serverApi } from '../../resources/js/store/serverApi.ts';
+import { store } from '../../resources/js/store/store.ts';
+import { messageSent } from '../../resources/js/store/waitingMessages.ts';
+import type { ChatMessage } from '../../resources/js/types/chat.ts';
+
+const uris = { 'conversations.show': 'chats/{assistant}/{conversation}', 'conversations.sendMessage': 'chats/{assistant}/{conversation}' };
+Object.assign(globalThis, { Ziggy: { url: 'http://vera.test', port: null, defaults: {}, routes: Object.fromEntries(Object.entries(uris).map(([name, uri]) => [name, { uri, methods: ['GET', 'HEAD', 'POST'] }])) } });
+
+const conversation = { assistantId: 1, conversationId: 7 };
+const question: ChatMessage = { id: 'temp-1', role: 'user', content: 'Hello' };
+const reply: ChatMessage = { id: 'temp-2', role: 'assistant', content: 'Hi' };
+const server = mock.method(globalThis, 'fetch');
+const respond = (body: unknown, status = 200) => Promise.resolve(new Response(JSON.stringify(body), { status }));
+
+const readConversation = (...contents: string[]) => {
+	server.mock.mockImplementation(() => respond({ messages: contents.map((content, index) => ({ id: index + 1, role: 'user', content })), has_more: false }));
+	return store.dispatch(messagesApi.endpoints.messages.initiate(conversation, { forceRefetch: true }));
+};
+const send = (sentAt: number) => store.dispatch(messageSent({ conversationId: 7, message: question, sentAt }));
+const shownTexts = () => {
+	const { stored = [], added = [] } = messagesApi.endpoints.messages.select(conversation)(store.getState()).data ?? {};
+	return [...stored, ...added].map(({ content }) => content);
+};
+
+afterEach(() => {
+	mock.timers.reset();
+	store.dispatch(serverApi.util.resetApiState());
+});
+
+test('a reply is added after the message it answers, and the message no longer waits', async () => {
+	await readConversation('Earlier');
+	const sentAt = Date.now() + 1;
+	send(sentAt);
+
+	await store.dispatch(replySettled(conversation, { sentAt, added: [question, reply] }));
+
+	assert.deepEqual(shownTexts(), ['Earlier', 'Hello', 'Hi']);
+	assert.deepEqual(store.getState().waitingMessages, {});
+});
+
+test('a conversation opened again while its reply was written shows each message once', async () => {
+	const sentAt = Date.now() - 1;
+	send(sentAt);
+	await readConversation('Earlier', 'Hello');
+	server.mock.mockImplementation(() => respond({ messages: ['Earlier', 'Hello', 'Hi'].map((content, id) => ({ id, role: 'user', content })), has_more: false }));
+
+	await store.dispatch(replySettled(conversation, { sentAt, added: [question, reply] }));
+
+	assert.deepEqual(shownTexts(), ['Earlier', 'Hello', 'Hi']);
+});
+
+test('a message is sent again with the same id when the server takes too long', async () => {
+	mock.timers.enable({ apis: ['setTimeout'] });
+	mock.method(console, 'error', () => {});
+	server.mock.resetCalls();
+	server.mock.mockImplementation(() => respond({ message: 'Maximum execution time exceeded' }, 500));
+
+	const sent = store.dispatch(sendMessage({ ...conversation, message: { content: 'Hello' }, voiceMode: false }));
+	while (server.mock.callCount() < 3) {
+		await new Promise((resolve) => { setImmediate(resolve); });
+		mock.timers.tick(2000);
+	}
+
+	assert.equal(await sent, null);
+	const ids = server.mock.calls.map(({ arguments: [, options] }) => (JSON.parse(options?.body as string) as { requestId: string }).requestId);
+	assert.equal(ids.length, 3);
+	assert.equal(new Set(ids).size, 1);
+});

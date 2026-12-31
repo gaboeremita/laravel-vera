@@ -1,3 +1,4 @@
+import { skipToken } from '@reduxjs/toolkit/query/react';
 import { Fragment, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import type { UIEvent } from 'react';
 import { useNavigate, useOutletContext, useParams } from 'react-router-dom';
@@ -14,9 +15,6 @@ import { useDictationField } from '../hooks/useDictation.ts';
 import useDraft from '../hooks/useDraft.ts';
 import useLiveReply from '../hooks/useLiveReply.ts';
 import useMcpActions from '../hooks/useMcpActions.ts';
-import useSources from '../hooks/useSources.ts';
-import useSubagents from '../hooks/useSubagents.ts';
-import useToolCallsSoFar from '../hooks/useToolCallsSoFar.ts';
 import { useSpeechInput } from '../hooks/useSpeechInput.ts';
 import ChatMessage from '../components/chat/ChatMessage.tsx';
 import ConversationTitle from '../components/chat/ConversationTitle.tsx';
@@ -31,15 +29,19 @@ import McpActionRequests from '../components/mcp/McpActionRequests.tsx';
 import Header from '../components/Header.tsx';
 import type { AssistantContext } from '../layouts/AssistantLayout.tsx';
 import type { AssistantMenuItem } from '../utils/assistantMenu.tsx';
+import type { ToolCall } from '../types/chat.ts';
 import type { PageStatus } from '../utils/pageStatus.ts';
 import { failureReason } from '../utils/reportChange.ts';
 import { NO_EXPRESSIONS, useExpressionsQuery } from '../store/expressions.ts';
 import { useAppDispatch } from '../store/hooks.ts';
+import { useToolCallsSoFarQuery } from '../store/messages.ts';
 import { conversationClosed, conversationOpened, emotionShown, loopingPoseChanged, poseStruck } from '../store/portrait.ts';
 import { toastShown } from '../store/toasts.ts';
 
 const LOAD_OLDER_WITHIN_PX = 100;
 const AT_BOTTOM_WITHIN_PX = 40;
+const TOOL_CALLS_INTERVAL_MS = 2000;
+const NO_CALLS: ToolCall[] = [];
 
 const STATUSES: Record<'error' | 'thinking' | 'ready', PageStatus> = {
 	error: { label: 'ERROR', color: 'text-danger', dot: '●', blink: false },
@@ -77,6 +79,7 @@ function Conversation({ conversationId }: { conversationId: number }) {
 	const navigate = useNavigate();
 	const { assistantId, assistantName, conversations, renameConversation } = useOutletContext<AssistantContext>();
 	const { data: { portrait_type: portraitType, poses, emotions } = NO_EXPRESSIONS } = useExpressionsQuery(assistantId);
+	const conversation = useMemo(() => ({ assistantId, conversationId }), [assistantId, conversationId]);
 	const poseNames = useMemo(() => poses.map(({ name }) => name), [poses]);
 	const emotionNames = useMemo(() => emotions.map(({ name }) => name), [emotions]);
 	const [input, setInput] = useDraft(`chatDraft:${assistantId}:${conversationId}`);
@@ -85,7 +88,7 @@ function Conversation({ conversationId }: { conversationId: number }) {
 	const scrollRef = useRef<HTMLDivElement>(null);
 	const isAtBottom = useRef(true);
 	const replies = useReplyPlayer();
-	const title = conversations.find((conversation) => conversation.id === conversationId)?.title ?? '';
+	const title = conversations.find(({ id }) => id === conversationId)?.title ?? '';
 
 	const speak = async (reply: string, ttsInstructions: string | null) => {
 		const text = stripForSpeech(reply);
@@ -118,11 +121,9 @@ function Conversation({ conversationId }: { conversationId: number }) {
 			}
 		},
 	});
-	const toolCallsSoFar = useToolCallsSoFar(assistantId, conversationId, isLoading);
+	const { currentData: toolCallsSoFar = NO_CALLS } = useToolCallsSoFarQuery(isLoading ? conversation : skipToken, { pollingInterval: TOOL_CALLS_INTERVAL_MS });
 	const live = useLiveReply(conversationId, isLoading, startedAt, toolCallsSoFar, { portraitType, poseNames, emotionNames });
 	const mcpActions = useMcpActions({ assistantId, messages, onAnswered: (line) => void sendMessage(line, { voiceMode: voice.isListening }) });
-	const sources = useSources(assistantId, conversationId);
-	const subagents = useSubagents({ assistantId, conversationId, messages });
 
 	useEffect(() => {
 		dispatch(conversationOpened(conversationId));
@@ -191,20 +192,20 @@ function Conversation({ conversationId }: { conversationId: number }) {
 
 			<div ref={scrollRef} onScroll={followScroll} className="flex-1 overflow-y-auto p-5 space-y-4">
 				{isLoadingMore && <div className="text-center text-fg-3 text-xs tracking-[0.1em] py-2">LOADING...</div>}
-				<SourcesContext value={sources}>
+				<SourcesContext value={conversation}>
 					{messages.filter((message) => !live || !message.loading).map((message) => (
 						<Fragment key={message.id}>
 							<ChatMessage msg={asked && message === latest ? withoutQuestions(message) : message} assistantName={assistantName} charts={charts} />
 							{unplacedCharts(message.content, message.toolCalls).map((chart, index) => <Chart key={index} chart={chart} />)}
-							{message.reportExport && <ReportExportCard content={message.content} reportExport={message.reportExport} assistantId={assistantId} conversationId={conversationId} />}
-							<SubagentCards toolCalls={message.toolCalls} subagents={subagents} />
+							{message.reportExport && <ReportExportCard content={message.content} reportExport={message.reportExport} conversation={conversation} />}
+							<SubagentCards toolCalls={message.toolCalls} conversation={conversation} />
 							<McpActionRequests toolCalls={message.toolCalls} mcpActions={mcpActions} disabled={!isReady} />
 						</Fragment>
 					))}
 					{live && <ChatMessage msg={live} assistantName={assistantName} />}
 				</SourcesContext>
 				{requestedReportExport && !messages.some(({ id }) => id === requestedReportExport.reportMessageId) && (
-					<ReportExportCard key={requestedReportExport.id} reportExport={requestedReportExport} assistantId={assistantId} conversationId={conversationId} />
+					<ReportExportCard key={requestedReportExport.id} reportExport={requestedReportExport} conversation={conversation} />
 				)}
 				{latest?.limitReached && isReady && (
 					<button type="button" onClick={() => sendAnswer('Continue from where you stopped.')} className="button-primary text-[0.7rem]">CONTINUE</button>

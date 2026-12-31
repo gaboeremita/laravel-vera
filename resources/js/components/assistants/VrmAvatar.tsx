@@ -31,8 +31,8 @@ export interface VrmAvatarProps {
 	poseTriggerId?: number | string | null;
 	defaultPoseBlendshapes?: ExpressionWeight[];
 	defaultPoseAnimationUrl?: string | null;
-	assistantId?: number | string | null;
-	conversationId?: number | string | null;
+	assistantId?: number | null;
+	conversationId?: number | null;
 }
 
 interface VrmSceneProps extends Required<Omit<VrmAvatarProps, 'assistantId' | 'conversationId'>> {
@@ -447,7 +447,7 @@ export default function VrmAvatar({ vrmUrl, hovers = false, shimmers = false, em
 	const [isLoading, setIsLoading] = useState(true);
 	const [loadError, setLoadError] = useState(false);
 	const [syncedUrl, setSyncedUrl] = useState(vrmUrl);
-	const { background } = useAvatarBackground(assistantId, conversationId, !!(assistantId && conversationId));
+	const background = useAvatarBackground(assistantId, conversationId);
 
 	if (syncedUrl !== vrmUrl) {
 		setSyncedUrl(vrmUrl);

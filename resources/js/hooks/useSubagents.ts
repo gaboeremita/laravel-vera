@@ -1,60 +1,24 @@
-import { useCallback, useEffect, useRef, useState } from 'react';
-import type { ChatMessage } from '../types/chat.ts';
-import { failureReason } from '../utils/reportChange.ts';
-import { answerSubagent, isUnfinished, loadSubagents, startedRuns, withSubagentUpdate } from '../utils/subagents.ts';
-import type { SubagentAnswer, SubagentRuns, SubagentUpdate } from '../utils/subagents.ts';
-import useConversationEvent from './useConversationEvent.ts';
 import { useAppDispatch } from '../store/hooks.ts';
-import { toastShown } from '../store/toasts.ts';
+import { serverApi } from '../store/serverApi.ts';
+import { subagentsApi, useSubagentsQuery } from '../store/subagents.ts';
+import type { RunOfConversation } from '../store/subagents.ts';
+import { isUnfinished, withSubagentUpdate } from '../utils/subagents.ts';
+import type { Subagent, SubagentUpdate } from '../utils/subagents.ts';
+import useConversationEvent from './useConversationEvent.ts';
 
-interface SubagentsOptions {
-	assistantId: number | string;
-	conversationId: number | string;
-	messages: ChatMessage[];
-}
+const NONE_LOADED: Subagent[] = [];
 
-export interface Subagents {
-	runs: SubagentRuns;
-	answer: (run: string, subagentId: number, choice: SubagentAnswer) => Promise<void>;
-}
-
-/** The subagents started in these messages, by run, as they work. */
-export default function useSubagents({ assistantId, conversationId, messages }: SubagentsOptions): Subagents {
+/** The subagents of a run, as they work. */
+export default function useSubagents(ofRun: RunOfConversation): Subagent[] {
 	const dispatch = useAppDispatch();
-	const [runs, setRuns] = useState<SubagentRuns>({});
-	const askedFor = useRef(new Set<string>());
+	const { data: subagents = NONE_LOADED } = useSubagentsQuery(ofRun);
 
-	const load = useCallback(async (run: string) => {
-		try {
-			const subagents = await loadSubagents(assistantId, conversationId, run);
-			setRuns((current) => ({ ...current, [run]: subagents }));
-		} catch (error) {
-			dispatch(toastShown(failureReason(error, 'Failed to load the subagents'), 'error'));
-		}
-	}, [assistantId, conversationId, dispatch]);
+	useConversationEvent<SubagentUpdate>(ofRun.conversationId, '.subagent.updated', (update) => {
+		if (update.run !== ofRun.run) return;
+		dispatch(subagentsApi.util.updateQueryData('subagents', ofRun, (current) => withSubagentUpdate(current, update)));
+		// The update doesn't have what the subagent found, or what a paused one needs.
+		if (!isUnfinished(update) || update.status === 'paused') dispatch(serverApi.util.invalidateTags([{ type: 'Subagent', id: update.run }]));
+	});
 
-	useEffect(() => {
-		const unread = messages.flatMap(({ toolCalls }) => startedRuns(toolCalls)).filter((run) => !askedFor.current.has(run));
-		unread.forEach((run) => {
-			askedFor.current.add(run);
-			void load(run);
-		});
-	}, [load, messages]);
-
-	const applyUpdate = (update: SubagentUpdate) => {
-		setRuns((current) => withSubagentUpdate(current, update));
-		if (!isUnfinished(update) || update.status === 'paused') void load(update.run);
-	};
-	useConversationEvent(conversationId, '.subagent.updated', applyUpdate);
-
-	const answer = async (run: string, subagentId: number, choice: SubagentAnswer) => {
-		try {
-			const answered = await answerSubagent(assistantId, conversationId, subagentId, choice);
-			setRuns((current) => ({ ...current, [run]: (current[run] ?? []).map((subagent) => (subagent.id === subagentId ? answered : subagent)) }));
-		} catch (error) {
-			dispatch(toastShown(failureReason(error, `Failed to ${choice} the subagent`), 'error'));
-		}
-	};
-
-	return { runs, answer };
+	return subagents;
 }

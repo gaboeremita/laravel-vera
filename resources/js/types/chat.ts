@@ -30,6 +30,12 @@ export type RunLimit = 'steps' | 'time' | 'attempts';
 /** How far an assistant is with an answer they go on with by themself. */
 export type ContinuationStatus = 'writing' | 'done' | 'failed';
 
+/** A conversation of the user with one of their assistants. */
+export interface ConversationOfAssistant {
+	assistantId: number;
+	conversationId: number;
+}
+
 export interface ChatVideo {
 	id: number;
 	status: 'queued' | 'generating' | 'completed' | 'failed';

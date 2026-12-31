@@ -1,10 +1,8 @@
-import { useCallback, useState } from 'react';
-import useServerData from '../../hooks/useServerData.ts';
+import { useMcpActionRowsInfiniteQuery } from '../../store/mcpActions.ts';
+import type { ActionOfAssistant } from '../../store/mcpActions.ts';
 import { changedColumnsFirst } from '../../utils/changeRequests.ts';
 import type { ChangedRow } from '../../utils/changeRequests.ts';
-import { reportChange } from '../../utils/reportChange.ts';
 import { Table, TableCell, TableHead, TableHeader } from '../common/Table.tsx';
-import { useAppDispatch } from '../../store/hooks.ts';
 
 interface ChangedValueProps extends ChangedRow {
 	column: string;
@@ -12,12 +10,10 @@ interface ChangedValueProps extends ChangedRow {
 }
 
 interface ChangeRequestRowsProps {
-	loadRows: (offset: number) => Promise<ChangedRow[]>;
+	action: ActionOfAssistant;
 	total: number;
 	generated: string[];
 }
-
-const FAILURE = 'Failed to load the rows';
 
 function Value({ value }: { value: unknown }) {
 	if (value === null || value === undefined) return <span className="text-fg-3">null</span>;
@@ -32,17 +28,10 @@ function ChangedValue({ before, after, column, isGenerated }: ChangedValueProps)
 	return <><span className="text-danger line-through"><Value value={before[column]} /></span> → <span className="text-success">{newValue}</span></>;
 }
 
-/** The rows a change affects, before and after, some at a time. `loadRows(offset)` gets them from the offset on. */
-export default function ChangeRequestRows({ loadRows, total, generated }: ChangeRequestRowsProps) {
-	const dispatch = useAppDispatch();
-	const loadFirst = useCallback(() => loadRows(0), [loadRows]);
-	const { data: rows, setData: setRows, isLoading } = useServerData<ChangedRow[]>(loadFirst, { initial: [], failure: FAILURE });
-	const [isLoadingMore, setIsLoadingMore] = useState(false);
-
-	const loadMore = () => dispatch(reportChange({ failure: FAILURE, setIsBusy: setIsLoadingMore }, async () => {
-		const more = await loadRows(rows.length);
-		setRows((current) => [...current, ...more]);
-	}));
+/** The rows an action changes, before and after, some at a time. */
+export default function ChangeRequestRows({ action, total, generated }: ChangeRequestRowsProps) {
+	const { data, isLoading, isFetchingNextPage: isLoadingMore, fetchNextPage } = useMcpActionRowsInfiniteQuery(action);
+	const rows = data?.pages.flat() ?? [];
 
 	if (isLoading) return <p className="text-fg-3 text-xs cursor-effect">Loading rows...</p>;
 	if (rows.length === 0) return <p className="text-danger text-xs">Couldn't load the rows.</p>;
@@ -63,7 +52,7 @@ export default function ChangeRequestRows({ loadRows, total, generated }: Change
 				</tbody>
 			</Table>
 			{rows.length < total && (
-				<button type="button" onClick={() => void loadMore()} disabled={isLoadingMore} className="text-accent text-[0.7rem] tracking-[0.1em] cursor-pointer disabled:text-fg-3">
+				<button type="button" onClick={() => void fetchNextPage()} disabled={isLoadingMore} className="text-accent text-[0.7rem] tracking-[0.1em] cursor-pointer disabled:text-fg-3">
 					{isLoadingMore ? 'LOADING...' : `SHOW MORE (${rows.length.toLocaleString()} OF ${total.toLocaleString()})`}
 				</button>
 			)}

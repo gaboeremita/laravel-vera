@@ -1,7 +1,6 @@
-import { useCallback } from 'react';
 import type { McpActions } from '../../hooks/useMcpActions.ts';
 import type { ToolCall } from '../../types/chat.ts';
-import { loadMcpActionRows, mcpActionKey, requestedMcpActions } from '../../utils/mcpActions.ts';
+import { mcpActionKey, requestedMcpActions } from '../../utils/mcpActions.ts';
 import type { McpActionRequest as ActionRequest } from '../../utils/mcpActions.ts';
 import ChangeRequestCard from '../chat/ChangeRequestCard.tsx';
 
@@ -14,14 +13,13 @@ function McpActionRequest({ id, mcpServerId, mcpActions, disabled }: ActionReque
 	const { assistantId, actions, answer, answeringKey } = mcpActions;
 	const key = mcpActionKey({ id, mcpServerId });
 	const action = actions[key];
-	const loadRows = useCallback((offset: number) => loadMcpActionRows(assistantId, { id, mcpServerId }, offset), [assistantId, id, mcpServerId]);
 
 	if (!action) return <p className="text-fg-3 text-xs cursor-effect">Loading the request...</p>;
 	if (!('status' in action)) return <p className="text-danger text-xs">{action.error}</p>;
 	return (
 		<ChangeRequestCard
 			change={action}
-			loadRows={loadRows}
+			action={{ assistantId, id, mcpServerId, version: action.version }}
 			disabled={disabled}
 			isAnswering={answeringKey === key}
 			onAnswer={(accept) => void answer({ id, mcpServerId }, accept)}

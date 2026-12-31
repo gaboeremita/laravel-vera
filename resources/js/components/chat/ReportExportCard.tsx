@@ -1,8 +1,9 @@
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { skipToken } from '@reduxjs/toolkit/query/react';
+import { useEffect, useMemo, useRef } from 'react';
 import { Download } from 'lucide-react';
-import { route } from 'ziggy-js';
-import type { ReportExport } from '../../types/chat.ts';
-import { api, readJson } from '../../utils/api.ts';
+import useReloadWhile from '../../hooks/useReloadWhile.ts';
+import { downloadUrl, useReportExportQuery, useRetryReportExportMutation } from '../../store/reportExports.ts';
+import type { ConversationOfAssistant, ReportExport } from '../../types/chat.ts';
 import { dayInWords } from '../../utils/dates.ts';
 import { fileSize } from '../../utils/fileSize.ts';
 import { reportOutline } from '../../utils/reportOutline.ts';
@@ -10,8 +11,7 @@ import ActionCard from '../common/ActionCard.tsx';
 import CollapsibleSection from '../common/CollapsibleSection.tsx';
 
 interface ReportExportCardProps {
-	assistantId: number | string;
-	conversationId: number | string;
+	conversation: ConversationOfAssistant;
 	content?: string;
 	reportExport: ReportExport;
 }
@@ -25,47 +25,18 @@ const BUTTON = 'button-primary inline-flex items-center gap-2 text-[0.7rem]';
 const BUTTON_LABELS: Partial<Record<keyof typeof STATUSES, string>> = { queued: 'PREPARING...', failed: 'RETRY' };
 
 /** The PDF of a finished report. `content` is the report's Markdown, when the chat has it loaded. */
-export default function ReportExportCard({ assistantId, conversationId, content = '', reportExport }: ReportExportCardProps) {
-	const [previousExport, setPreviousExport] = useState(reportExport);
-	const [exportState, setExportState] = useState(reportExport);
-	const [error, setError] = useState('');
-	const [isRequesting, setIsRequesting] = useState(false);
+export default function ReportExportCard({ conversation, content = '', reportExport }: ReportExportCardProps) {
+	const ofExport = { ...conversation, exportId: reportExport.id };
+	const isReady = reportExport.status === 'ready';
+	const { currentData = reportExport, error: readError, refetch } = useReportExportQuery(isReady ? skipToken : ofExport);
+	const [requestAgain, { isLoading: isRequesting, isError: hasRetryFailed }] = useRetryReportExportMutation();
 	const downloadOnReady = useRef(false);
-	const identifiers = { assistant: assistantId, conversation: conversationId };
-	const { id: exportId, status, reportMessageId } = exportState;
-	const statusUrl = status === 'queued' ? route('conversations.reportExports.show', { ...identifiers, reportExport: exportId }) : null;
-	const downloadUrl = (id: number) => route('conversations.reportExports.download', { ...identifiers, reportExport: id });
+	const current = isReady ? reportExport : currentData;
+	const { status, reportMessageId } = current;
 
-	if (reportExport !== previousExport) {
-		setPreviousExport(reportExport);
-		if (reportExport.id !== exportId || reportExport.status === 'ready') setExportState(reportExport);
-	}
+	useReloadWhile(status === 'queued', refetch);
 
-	useEffect(() => {
-		if (!statusUrl) return undefined;
-		let cancelled = false;
-		let timer: ReturnType<typeof setTimeout> | undefined;
-		const refresh = async () => {
-			try {
-				const data = await readJson<ReportExport>(await api.get(statusUrl));
-				if (cancelled) return;
-				setExportState(data);
-				setError('');
-				if (data.status === 'queued') timer = setTimeout(() => void refresh(), 3000);
-			} catch {
-				if (cancelled) return;
-				setError('Unable to check the PDF status.');
-				timer = setTimeout(() => void refresh(), 8000);
-			}
-		};
-		timer = setTimeout(() => void refresh(), 1000);
-		return () => {
-			cancelled = true;
-			clearTimeout(timer);
-		};
-	}, [statusUrl]);
-
-	const readyUrl = status === 'ready' ? downloadUrl(exportId) : null;
+	const readyUrl = status === 'ready' ? downloadUrl(ofExport) : null;
 	useEffect(() => {
 		if (readyUrl && downloadOnReady.current) {
 			downloadOnReady.current = false;
@@ -75,37 +46,29 @@ export default function ReportExportCard({ assistantId, conversationId, content 
 
 	const retry = async () => {
 		if (isRequesting) return;
-		setIsRequesting(true);
-		setError('');
 		downloadOnReady.current = true;
-		try {
-			const requestUrl = route('conversations.reportExports.retry', { ...identifiers, reportExport: exportId });
-			setExportState(await readJson<ReportExport>(await api.post(requestUrl, {})));
-		} catch {
-			downloadOnReady.current = false;
-			setError('Unable to prepare the PDF.');
-		} finally {
-			setIsRequesting(false);
-		}
+		const { error } = await requestAgain(ofExport);
+		if (error) downloadOnReady.current = false;
 	};
 
 	const isPreparing = status === 'queued' || status === 'waiting_for_report' || isRequesting;
 	const shown = isPreparing ? 'queued' : status;
+	const failure = hasRetryFailed ? 'Unable to prepare the PDF.' : readError && 'Unable to check the PDF status.';
 	const { title, sections } = useMemo(() => reportOutline(content), [content]);
 	const file = status === 'ready' && [
-		exportState.filename,
-		exportState.size !== null && fileSize(exportState.size),
-		exportState.createdAt && dayInWords(exportState.createdAt),
+		current.filename,
+		current.size !== null && fileSize(current.size),
+		current.createdAt && dayInWords(current.createdAt),
 	].filter(Boolean).join(' · ');
 
 	return (
 		<div id={reportMessageId ? `report-pdf-${reportMessageId}` : undefined}>
 			<ActionCard
 				label="REPORT PDF"
-				title={exportState.title ?? title ?? 'Report'}
+				title={current.title ?? title ?? 'Report'}
 				description={file}
 				status={STATUSES[shown]}
-				error={error || (shown === 'failed' && 'The PDF could not be created.')}
+				error={failure || (shown === 'failed' && 'The PDF could not be created.')}
 				buttons={readyUrl
 					? <a href={readyUrl} className={BUTTON}><Download size={14} aria-hidden="true" />DOWNLOAD PDF</a>
 					: (

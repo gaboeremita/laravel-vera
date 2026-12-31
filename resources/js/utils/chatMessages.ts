@@ -136,7 +136,7 @@ export function sentMessage(message: ChatMessage, { userContent, missingTerms, u
 }
 
 /** Updates the report a later PDF request selected, when that report is already loaded. */
-export function attachReportExport(messages: ChatMessage[], reportExport: ReportExport | null | undefined): ChatMessage[] {
+export function attachReportExport<Message extends Pick<ChatMessage, 'id' | 'reportExport'>>(messages: Message[], reportExport: ReportExport | null | undefined): Message[] {
 	if (!reportExport?.reportMessageId) return messages;
 	return messages.map((message) => (message.id === reportExport.reportMessageId ? { ...message, reportExport } : message));
 }

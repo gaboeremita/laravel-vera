@@ -1,6 +1,8 @@
 import { useState } from 'react';
-import type { Subagents } from '../../hooks/useSubagents.ts';
-import type { RunLimit, ToolCall } from '../../types/chat.ts';
+import useSubagents from '../../hooks/useSubagents.ts';
+import { useAnswerSubagentMutation } from '../../store/subagents.ts';
+import type { RunOfConversation } from '../../store/subagents.ts';
+import type { ConversationOfAssistant, RunLimit, ToolCall } from '../../types/chat.ts';
 import { isUnfinished, moreOf, startedRuns } from '../../utils/subagents.ts';
 import type { Subagent, SubagentAnswer, SubagentStatus } from '../../utils/subagents.ts';
 import { formatUsage } from '../../utils/usage.ts';
@@ -12,12 +14,12 @@ import ThinkingBlock from './ThinkingBlock.tsx';
 
 interface SubagentCardProps {
 	subagent: Subagent;
-	onAnswer: (choice: SubagentAnswer) => Promise<void>;
+	ofRun: RunOfConversation;
 }
 
 interface SubagentCardsProps {
 	toolCalls: ToolCall[] | null | undefined;
-	subagents: Subagents;
+	conversation: ConversationOfAssistant;
 }
 
 const STATUSES: Record<SubagentStatus, { label: string; color: string }> = {
@@ -31,18 +33,16 @@ const STATUSES: Record<SubagentStatus, { label: string; color: string }> = {
 
 const LIMITS: Record<RunLimit, string> = { steps: 'all its steps', time: 'all its time', attempts: 'all its attempts at a tool call that kept failing' };
 
-function SubagentCard({ subagent, onAnswer }: SubagentCardProps) {
+function SubagentCard({ subagent, ofRun }: SubagentCardProps) {
 	const isPaused = subagent.status === 'paused';
 	const [chosenCollapsed, setChosenCollapsed] = useState<boolean | null>(null);
-	const [isAnswering, setIsAnswering] = useState(false);
+	const [sendAnswer, { isLoading: isAnswering }] = useAnswerSubagentMutation();
 	const collapsed = chosenCollapsed ?? !isPaused;
 	const { label, color } = STATUSES[subagent.status];
 	const steps = `${subagent.stepCount} ${subagent.stepCount === 1 ? 'step' : 'steps'}`;
 
 	const answer = async (choice: SubagentAnswer) => {
-		setIsAnswering(true);
-		await onAnswer(choice);
-		setIsAnswering(false);
+		await sendAnswer({ ...ofRun, subagentId: subagent.id, answer: choice });
 		setChosenCollapsed(null);
 	};
 
@@ -75,13 +75,17 @@ function SubagentCard({ subagent, onAnswer }: SubagentCardProps) {
 	);
 }
 
-/** The subagents a message's tools started. `subagents` is what useSubagents returns. */
-export default function SubagentCards({ toolCalls, subagents }: SubagentCardsProps) {
-	const { runs, answer } = subagents;
+function SubagentRun({ ofRun }: { ofRun: RunOfConversation }) {
+	const subagents = useSubagents(ofRun);
 
-	return startedRuns(toolCalls).map((run) => (
-		<div key={run} className="space-y-2">
-			{(runs[run] ?? []).map((subagent) => <SubagentCard key={subagent.id} subagent={subagent} onAnswer={(choice) => answer(run, subagent.id, choice)} />)}
+	return (
+		<div className="space-y-2">
+			{subagents.map((subagent) => <SubagentCard key={subagent.id} subagent={subagent} ofRun={ofRun} />)}
 		</div>
-	));
+	);
+}
+
+/** The subagents a message's tools started. */
+export default function SubagentCards({ toolCalls, conversation }: SubagentCardsProps) {
+	return startedRuns(toolCalls).map((run) => <SubagentRun key={run} ofRun={{ ...conversation, run }} />);
 }

@@ -4,7 +4,6 @@ import { useNavigate, useParams } from 'react-router-dom';
 import CitedMarkdown from '../components/chat/CitedMarkdown.tsx';
 import Header from '../components/Header.tsx';
 import { SourcesContext } from '../contexts/sources.ts';
-import useSources from '../hooks/useSources.ts';
 import { useAllConversationsQuery, useTranscriptQuery } from '../store/conversationBrowser.ts';
 import { pageStatus } from '../utils/pageStatus.ts';
 import type { ConversationSummary } from '../types/chat.ts';
@@ -31,7 +30,9 @@ interface AssistantSourcesProps {
 
 /** Lets the messages inside open the sources the assistant cites. */
 function AssistantSources({ assistantId, conversationId, children }: AssistantSourcesProps) {
-	return <SourcesContext value={useSources(assistantId, conversationId)}>{children}</SourcesContext>;
+	const conversation = useMemo(() => ({ assistantId, conversationId }), [assistantId, conversationId]);
+
+	return <SourcesContext value={conversation}>{children}</SourcesContext>;
 }
 
 function Transcript({ conversationId }: { conversationId: number }) {

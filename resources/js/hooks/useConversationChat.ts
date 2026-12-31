@@ -1,20 +1,17 @@
-import { useEffect, useEffectEvent, useState } from 'react';
-import { route } from 'ziggy-js';
+import { skipToken } from '@reduxjs/toolkit/query/react';
+import { useEffect, useEffectEvent, useMemo, useState } from 'react';
 import type { PortraitType } from '../types/assistants.ts';
 import type { ChatMessage, ChatVideo, ContinuationStatus, ReportExport } from '../types/chat.ts';
 import type { ResidentAction } from '../types/world.ts';
-import { api, readJson } from '../utils/api.ts';
-import { attachReportExport, readReply, sentMessage, storedMessage } from '../utils/chatMessages.ts';
-import type { ChatReply, StoredMessage } from '../utils/chatMessages.ts';
-import { failureReason } from '../utils/reportChange.ts';
-import useConversationEvent from './useConversationEvent.ts';
-import { useAppDispatch } from '../store/hooks.ts';
+import { readReply, sentMessage, storedMessage } from '../utils/chatMessages.ts';
+import type { ChatReply } from '../utils/chatMessages.ts';
+import { useAppDispatch, useAppSelector } from '../store/hooks.ts';
+import { messagesAdded, messagesApi, olderMessagesRead, replySettled, sendMessage as postMessage, useLazyMessagePageQuery, useMessagesQuery } from '../store/messages.ts';
+import type { ResidentOfSession } from '../store/messages.ts';
 import { toastShown } from '../store/toasts.ts';
-
-interface MessagePage {
-	messages: StoredMessage[];
-	has_more: boolean;
-}
+import { messageSent } from '../store/waitingMessages.ts';
+import useConversationEvent from './useConversationEvent.ts';
+import useFreshAnswer from './useFreshAnswer.ts';
 
 interface Continuation {
 	status: ContinuationStatus;
@@ -27,20 +24,15 @@ interface SpokenReply {
 	ttsInstructions: string | null;
 }
 
-interface NewMessage {
-	content: string;
-	images?: string[];
-}
-
 interface SendOptions {
 	voiceMode?: boolean;
 	image?: string | null;
 }
 
 interface ConversationChatOptions<Reply extends ChatReply> {
-	assistantId: number | string;
-	conversationId: number | string | null | undefined;
-	sendUrl?: string | null;
+	assistantId: number;
+	conversationId: number | null;
+	resident?: ResidentOfSession;
 	getContext?: () => object;
 	portraitType: PortraitType;
 	poseNames?: string[];
@@ -50,7 +42,7 @@ interface ConversationChatOptions<Reply extends ChatReply> {
 	onReply?: (text: string, spoken: SpokenReply) => void;
 	onAction?: (action: ResidentAction, text: string) => void;
 	onResponse?: (reply: Reply) => void;
-	onLoadError: (error: unknown) => void;
+	onLoadError: () => void;
 }
 
 interface ConversationChat {
@@ -65,14 +57,9 @@ interface ConversationChat {
 	loadOlderMessages: (scrollElement: HTMLElement) => Promise<void>;
 }
 
-const MAX_ATTEMPTS = 3;
-const RETRY_AFTER_MS = 2000;
-const TIMEOUT_REASONS = ['timeout', 'execution time', '502', '504'];
+const CONTINUATION_FAILURE = 'The answer could not be finished';
 const NO_NAMES: string[] = [];
-
-const pendingIdOf = (sent: ChatMessage) => `pending-${sent.id}`;
-const isTimeout = (error: unknown) => TIMEOUT_REASONS.some((reason) => failureReason(error, '').toLowerCase().includes(reason));
-const loadPage = async (url: string) => readJson<MessagePage>(await api.get(url));
+const NOTHING_READ = { stored: [], added: [], hasMore: false };
 
 /**
  * A conversation with an assistant, in the chat page and in a world: its
@@ -80,13 +67,15 @@ const loadPage = async (url: string) => readJson<MessagePage>(await api.get(url)
  * through the callbacks: `onPose` and `onEmotion` with the expression,
  * `onReply(text, { voiceMode, ttsInstructions })` with what they say,
  * `onAction` with what they do in the world, and `onResponse` with everything
- * the server sent. A world chat passes its own `sendUrl`, and `getContext` for
- * what the server needs to know about the world at the moment of sending.
+ * the server sent. A world chat passes the `resident` it is with, and
+ * `getContext` for what the server needs to know about the world at the moment
+ * of sending. `poseNames` and `emotionNames` keep their identity between
+ * renders, because every message is read with them.
  */
 export function useConversationChat<Reply extends ChatReply = ChatReply>({
 	assistantId,
 	conversationId,
-	sendUrl = conversationId ? route('conversations.sendMessage', { assistant: assistantId, conversation: conversationId }) : null,
+	resident,
 	getContext,
 	portraitType,
 	poseNames = NO_NAMES,
@@ -99,159 +88,140 @@ export function useConversationChat<Reply extends ChatReply = ChatReply>({
 	onLoadError,
 }: ConversationChatOptions<Reply>): ConversationChat {
 	const dispatch = useAppDispatch();
-	const [messages, setMessages] = useState<ChatMessage[]>([]);
+	const conversation = conversationId === null ? null : { assistantId, conversationId };
+	const query = useMessagesQuery(conversation ?? skipToken);
+	const { currentData: { stored: storedMessages, added, hasMore } = NOTHING_READ, fulfilledTimeStamp: readAt = 0 } = query;
+	const { isLoading: isReading, hasFailed } = useFreshAnswer(query);
+	const isLoaded = !isReading && !hasFailed;
+	const waiting = useAppSelector((state) => (conversationId === null ? undefined : state.waitingMessages[conversationId]));
+	const [readOlderPage, { isFetching: isLoadingMore }] = useLazyMessagePageQuery();
+	const [readNewestPage] = useLazyMessagePageQuery();
 	const [requestedReportExport, setRequestedReportExport] = useState<ReportExport | null>(null);
-	const [isSending, setIsSending] = useState(false);
-	const [isContinuing, setIsContinuing] = useState(false);
-	const [startedAt, setStartedAt] = useState<number | null>(null);
+	const [continuedAt, setContinuedAt] = useState<number | null>(null);
 	const [hasError, setHasError] = useState(false);
-	const [hasMore, setHasMore] = useState(false);
-	const [isLoaded, setIsLoaded] = useState(false);
-	const [isLoadingMore, setIsLoadingMore] = useState(false);
-	const portrait = { portraitType, poseNames, emotionNames };
+	const portrait = useMemo(() => ({ portraitType, poseNames, emotionNames }), [portraitType, poseNames, emotionNames]);
 	const isAvatar = portraitType === 'avatar3d';
-	const isLoading = isSending || isContinuing;
-	const messagesUrl = assistantId && conversationId ? route('conversations.show', { assistant: assistantId, conversation: conversationId }) : null;
+	const startedAt = waiting?.sentAt ?? continuedAt;
+	const isLoading = startedAt !== null;
 
-	const applyVideoUpdate = (data: { video: ChatVideo }) => {
-		setMessages((current) => current.map((message) => (message.video?.id === data.video.id ? { ...message, video: data.video } : message)));
-	};
-	useConversationEvent(conversationId, '.video-generation.updated', applyVideoUpdate);
+	const stored = useMemo(() => storedMessages.map((message) => storedMessage(message, portrait)), [storedMessages, portrait]);
+	const messages = useMemo(() => {
+		if (!waiting) return [...stored, ...added];
+		const { message, sentAt } = waiting;
+		const isGeneratingImage = message.content.toLowerCase().startsWith('/create-image ');
+		const pending: ChatMessage = { id: `pending-${message.id}`, role: 'assistant', content: '', loading: true, startedAt: sentAt, generatingImage: isGeneratingImage };
+		// A conversation read after the message was sent has the server's copy of it.
+		return [...stored, ...added, ...(readAt > sentAt ? [] : [message]), pending];
+	}, [stored, added, waiting, readAt]);
 
-	// The last emotion goes on until the next one, so it is shown again; a pose is struck once, so it isn't.
-	const showLoadedMessages = useEffectEvent((data: MessagePage) => {
-		const loaded = data.messages.map((message) => storedMessage(message, portrait));
-		setMessages(loaded);
-		setHasMore(data.has_more);
-		setIsLoaded(true);
-		const lastEmotion = loaded.findLast((message) => message.role === 'assistant')?.emotion;
-		if (lastEmotion) onEmotion?.(lastEmotion);
+	useConversationEvent<{ video: ChatVideo }>(conversationId, '.video-generation.updated', ({ video }) => {
+		if (!conversation) return;
+		dispatch(messagesApi.util.updateQueryData('messages', conversation, (shown) => {
+			[...shown.stored, ...shown.added].forEach((message) => { if (message.video?.id === video.id) message.video = video; });
+		}));
 	});
 
+	// The last emotion goes on until the next one, so it is shown again; a pose is struck once, so it isn't.
+	const showLastEmotion = useEffectEvent(() => {
+		const emotion = stored.findLast((message) => message.role === 'assistant')?.emotion;
+		if (emotion) onEmotion?.(emotion);
+	});
+	useEffect(() => {
+		if (isLoaded) showLastEmotion();
+	}, [isLoaded, portraitType]);
+
+	const reportLoadError = useEffectEvent(onLoadError);
+	useEffect(() => {
+		if (hasFailed) reportLoadError();
+	}, [hasFailed]);
+
+	const showContinuation = async (afterMessageId: number | null) => {
+		if (!conversation) return;
+		const { data: newest } = await readNewestPage({ ...conversation, failure: CONTINUATION_FAILURE });
+		setHasError(!newest);
+		if (!newest) return;
+		const continued = newest.messages.filter(({ id }) => Number(id) > (afterMessageId ?? 0)).map((message) => storedMessage(message, portrait));
+		dispatch(messagesAdded(conversation, continued));
+		const { emotion, pose } = continued.at(-1) ?? {};
+		if (emotion) onEmotion?.(emotion);
+		if (pose) onPose?.(pose);
+	};
+
 	/** The assistant goes on by themself when their subagents finish, and the answer is loaded once it's written. */
-	const followContinuation = async ({ status, afterMessageId, failureReason: reason }: Continuation) => {
+	const followContinuation = async ({ status, afterMessageId, failureReason }: Continuation) => {
 		if (status === 'writing') {
-			setStartedAt(Date.now());
-			setIsContinuing(true);
+			setContinuedAt(Date.now());
 			return;
 		}
-		if (!messagesUrl) return;
-		try {
-			if (status === 'failed') throw new Error(reason ?? '');
-			const data = await loadPage(messagesUrl);
-			const added = data.messages.filter(({ id }) => Number(id) > (afterMessageId ?? 0)).map((message) => storedMessage(message, portrait));
-			setMessages((current) => [...current.filter(({ id }) => !added.some((message) => message.id === id)), ...added]);
-			const { emotion, pose } = added.at(-1) ?? {};
-			if (emotion) onEmotion?.(emotion);
-			if (pose) onPose?.(pose);
-			setHasError(false);
-		} catch (error) {
+		if (status === 'done') {
+			await showContinuation(afterMessageId);
+		} else {
 			setHasError(true);
-			dispatch(toastShown(failureReason(error, 'The answer could not be finished'), 'error'));
-		} finally {
-			setIsContinuing(false);
+			dispatch(toastShown(failureReason || CONTINUATION_FAILURE));
 		}
+		setContinuedAt(null);
 	};
-	useConversationEvent(conversationId, '.conversation.continued', (data: Continuation) => void followContinuation(data));
-
-	const reportLoadError = useEffectEvent((error: unknown) => onLoadError(error));
-
-	useEffect(() => {
-		if (!messagesUrl) return undefined;
-		let cancelled = false;
-		const load = async () => {
-			try {
-				const data = await loadPage(messagesUrl);
-				if (!cancelled) showLoadedMessages(data);
-			} catch (error) {
-				if (!cancelled) reportLoadError(error);
-			}
-		};
-		void load();
-		return () => {
-			cancelled = true;
-		};
-	}, [messagesUrl, portraitType]);
+	useConversationEvent<Continuation>(conversationId, '.conversation.continued', (continuation) => void followContinuation(continuation));
 
 	const loadOlderMessages = async (scrollElement: HTMLElement) => {
-		const [oldest] = messages;
-		if (isLoadingMore || !hasMore || !oldest || !messagesUrl) return;
-		setIsLoadingMore(true);
+		const [oldest] = storedMessages;
+		if (!conversation || !isLoaded || isLoadingMore || !hasMore || !oldest) return;
 		const previousScrollHeight = scrollElement.scrollHeight;
-		try {
-			const data = await loadPage(`${messagesUrl}?before=${oldest.id}`);
-			setMessages((current) => [...data.messages.map((message) => storedMessage(message, portrait)), ...current]);
-			setHasMore(data.has_more);
-			requestAnimationFrame(() => { scrollElement.scrollTop = scrollElement.scrollHeight - previousScrollHeight; });
-		} catch {
-			dispatch(toastShown('Failed to load older messages', 'error'));
-		} finally {
-			setIsLoadingMore(false);
-		}
+		const { data: older } = await readOlderPage({ ...conversation, before: oldest.id, failure: 'Failed to load older messages' });
+		if (!older) return;
+		dispatch(olderMessagesRead(conversation, older));
+		requestAnimationFrame(() => { scrollElement.scrollTop = scrollElement.scrollHeight - previousScrollHeight; });
 	};
 
-	/** Posts a message, again when the server takes too long to answer. Every attempt has the same id, so the server answers it once. */
-	const post = async (url: string, message: NewMessage, voiceMode: boolean) => {
-		const requestId = crypto.randomUUID();
-		for (let attempt = 1; ; attempt++) {
-			try {
-				return await readJson<Reply>(await api.post(url, { requestId, message, ...(voiceMode && { voice_mode: true }), ...getContext?.() }));
-			} catch (error) {
-				setHasError(true);
-				if (!isTimeout(error) || attempt === MAX_ATTEMPTS) throw error;
-				dispatch(toastShown(`Signal interference. Retrying... (${attempt}/${MAX_ATTEMPTS})`, 'error'));
-				await new Promise((resolve) => { setTimeout(resolve, RETRY_AFTER_MS); });
-			}
-		}
-	};
-
-	/** Puts the sent message as it was kept, and what came back, in the place of the one that was waiting. */
-	const settle = (sent: ChatMessage, settled: ChatMessage[], reportExport?: ReportExport | null) => setMessages((current) => attachReportExport([
-		...current.filter(({ id }) => id !== sent.id && id !== pendingIdOf(sent)), ...settled,
-	], reportExport));
-
-	const showReply = (data: Reply, sent: ChatMessage, voiceMode: boolean) => {
-		const { creatorMode } = data;
+	/** The messages a reply adds to the chat, after the sent one as it was kept. What the assistant does with it goes to the callbacks. */
+	const showReply = (data: Reply, voiceMode: boolean) => {
+		const { creatorMode, content, audioError, action, tts_instructions: ttsInstructions } = data;
 		if (creatorMode?.notice) dispatch(toastShown(creatorMode.notice, creatorMode.active ? 'success' : 'error'));
-
-		const kept = sentMessage(sent, data);
-		const selectedExport = data.reportExport?.reportMessageId && data.reportExport.reportMessageId !== data.assistantMessageId ? data.reportExport : null;
-		setRequestedReportExport(selectedExport);
-		if (data.content === null) {
-			settle(sent, data.userContent ? [kept] : [], selectedExport);
+		if (content === null) {
 			onResponse?.(data);
-			return;
+			return [];
 		}
 
 		const reply = readReply(data, portrait, `temp-${Date.now()}`);
 		if (!isAvatar) onEmotion?.(reply.emotion);
 		else if (reply.pose) onPose?.(reply.pose);
-		if (data.audioError) dispatch(toastShown(data.audioError, 'error'));
+		if (audioError) dispatch(toastShown(audioError));
 		setHasError(false);
-		settle(sent, [kept, ...reply.messages], selectedExport);
-		onReply?.(reply.text, { voiceMode, ttsInstructions: data.tts_instructions ?? null });
-		if (data.action) onAction?.(data.action, reply.text);
+		onReply?.(reply.text, { voiceMode, ttsInstructions });
+		if (action) onAction?.(action, reply.text);
 		onResponse?.(data);
+		return reply.messages;
 	};
 
 	const sendMessage = async (text: string, { voiceMode = false, image = null }: SendOptions = {}) => {
 		const content = text.trim();
-		if ((!content && !image) || !isLoaded || isLoading || !sendUrl) return;
+		if (!conversation || (!content && !image) || !isLoaded || isLoading) return;
 		const sentAt = Date.now();
 		const sent: ChatMessage = { id: `temp-${sentAt}`, role: 'user', content, image };
-		const isGeneratingImage = content.toLowerCase().startsWith('/create-image ');
-		setMessages((current) => [...current, sent, { id: pendingIdOf(sent), role: 'assistant', content: '', loading: true, startedAt: sentAt, generatingImage: isGeneratingImage }]);
-		setStartedAt(sentAt);
-		setIsSending(true);
-		try {
-			// The server reads the earlier messages from storage, so only the new one is sent.
-			showReply(await post(sendUrl, { content, ...(image && { images: [image.replace(/^data:image\/[^;]+;base64,/, '')] }) }, voiceMode), sent, voiceMode);
-		} catch (error) {
-			dispatch(toastShown(failureReason(error, 'Connection to The Bridge failed'), 'error'));
-			settle(sent, [sent]);
-		} finally {
-			setIsSending(false);
+		dispatch(messageSent({ conversationId: conversation.conversationId, message: sent, sentAt }));
+		// The server reads the earlier messages from storage, so only the new one is sent.
+		const data = await dispatch(postMessage({
+			...conversation,
+			message: { content, ...(image && { images: [image.replace(/^data:image\/[^;]+;base64,/, '')] }) },
+			voiceMode,
+			resident,
+			context: getContext?.(),
+		}));
+		if (!data) {
+			setHasError(true);
+			await dispatch(replySettled(conversation, { sentAt, added: [sent] }));
+			return;
 		}
+
+		const { reportExport = null } = data;
+		const selectedExport = reportExport?.reportMessageId && reportExport.reportMessageId !== data.assistantMessageId ? reportExport : null;
+		setRequestedReportExport(selectedExport);
+		const isKept = data.content !== null || !!data.userContent;
+		await dispatch(replySettled(conversation, {
+			sentAt,
+			added: [...(isKept ? [sentMessage(sent, data)] : []), ...showReply(data as Reply, voiceMode)],
+			reportExport: selectedExport,
+		}));
 	};
 
 	return { messages, requestedReportExport, isLoaded, isLoading, startedAt, hasError, isLoadingMore, sendMessage, loadOlderMessages };

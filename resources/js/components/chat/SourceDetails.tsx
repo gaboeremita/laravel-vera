@@ -1,6 +1,6 @@
-import { useCallback } from 'react';
-import type { ProgramRequest, Source, Sources } from '../../contexts/sources.ts';
-import useServerData from '../../hooks/useServerData.ts';
+import { useSourceQuery } from '../../store/sources.ts';
+import type { ProgramRequest } from '../../store/sources.ts';
+import type { ConversationOfAssistant } from '../../types/chat.ts';
 import { inWords } from '../../utils/readable.ts';
 import Readable, { DataTable, Part } from '../common/Readable.tsx';
 
@@ -16,11 +16,9 @@ function ProgramRequests({ requests }: { requests: ProgramRequest[] }) {
 	return <div className="max-h-80 overflow-y-auto custom-scrollbar"><DataTable columns={['Asked', 'With', 'Got']} rows={rows} /></div>;
 }
 
-/** What the assistant was given under an id, as they read it then. `sources` is what SourcesContext holds. */
-export default function SourceDetails({ sources, sourceId }: { sources: Sources; sourceId: string }) {
-	const { loadSource } = sources;
-	const load = useCallback(() => loadSource(sourceId), [loadSource, sourceId]);
-	const { data: source, isLoading } = useServerData<Source | null | undefined>(load, { initial: undefined, failure: 'Could not open the source' });
+/** What the assistant was given under an id in a conversation, as they read it then. */
+export default function SourceDetails({ conversation, sourceId }: { conversation: ConversationOfAssistant; sourceId: string }) {
+	const { data: source, isLoading } = useSourceQuery({ ...conversation, sourceId });
 
 	if (isLoading) return <p className="text-fg-3">Loading…</p>;
 	if (source === null) return <p className="text-danger">Source not found.</p>;
