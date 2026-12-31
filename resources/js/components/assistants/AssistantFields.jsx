@@ -29,8 +29,10 @@ const loadArchives = async () => readJson(await api.get(route('archives.index'))
 export default function AssistantFields({ details, onChange, isNpc, isNew, modelVoice, onModelVoiceChange, promptSections, assistantId = null, connectedMcpServerIds = NOT_CONNECTED, addToast }) {
 	const { data: archives } = useServerData(loadArchives, { initial: [], failure: 'Failed to load the archives', addToast });
 	const isNewNpc = isNpc && isNew;
-	const showSubagentModel = details.mode === 'agent' && details.tools?.includes('start_subagents') === true;
-	const aiProviders = useAiProviders(addToast, isNpc || showSubagentModel);
+	const hasAgentTool = (name) => details.mode === 'agent' && details.tools?.includes(name) === true;
+	const showSubagentModel = hasAgentTool('start_subagents');
+	const showReviewerModel = hasAgentTool('request_review');
+	const aiProviders = useAiProviders(addToast, isNpc || showSubagentModel || showReviewerModel);
 	const set = (field) => (value) => onChange({ [field]: value });
 
 	return (
@@ -66,12 +68,24 @@ export default function AssistantFields({ details, onChange, isNpc, isNew, model
 			{showSubagentModel && (
 				<ModelSelect
 					label="Model for subagents"
-					hint="(every subagent runs on it, and the reviewer runs on the assistant's own model)"
+					hint="(every subagent runs on it)"
 					emptyLabel="— The assistant's own model —"
 					providers={aiProviders}
 					requiresTools
 					value={modelVoice.subagentsModelId}
 					onChange={(subagentsModelId) => onModelVoiceChange({ subagentsModelId })}
+				/>
+			)}
+
+			{showReviewerModel && (
+				<ModelSelect
+					label="Model for the reviewer"
+					hint="(it checks full reports, and other answers when you ask)"
+					emptyLabel="— The assistant's own model —"
+					providers={aiProviders}
+					requiresTools
+					value={modelVoice.reviewerModelId}
+					onChange={(reviewerModelId) => onModelVoiceChange({ reviewerModelId })}
 				/>
 			)}
 

@@ -15,7 +15,7 @@ class RequestReviewTool extends SubagentTool
 
     /**
      * @param  Message  $question  the user's message being answered
-     * @param  AiModel  $aiModel  the assistant's own model
+     * @param  AiModel  $aiModel  the model the reviewer runs on
      */
     public function __construct(
         private readonly StartSubagents $startSubagents,

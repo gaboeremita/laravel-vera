@@ -20,7 +20,7 @@ import { hasConnectionWithoutRoles, syncMcpConnections } from '../utils/mcpConne
 import { modelVoiceSettings } from '../utils/modelVoiceSettings.js';
 import { pageStatus } from '../utils/pageStatus.js';
 
-const DEFAULT_MODEL_VOICE = { aiModelId: null, subagentsModelId: null, imageGenModelId: null, ttsModelId: null, ttsVoice: null };
+const DEFAULT_MODEL_VOICE = { aiModelId: null, subagentsModelId: null, reviewerModelId: null, imageGenModelId: null, ttsModelId: null, ttsVoice: null };
 
 export default function CreateAssistantPage({ kind = 'assistant' }) {
 	const navigate = useNavigate();
@@ -75,8 +75,8 @@ export default function CreateAssistantPage({ kind = 'assistant' }) {
 
 	/** What a new one gets with requests of its own, once it exists. */
 	const finishCreating = async (assistant) => {
-		const { subagentsModelId } = modelVoice;
-		if (isNpc || subagentsModelId) await ensureOk(await api.put(route('settings.update', { assistant }), modelVoiceSettings(isNpc ? modelVoice : { subagentsModelId })));
+		const { subagentsModelId, reviewerModelId } = modelVoice;
+		if (isNpc || subagentsModelId || reviewerModelId) await ensureOk(await api.put(route('settings.update', { assistant }), modelVoiceSettings(isNpc ? modelVoice : { subagentsModelId, reviewerModelId })));
 		if (!isNpc && hasAvatar && modelFile) await ensureOk(await api.postForm(route('assistants.vrm.store', { assistant }), toFormData({ vrm: modelFile })));
 	};
 
@@ -101,7 +101,7 @@ export default function CreateAssistantPage({ kind = 'assistant' }) {
 			await finishCreating(created.id);
 			addToast(`${kindName} created`, 'success');
 		} catch (error) {
-			const unsaved = isNpc ? 'its model and voice could not be saved' : 'its model for subagents or its model file could not be saved';
+			const unsaved = isNpc ? 'its model and voice could not be saved' : 'its models for subagents and the reviewer or its model file could not be saved';
 			addToast(`${kindName} created, but ${unsaved}${error.message ? ` (${error.message})` : ''}. Set them on the edit screen.`, 'error');
 		}
 		if (hasBrandingChanges(branding)) {

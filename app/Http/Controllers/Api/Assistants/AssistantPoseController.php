@@ -83,13 +83,6 @@ class AssistantPoseController extends Controller
         return response()->json(['message' => 'Pose deleted']);
     }
 
-    /**
-     * Updates (creating first if it doesn't exist yet) the assistant's
-     * default pose for a posture — a name-locked, undeletable pose always
-     * named "default", mirroring how the image-mode "default" emotion works.
-     * Left unconfigured (no blendshapes, no animation), the avatar simply
-     * falls back to its existing hardcoded idle/neutral state.
-     */
     public function updateDefault(Request $request, AssistantUser $assistantUser): JsonResponse
     {
         $assistantUser->assistant->ensureTakesPoses();

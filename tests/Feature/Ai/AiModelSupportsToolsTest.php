@@ -65,3 +65,17 @@ test('an agent-mode assistant refuses a model without tool calling', function ()
 
     expect(Settings::count())->toBe(0);
 });
+
+test('subagents and the reviewer refuse a model without tool calling', function (string $setting, string $message) {
+    $assistantUser = AssistantUser::factory()->for(Assistant::factory()->state(['mode' => 'agent']))->create();
+    $model = AiModel::factory()->for(AiProvider::factory()->for($assistantUser->user), 'provider')->create(['supports_tools' => false]);
+
+    $this->actingAs($assistantUser->user)->putJson(route('settings.update', ['assistant' => $assistantUser->assistant_id]), [
+        $setting => $model->id,
+    ])->assertUnprocessable()->assertJsonPath('message', $message);
+
+    expect(Settings::count())->toBe(0);
+})->with([
+    'subagents' => ['subagents_model_id', 'Subagents require a model that supports tool-calling.'],
+    'reviewer' => ['reviewer_model_id', 'The reviewer requires a model that supports tool-calling.'],
+]);

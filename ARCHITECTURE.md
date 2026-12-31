@@ -870,7 +870,7 @@ The container shares the kernel of the machine that runs Docker. A public server
 
 - **Pause.** A subagent that reaches its step limit or its deadline takes the status `paused`. It keeps its messages, and its reply so far as its findings. `SubagentPaused` tells the user on any page. `ResumeSubagent` queues it again with the same messages, `AGENT_EXTRA_STEPS` (25) more when it ran out of steps, and its whole time again. Finishing it hands over what it has, which `FindingsPrompt` marks as incomplete. The run waits while one is paused.
 - **End.** After each round the assistant can start more subagents, answer or ask for the review. `AGENT_MAX_SUBAGENTS` (25) is the most for one message of the user, over all its rounds. The question gets one review, and the assistant can still start subagents for what it found missing.
-- **Model.** Subagents run on `subagents_model_id`, from the user's settings for the assistant, or on the model of the turn when it is empty. The review runs on the model of the turn.
+- **Model.** Subagents run on `subagents_model_id` and the review on `reviewer_model_id`, both from the user's settings for the assistant. Each uses the model of the turn when its setting is empty.
 - **Overlaps.** `ConversationTurnLock` makes the continuation wait for the user's turn, and refuses a message of the user while the continuation is being written.
 - **Failures.** A subagent that fails keeps its error, and the others go on. The findings name what failed or was stopped. A stopped one ends before its next tool call, and when all were stopped the assistant doesn't continue.
 - **Charts.** `show_chart` also finds the tables that the subagents of the conversation received.
