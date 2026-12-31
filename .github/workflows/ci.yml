@@ -81,11 +81,14 @@ jobs:
       - name: ESLint
         run: npm run lint
 
+      - name: TypeScript
+        run: npm run typecheck
+
       - name: Node unit tests
-        run: node --test 'tests/Unit/**/*.test.js'
+        run: node --test 'tests/Unit/**/*.test.ts'
 
       - name: Build the frontend
         run: npm run build
 
       - name: Print a report to PDF in Chrome
-        run: node --test 'tests/Feature/**/*.test.js'
+        run: node --test 'tests/Feature/**/*.test.ts'

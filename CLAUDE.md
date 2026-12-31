@@ -187,7 +187,7 @@ This project has domain-specific skills available in `**/skills/**`. You MUST ac
 ## Linting and Test Verification Cadence
 
 - Check only what you create or modify, right after changing it:
-  - Tests: run every test file you add or change, on its own (`php artisan test --compact tests/Feature/SomeTest.php` or `--filter`, `node --test tests/Unit/Some.test.js`). Writing a test and leaving it unrun is not allowed.
+  - Tests: run every test file you add or change, on its own (`php artisan test --compact tests/Feature/SomeTest.php` or `--filter`, `node --test tests/Unit/Some.test.ts`). Writing a test and leaving it unrun is not allowed.
   - PHP style: `vendor/bin/pint --dirty --format agent`, or Pint on the specific files you changed.
   - Frontend lint: `npx eslint <files you changed>`.
   - Syntax: `php -l` or `node --check` on a file you just edited.

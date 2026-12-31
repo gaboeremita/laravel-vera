@@ -28,7 +28,7 @@ Added sections:
 
 ### I. Lint-Enforced Code Style
 PHP code MUST pass `vendor/bin/pint --test` with zero errors. Frontend
-JavaScript/JSX code MUST pass `npm run lint` (ESLint) with zero errors. A
+TypeScript code MUST pass `npm run lint` (ESLint) with zero errors. A
 change is not complete until both hold, regardless of whether the change
 itself touched styling.
 
@@ -114,9 +114,9 @@ exposed via context or props) gets flagged even when invoked correctly.
 **Rationale**: `eslint-plugin-react-hooks` v7's compiler-derived rules
 (`set-state-in-effect`, `purity`) reject this codebase's previous idioms for
 both cases, and neither failure mode is obvious from the error message
-alone — both took real debugging effort to work out (see `Portrait.jsx`,
-`VoiceModelAccordion.jsx`, and `AgentProgressIndicator.jsx` for the
-render-time-derivation pattern; `useServerData.js` for the
+alone — both took real debugging effort to work out (see `Portrait.tsx`,
+`VoiceModelAccordion.tsx`, and `AgentProgressIndicator.jsx` for the
+render-time-derivation pattern; `useServerData.ts` for the
 effect-local-closure requirement). Writing it down here means it
 gets applied going forward instead of re-discovered by trial and error.
 
