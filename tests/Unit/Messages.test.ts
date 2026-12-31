@@ -57,6 +57,7 @@ test('a message is sent again with the same id when the server takes too long', 
 	mock.method(console, 'error', () => {});
 	server.mock.resetCalls();
 	server.mock.mockImplementation(() => respond({ message: 'Maximum execution time exceeded' }, 500));
+	server.mock.mockImplementationOnce(() => Promise.resolve(new Response('<h1>504 Gateway Time-out</h1>', { status: 504 })));
 
 	const sent = store.dispatch(sendMessage({ ...conversation, message: { content: 'Hello' }, voiceMode: false }));
 	while (server.mock.callCount() < 3) {

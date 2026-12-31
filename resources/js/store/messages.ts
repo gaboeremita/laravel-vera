@@ -47,7 +47,12 @@ const MAX_ATTEMPTS = 3;
 const RETRY_AFTER_MS = 2000;
 const TIMEOUT_REASONS = ['timeout', 'execution time', '502', '504'];
 
-const isTimeout = ({ message }: ServerError) => TIMEOUT_REASONS.some((reason) => message.toLowerCase().includes(reason));
+const TIMEOUT_STATUSES = [502, 504];
+
+/** Whether the server took too long. A proxy that gave up on it answers with a status and no reason. */
+const isTimeout = ({ status, message }: ServerError) => (message === ''
+	? status !== null && TIMEOUT_STATUSES.includes(status)
+	: TIMEOUT_REASONS.some((reason) => message.toLowerCase().includes(reason)));
 
 const messagesUrl = ({ assistantId, conversationId, before }: ConversationOfAssistant & Pick<PageOfConversation, 'before'>) => route('conversations.show', { assistant: assistantId, conversation: conversationId, before });
 

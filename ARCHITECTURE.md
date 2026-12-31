@@ -348,7 +348,7 @@ The web chat shows the assistant's thinking and reply while the model writes the
 10. The hook reads the emotion or pose tag, updates the portrait and shows the text.
 ```
 
-When a request fails and the error text contains `timeout`, `execution time`, `502` or `504`, the hook sends it again with the same `requestId`, up to three attempts in all. `ChatRequestReplies` runs each request once: a repeated one waits for the reply that is being written or gets the one already given. When the first attempt failed, the turn runs again with the copy of the message it saved, which `messages.request_id` finds.
+When a request fails and the error text contains `timeout`, `execution time`, `502` or `504`, or a proxy answers 502 or 504 without a reason, `sendMessage` in `store/messages.ts` sends it again with the same `requestId`, up to three attempts in all. `ChatRequestReplies` runs each request once: a repeated one waits for the reply that is being written or gets the one already given. When the first attempt failed, the turn runs again with the copy of the message it saved, which `messages.request_id` finds.
 
 ---
 
