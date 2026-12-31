@@ -6,6 +6,7 @@ import BrandingFields from '../components/assistants/BrandingFields.jsx';
 import EmotionSections from '../components/assistants/EmotionSections.jsx';
 import PosturePoseSections from '../components/assistants/PosturePoseSections.jsx';
 import { SaveButton } from '../components/common/FormButtons.jsx';
+import FormSection from '../components/common/FormSection.jsx';
 import Header from '../components/Header.jsx';
 import PromptTreeEditor from '../components/prompts/PromptTreeEditor.jsx';
 import { useStagedEmotions } from '../hooks/useAssistantEmotions.js';
@@ -127,19 +128,17 @@ export default function CreateAssistantPage({ kind = 'assistant' }) {
 				<span className="text-fg-2 text-sm tracking-[0.05em]">New {kindName}</span>
 			</Header>
 
-			<div className="flex-1 overflow-y-auto p-5 custom-scrollbar space-y-6">
-				<div className="space-y-4">
-					<AssistantFields
-						details={details}
-						onChange={changeDetails}
-						isNpc={isNpc}
-						isNew
-						modelVoice={modelVoice}
-						onModelVoiceChange={(changes) => setModelVoice((current) => ({ ...current, ...changes }))}
-						promptSections={promptTree.sections}
-						addToast={addToast}
-					/>
-
+			<div className="flex-1 overflow-y-auto p-5 custom-scrollbar space-y-8">
+				<AssistantFields
+					details={details}
+					onChange={changeDetails}
+					isNpc={isNpc}
+					isNew
+					modelVoice={modelVoice}
+					onModelVoiceChange={(changes) => setModelVoice((current) => ({ ...current, ...changes }))}
+					promptSections={promptTree.sections}
+					addToast={addToast}
+				>
 					{hasAvatar && (
 						<label className="block space-y-1">
 							<span className={FIELD_LABEL}>
@@ -154,22 +153,16 @@ export default function CreateAssistantPage({ kind = 'assistant' }) {
 							/>
 						</label>
 					)}
-				</div>
+					{!hasAvatar && <EmotionSections library={emotions} />}
+					{hasAvatar && bringsItsPoses && <p className="text-fg-3 text-xs">Its poses are the animation clips in its model file, one per clip, named after the clip.</p>}
+					{hasAvatar && !bringsItsPoses && <PosturePoseSections library={poses} />}
+				</AssistantFields>
 
-				{!isNpc && (
-					<>
-						<div className="border-t border-line-1" />
-						<BrandingFields branding={branding} onChange={setBranding} />
-					</>
-				)}
+				{!isNpc && <BrandingFields branding={branding} onChange={setBranding} />}
 
-				<div className="border-t border-line-1" />
-				{!hasAvatar && <EmotionSections library={emotions} />}
-				{hasAvatar && bringsItsPoses && <p className="text-fg-3 text-xs">Its poses are the animation clips in its model file, one per clip, named after the clip.</p>}
-				{hasAvatar && !bringsItsPoses && <PosturePoseSections library={poses} />}
-
-				<div className="border-t border-line-1" />
-				<PromptTreeEditor promptTree={promptTree} jsonRows={12} heading={<p className={FIELD_LABEL}>Prompt</p>} />
+				<FormSection title="Prompt">
+					<PromptTreeEditor promptTree={promptTree} jsonRows={12} />
+				</FormSection>
 
 				<div className="flex justify-end pt-2 pb-4">
 					<SaveButton onClick={create} disabled={isSaving} className="px-6">{isSaving ? 'CREATING...' : `CREATE ${isNpc ? 'NPC' : 'ASSISTANT'}`}</SaveButton>

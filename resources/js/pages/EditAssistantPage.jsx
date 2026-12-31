@@ -6,6 +6,7 @@ import AssistantModelFiles from '../components/assistants/AssistantModelFiles.js
 import EmotionSections from '../components/assistants/EmotionSections.jsx';
 import PosturePoseSections from '../components/assistants/PosturePoseSections.jsx';
 import { SaveButton } from '../components/common/FormButtons.jsx';
+import FormSection from '../components/common/FormSection.jsx';
 import CheckboxField from '../components/common/fields/CheckboxField.jsx';
 import Header from '../components/Header.jsx';
 import PromptTreeEditor from '../components/prompts/PromptTreeEditor.jsx';
@@ -71,54 +72,49 @@ function EditForm({ assistant, savedModelVoice, savedMcpConnections, prompt, isN
 		<>
 			<Header
 				status={pageStatus({ isSaving })}
+				actions={<SaveButton onClick={save} disabled={isSaving} className="px-6">{isSaving ? 'SAVING...' : 'SAVE'}</SaveButton>}
+				align="center"
 				onBack={onBack}
 			>
 				<span className="text-fg-2 text-sm tracking-[0.05em]">Edit — {details.name}</span>
 			</Header>
 
-			<div className="flex-1 overflow-y-auto p-5 custom-scrollbar space-y-6">
-				<div className="space-y-4">
-					<AssistantFields
-						details={details}
-						onChange={changeDetails}
-						isNpc={isNpc}
-						isNew={false}
-						modelVoice={modelVoice}
-						onModelVoiceChange={saveModelVoice}
-						promptSections={prompt.promptTree.sections}
-						assistantId={assistant.id}
-						connectedMcpServerIds={connectedMcpServerIds}
-						addToast={addToast}
-					/>
-
+			<div className="flex-1 overflow-y-auto p-5 custom-scrollbar space-y-8">
+				<AssistantFields
+					details={details}
+					onChange={changeDetails}
+					isNpc={isNpc}
+					isNew={false}
+					modelVoice={modelVoice}
+					onModelVoiceChange={saveModelVoice}
+					promptSections={prompt.promptTree.sections}
+					assistantId={assistant.id}
+					connectedMcpServerIds={connectedMcpServerIds}
+					addToast={addToast}
+				>
 					<div hidden={!hasAvatar} className="space-y-4">
 						<CheckboxField label="Hovers" checked={details.hovers} onChange={(hovers) => changeDetails({ hovers })} />
 						<CheckboxField label="Shimmers" checked={details.shimmers} onChange={(shimmers) => changeDetails({ shimmers })} />
 						<AssistantModelFiles assistant={assistant} onModelUploaded={async () => { if (bringsItsPoses) await poses.reload(); }} addToast={addToast} />
 					</div>
+					{!hasAvatar && <EmotionSections library={emotions} />}
+					{hasAvatar && bringsItsPoses && (
+						<div className="space-y-2">
+							<p className={FIELD_LABEL}>Poses</p>
+							<p className="text-fg-3 text-xs">Its poses are the animation clips in its model file, one per clip, named after the clip. Upload a new model to change them.</p>
+							<p className="text-accent text-sm">{poses.poses.map((pose) => pose.name).join(', ') || 'None'}</p>
+						</div>
+					)}
+					{hasAvatar && !bringsItsPoses && <PosturePoseSections library={poses} />}
+				</AssistantFields>
 
-					<div className="flex justify-end">
-						<SaveButton onClick={save} disabled={isSaving} className="px-6">{isSaving ? 'SAVING...' : 'SAVE'}</SaveButton>
-					</div>
-				</div>
-
-				<div className="border-t border-line-1" />
-				{!hasAvatar && <EmotionSections library={emotions} />}
-				{hasAvatar && bringsItsPoses && (
-					<div className="space-y-2">
-						<p className={FIELD_LABEL}>Poses</p>
-						<p className="text-fg-3 text-xs">Its poses are the animation clips in its model file, one per clip, named after the clip. Upload a new model to change them.</p>
-						<p className="text-accent text-sm">{poses.poses.map((pose) => pose.name).join(', ') || 'None'}</p>
-					</div>
-				)}
-				{hasAvatar && !bringsItsPoses && <PosturePoseSections library={poses} />}
-
-				<div className="border-t border-line-1" />
-				{prompt.failedToLoad ? (
-					<p className="text-danger text-sm">The prompt couldn't be loaded. Reload the page to try again.</p>
-				) : (
-					<PromptTreeEditor promptTree={prompt.promptTree} jsonRows={20} heading={<p className={FIELD_LABEL}>Prompt</p>} />
-				)}
+				<FormSection title="Prompt">
+					{prompt.failedToLoad ? (
+						<p className="text-danger text-sm">The prompt couldn't be loaded. Reload the page to try again.</p>
+					) : (
+						<PromptTreeEditor promptTree={prompt.promptTree} jsonRows={20} />
+					)}
+				</FormSection>
 			</div>
 		</>
 	);

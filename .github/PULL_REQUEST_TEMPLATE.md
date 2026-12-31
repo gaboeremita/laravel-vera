@@ -15,7 +15,6 @@
 <!-- How was this tested? -->
 
 - [ ] Tests added / updated
-- [ ] Manually verified
 
 ## Related issues
 

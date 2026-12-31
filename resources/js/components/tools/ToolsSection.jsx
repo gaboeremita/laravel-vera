@@ -3,7 +3,6 @@ import useLoadCache from '../../hooks/useLoadCache.js';
 import useMcpServerTools from '../../hooks/useMcpServerTools.js';
 import useServerData from '../../hooks/useServerData.js';
 import { api, readJson } from '../../utils/api.js';
-import { FIELD_LABEL } from '../../utils/formFieldStyles.js';
 import { NOT_WANTED } from '../../utils/mcpConnections.js';
 import { loadToolGroups, pickedFromServer, startingToolNames, toolsIn, withPickedTools } from '../../utils/tools.js';
 import McpServerRoleChecklist from '../mcp/McpServerRoleChecklist.jsx';
@@ -92,7 +91,6 @@ export default function ToolsSection({ details, onChange, isNpc, assistantId = n
 
 	return (
 		<div className="space-y-2">
-			<p className={FIELD_LABEL}>Tools</p>
 			{isLoading ? <p className="text-fg-3 text-xs cursor-effect">Loading tools...</p> : allGroups.length > 0 && (
 				<>
 					<ToolGroupCheckbox label="All tools" tools={groups.flatMap(toolsIn)} isPicked={isPicked} onPick={pick} />
