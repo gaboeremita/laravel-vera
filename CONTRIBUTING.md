@@ -29,7 +29,10 @@ CI runs these checks on every pull request:
 vendor/bin/pint --test
 php artisan test --compact
 npm run lint
-node --test 'tests/Unit/**/*.test.js'
+npm run typecheck
+node --test 'tests/Unit/**/*.test.ts'
+npm run build
+node --test 'tests/Feature/**/*.test.ts'
 ```
 
 ## Code Conventions
@@ -55,9 +58,10 @@ node --test 'tests/Unit/**/*.test.js'
 
 - ESLint checks the code: `npm run lint`.
 - Components live in `resources/js/components/`. Check for an existing one before writing a new one.
-- Pages live in `resources/js/pages/`. Each page maps to a route in `app.jsx`.
+- Pages live in `resources/js/pages/`. Each page maps to a route in `app.tsx`.
 - Hooks live in `resources/js/hooks/`. They hold the state and API calls that pages and components use.
-- Use `resources/js/utils/api.js` for all API calls. It sends the CSRF token and the session cookie.
+- The Redux store lives in `resources/js/store/`. `.ai/rules/redux.md` says what belongs in it.
+- Use `resources/js/utils/api.ts` for all API calls. It sends the CSRF token and the session cookie.
 
 ## Where Code Goes
 
@@ -117,16 +121,16 @@ php artisan make:test --pest --unit SomeUnitTest
 
 1. Create a class in `app/Services/LlmProviders/` that implements `App\Contracts\LlmProvider`. Send its requests with `LlmRequest`, and use `StreamsToListener` with an `App\Contracts\AnswerBuilder` of its own to stream its answers.
 2. Add a case to `app/Enums/AiProviderFormat.php` and map it to the class in `providerClass()`.
-3. Add the format to `ai.formats` in `resources/js/components/ai/providerTypes.js`, which lists the options of the form.
+3. Add the format to `ai.formats` in `resources/js/components/ai/providerTypes.ts`, which lists the options of the form.
 
-Image, video and voice providers work the same way, each with its own contract, enum and entry in `providerTypes.js`.
+Image, video and voice providers work the same way, each with its own contract, enum and entry in `providerTypes.ts`.
 
 ## Adding a New Theme
 
 1. Create `resources/css/themes/<name>.css` and declare the same CSS custom properties as the existing themes under `[data-theme="<name>"]`.
 2. Import it in `resources/css/styles.css`.
 3. Add a case to `app/Enums/Theme.php`.
-4. Add it to the theme list in `resources/js/components/world/regions/RegionForm.jsx`, so regions can use it.
+4. Add it to the theme list in `resources/js/components/world/regions/RegionForm.tsx`, so regions can use it.
 
 The Settings page reads its list from the enum.
 

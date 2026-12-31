@@ -16,7 +16,7 @@
         <!-- Styles / Scripts -->
         @viteReactRefresh
         @routes
-        @vite(['resources/css/app.css', 'resources/js/app.jsx'])
+        @vite(['resources/css/app.css', 'resources/js/app.tsx'])
     </head>
     <body>
         <div id="root"></div>

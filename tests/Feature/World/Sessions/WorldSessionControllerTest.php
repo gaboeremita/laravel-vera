@@ -86,9 +86,11 @@ it('updates and returns a sessions position', function () {
     $user = User::factory()->create();
     $world = World::factory()->forUser($user)->create();
     $worldUser = WorldUser::where('world_id', $world->id)->where('user_id', $user->id)->firstOrFail();
-    $session = WorldSession::factory()->for($worldUser)->create();
+    $region = Region::factory()->for($world)->create();
+    $session = WorldSession::factory()->for($worldUser)->for($region)->create();
 
     $this->actingAs($user)->putJson(route('worlds.sessions.position.update', [$world, $session]), [
+        'regionId' => $region->id,
         'position' => ['x' => 1, 'y' => 2, 'z' => 3],
     ])->assertSuccessful()
         ->assertJsonPath('position', ['x' => 1, 'y' => 2, 'z' => 3]);
@@ -100,7 +102,8 @@ it('lists the arrival facing and whether the session has conversations, and drop
     $user = User::factory()->create();
     $world = World::factory()->forUser($user)->create();
     $worldUser = WorldUser::where('world_id', $world->id)->where('user_id', $user->id)->firstOrFail();
-    $session = WorldSession::factory()->for($worldUser)->create(['arrival_facing' => 1.5]);
+    $region = Region::factory()->for($world)->create();
+    $session = WorldSession::factory()->for($worldUser)->for($region)->create(['arrival_facing' => 1.5]);
 
     $this->actingAs($user)->getJson(route('worlds.sessions.index', $world))
         ->assertJsonPath('0.arrivalFacing', 1.5)
@@ -112,6 +115,7 @@ it('lists the arrival facing and whether the session has conversations, and drop
         ->assertJsonPath('0.hasConversations', true);
 
     $this->actingAs($user)->putJson(route('worlds.sessions.position.update', [$world, $session]), [
+        'regionId' => $region->id,
         'position' => ['x' => 1, 'y' => 2, 'z' => 3],
     ])->assertSuccessful();
 
@@ -122,10 +126,12 @@ it('rejects malformed session positions', function (array $payload) {
     $user = User::factory()->create();
     $world = World::factory()->forUser($user)->create();
     $worldUser = WorldUser::where('world_id', $world->id)->where('user_id', $user->id)->firstOrFail();
-    $session = WorldSession::factory()->for($worldUser)->create();
+    $region = Region::factory()->for($world)->create();
+    $session = WorldSession::factory()->for($worldUser)->for($region)->create();
 
-    $this->actingAs($user)->putJson(route('worlds.sessions.position.update', [$world, $session]), $payload)
-        ->assertUnprocessable();
+    $this->actingAs($user)->putJson(route('worlds.sessions.position.update', [$world, $session]), ['regionId' => $region->id, ...$payload])
+        ->assertUnprocessable()
+        ->assertJsonMissingValidationErrors('regionId');
 })->with([
     'missing position' => [[]],
     'scalar position' => [['position' => 'wall']],
@@ -133,6 +139,19 @@ it('rejects malformed session positions', function (array $payload) {
     'non-numeric coordinate' => [['position' => ['x' => 1, 'y' => 'roof', 'z' => 3]]],
     'unexpected coordinate' => [['position' => ['x' => 1, 'y' => 2, 'z' => 3, 'rotation' => 90]]],
 ]);
+
+it('refuses a position in a region the player has left', function () {
+    [$user, , , $region, , $session] = worldStateScenario();
+    $left = Region::factory()->for($region->world)->create();
+    $session->update(['position' => ['x' => 8, 'y' => 0, 'z' => 8]]);
+
+    $this->actingAs($user)->putJson(route('worlds.sessions.position.update', [$region->world_id, $session]), [
+        'regionId' => $left->id,
+        'position' => ['x' => 1, 'y' => 2, 'z' => 3],
+    ])->assertJsonValidationErrors('regionId');
+
+    expect($session->fresh()->position)->toBe(['x' => 8, 'y' => 0, 'z' => 8]);
+});
 
 it('returns 404 updating a session from another world owned by the requester', function () {
     $user = User::factory()->create();

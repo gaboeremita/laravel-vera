@@ -13,7 +13,7 @@ class RenderReportPdf
             ->timeout(65)
             ->env(['REPORT_PDF_CHROME_BINARY' => config('reports.chrome') ?? ''])
             ->input(json_encode($document, JSON_THROW_ON_ERROR))
-            ->run([config('reports.node'), resource_path('js/reports/render-pdf.mjs')])
+            ->run([config('reports.node'), resource_path('js/reports/render-pdf.mts')])
             ->throw()
             ->output();
 

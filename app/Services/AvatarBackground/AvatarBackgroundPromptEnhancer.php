@@ -12,7 +12,7 @@ use Illuminate\Support\Facades\Log;
 class AvatarBackgroundPromptEnhancer
 {
     // The surroundings' 3:2 shape matches the curved backdrop in
-    // resources/js/components/assistants/VrmAvatar.jsx, where BACKDROP_THETA_LENGTH
+    // resources/js/components/assistants/AvatarBackground.tsx, where BACKDROP_ARC
     // keeps it 1.5 times as wide as it is tall. Change both together.
     private const TASK_INSTRUCTION = <<<'PROMPT'
         Your task right now is different from a normal in-character reply: using everything above about who you are, the current scene, and the recent conversation, translate the setting requested below into two separate, detailed, concrete image-generation prompts for the same location — staying consistent with the established persona and what is actually happening in the conversation right now. Both prompts call for anime-style illustration artwork, matching the visual style of the character described above.

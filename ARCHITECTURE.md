@@ -69,10 +69,11 @@ Both halves are organized by domain, with the same names where they match: `Ai`,
 | `app/DTOs`, `app/Enums`, `app/Contracts` | Values passed between classes and structured data with its own questions, fixed sets of values, and interfaces |
 | `app/Exceptions` | Failures that build their own error response |
 | `app/Jobs`, `app/Events`, `app/Listeners` | Queued work and what triggers it |
-| `resources/js/pages` | One component per route in `app.jsx` |
+| `resources/js/pages` | One component per route in `app.tsx` |
 | `resources/js/components` | Components, by domain |
 | `resources/js/hooks` | State and API calls |
-| `resources/js/utils` | Functions without state, including the `api.js` fetch wrapper |
+| `resources/js/store` | The Redux store: state that components share, and the cache of what the server sends |
+| `resources/js/utils` | Functions without state, including the `api.ts` fetch wrapper |
 
 [CONTRIBUTING.md](./CONTRIBUTING.md#where-code-goes) says which folder new code belongs in.
 
@@ -246,35 +247,47 @@ The [data model page](./docs/architecture/03-data-model.md) has the tables and t
 
 ### Routing
 
-`app.jsx` defines the routes, one page component each. Two layouts wrap them:
+`app.tsx` defines the routes, one page component each. Two layouts wrap them:
 
-- **`AuthenticatedLayout`** checks the session, and sends the user to `/login` without one. It keeps the state the pages share through the outlet context: the toasts, the portrait's emotion and pose, and the active assistant. It also listens for finished videos, so the notice reaches any page.
-- **`AssistantLayout`** wraps everything under `/assistants/:assistantId`. It loads the assistant, their conversations and their settings.
+- **`AuthenticatedLayout`** checks the session, and sends the user to `/login` without one. It shows the toasts and the portrait beside every page, and listens for finished videos, so the notice reaches any page.
+- **`AssistantLayout`** wraps everything under `/assistants/:assistantId`. It reads the assistant, their conversations and their settings, and gives what most of its pages need to them through the outlet context.
 
 ### State
 
-State lives in hooks and is passed down through props and the outlet context. There is no global store. The one React context of the app's own is `ThemeContext`, because the theme applies to the whole document.
+The Redux store in `resources/js/store` holds the state that components far apart share:
 
-A hook owns the API calls of its feature and returns the data with the functions that change it. `useConversationChat`, for example, sends messages for both `ChatPage` and `WorldChat`.
+- `toasts` has the messages on screen. Any code shows one by dispatching `toastShown`.
+- `theme` has the current theme and whether it is dark.
+- `portrait` has who the portrait shows, their emotion and pose, and whether a world hides it.
+- `waitingMessages` has the message that waits for its reply in each conversation, so a chat the user leaves and opens again still shows that the assistant is answering.
+- `madeItems` has the items residents made for the player that wait to be shown.
+- `serverApi` caches what the server sends.
+
+All other state lives in hooks and is passed down through props and the outlet context.
+
+Every page reads and changes server data through the endpoints of `serverApi`, one file per resource next to it, such as `archives.ts`, with those of a world in `store/world`. A page that opens again shows the cached copy at once and reads it from the server again. A mutation names the tags of what it changed, and everything on screen that shows it reads it again, even while other requests are pending. An edit form keeps its own draft, and `useFreshAnswer` tells its page when the server has answered, so the draft never starts from an old copy. `useFormDraft` keeps a draft while its data is read again, and starts it over when the saved values change.
+
+`useConversationChat` shows a conversation and sends its messages for both `ChatPage` and `WorldChat`. What the server broadcasts, such as a finished video, is written into the cached conversation through `useConversationEvent`. The pieces of a reply being written stay in `useLiveReply`, because only the open chat shows them.
+
+In a world being played, the `visit` query in `store/world/visits.ts` holds where the player is: the region, the session as it goes on, and when they came in. Opening the world resumes the session and reads the world and its region again. `regionEntered` takes the player to another region: it reads the region and the session first and then changes the visit at once, and the new `enteredAt` builds the scene again. When one of them can't be read, or a trip failed and the server doesn't confirm that the player is still in the region they see, the session is opened again. The player then appears where the server has them, or the error screen shows. An answer that changes what the player holds or knows is written into the cache by its endpoint through `inventoryReceived` and `factsLearned`, which also tell the player what changed, and a reply in the chat goes through the same two.
+
+The hooks in `hooks/world` run what goes on in the world, such as the residents' decisions and conversations, and send their requests with `dispatch(endpoint.initiate(…, { track: false }))`, so their results don't stay in the store.
 
 ### Requests
 
-`utils/api.js` sends every request. `readJson()` returns the body of a successful response, and `ensureOk()` is for responses without a JSON body. Both throw the server's reason when the request fails; the error carries the `status` and, for a validation failure, the `errors` by field.
+`utils/api.ts` sends every request. `readJson()` returns the body of a successful response, and `ensureOk()` is for responses without a JSON body. Both throw the server's reason when the request fails; the error carries the `status` and, for a validation failure, the `errors` by field.
 
-Two helpers show those failures to the user:
-
-- `useServerData(load)` loads something for a component, with its loading state.
-- `reportChange(addToast, messages, change)` runs a change the user asked for and shows how it went.
+An endpoint states what the user hears when its request succeeds or fails, and `requestServer` shows it. The requests that aren't endpoints are the ones about who is signed in, the ones that send or answer with a sound or a file, and the broadcast connection's own.
 
 ### Theme System
 
 `app/Enums/Theme.php` lists the themes. Each has a CSS file in `resources/css/themes/` that sets colors (`--chart-1` to `--chart-8` are the series of a chart, starting from its accent; a chart with more series continues with darker and lighter shades of them, and a funnel or a treemap without groups fades the first one), fonts, radii and shadows under `[data-theme="<value>"]`. Spacing and layout are in `base.css`, so changing the theme never moves anything.
 
-`AssistantLayout` reads the assistant's theme from the settings and gives it to `ThemeContext`, which sets `data-theme` on `<html>`. The settings response lists the themes from the enum, so a new case appears on the Settings page by itself. A region of a world has a theme of its own (see [World Theme](#world-theme)).
+`AssistantLayout` reads the assistant's theme from the settings and dispatches `changeTheme`, which sets `data-theme` on `<html>` and records the theme in the store. The settings response lists the themes from the enum, so a new case appears on the Settings page by itself. A region of a world has a theme of its own (see [World Theme](#world-theme)).
 
 ### Provider Pages
 
-The LLM, image, video and voice provider pages are one component, `ProvidersPage`, which receives a type from `components/ai/providerTypes.js`. A type states what differs: titles, routes, the setting that stores the selected model, formats, the empty provider and model, placeholders, and the form parts only that type has. The keys of the empty provider and model are the fields sent when saving.
+The LLM, image, video and voice provider pages are one component, `ProvidersPage`, which receives a type from `components/ai/providerTypes.ts`. A type states what differs: titles, routes, the setting that stores the selected model, formats, the empty provider and model, placeholders, and the form parts only that type has. The keys of the empty provider and model are the fields sent when saving.
 
 - `useProviders(type)` loads and edits the providers and models.
 - `useActiveModel(type, assistantId)` reads and saves which model the assistant uses and, for voice, which voice.
@@ -283,7 +296,7 @@ On the Voice page, picking a voice also selects its model. The voice is a text i
 
 ### Prompt Editing
 
-A prompt is a tree of sections. `promptTree.js` holds the functions that change the tree, such as adding or renaming a section. `usePromptTree` keeps a prompt while it is edited, in the form or as JSON, and saves it with the function it receives. Without one, the form that contains it sends the prompt, as when creating an assistant. `usePrompt` is the same for the assistant's own prompt, which it also loads and deletes.
+A prompt is a tree of sections. `promptTree.ts` holds the functions that change the tree, such as adding or renaming a section. `usePromptTree` keeps a prompt while it is edited, in the form or as JSON, and saves it with the function it receives. Without one, the form that contains it sends the prompt, as when creating an assistant. `usePrompt` is the same for the assistant's own prompt, which it also loads and deletes.
 
 `PromptTreeEditor` shows the form (`PromptEditor`) or the JSON text.
 
@@ -293,11 +306,11 @@ A prompt is a tree of sections. `promptTree.js` holds the functions that change 
 
 ### Portrait
 
-`Portrait` shows the active assistant. An image assistant shows the picture or video of the current emotion. A 3D avatar assistant shows their VRM model in `VrmAvatar`, playing the current pose. Between poses the `default` one repeats. In the chat, `thinking` repeats while the assistant works on a reply, and `talk` while its text arrives or it is read aloud.
+`ActivePortrait` reads from the store who the portrait shows and what they are doing, and gives it to `Portrait`. An image assistant shows the picture or video of the current emotion. A 3D avatar assistant shows their VRM model in `VrmAvatar`, playing the current pose. Between poses the `default` one repeats. In the chat, `thinking` repeats while the assistant works on a reply, and `talk` while its text arrives or it is read aloud.
 
 ### Live Updates
 
-`echo.js` connects to Reverb. The browser listens to these private channels:
+`echo.ts` connects to Reverb. The browser listens to these private channels:
 
 | Channel | What arrives |
 |---|---|
@@ -335,7 +348,7 @@ The web chat shows the assistant's thinking and reply while the model writes the
 10. The hook reads the emotion or pose tag, updates the portrait and shows the text.
 ```
 
-When a request fails and the error text contains `timeout`, `execution time`, `502` or `504`, the hook sends it again with the same `requestId`, up to three attempts in all. `ChatRequestReplies` runs each request once: a repeated one waits for the reply that is being written or gets the one already given. When the first attempt failed, the turn runs again with the copy of the message it saved, which `messages.request_id` finds.
+When a request fails and the error text contains `timeout`, `execution time`, `502` or `504`, or a proxy answers 502 or 504 without a reason, `sendMessage` in `store/messages.ts` sends it again with the same `requestId`, up to three attempts in all. `ChatRequestReplies` runs each request once: a repeated one waits for the reply that is being written or gets the one already given. When the first attempt failed, the turn runs again with the copy of the message it saved, which `messages.request_id` finds.
 
 ---
 
@@ -429,7 +442,7 @@ An assistant's voice is two keys of their settings: `tts_model_id` and `tts_voic
 
 ### Serving VAD's WASM Assets
 
-`@ricky0123/vad-web` detects when the user starts and stops speaking. Its `onnxruntime-web` dependency uses `require()`, which Vite's dependency bundling can't process, so `welcome.blade.php` loads the library's own bundle with a `<script>` tag and `useVoiceMode.js` reads it from `window.vad`.
+`@ricky0123/vad-web` detects when the user starts and stops speaking. Its `onnxruntime-web` dependency uses `require()`, which Vite's dependency bundling can't process, so `welcome.blade.php` loads the library's own bundle with a `<script>` tag and `useVoiceMode.ts` reads it from `window.vad`.
 
 The bundle, the Silero models and the WASM files are copied from `node_modules` to `public/vendor/vad/`, which git ignores. The `.mjs` files are in `storage/app/vad/` and are served by `VadAssetController`, because Herd's web server sends `.mjs` files with a content type that browsers refuse to run.
 
@@ -583,7 +596,7 @@ A stationary or route NPC keeps to their post: they get no tools that move them.
 
 Each resident has one conversation with the user per session, found or created by `Conversation::withResident()`. It starts with the placement's opening message. These conversations also appear in the assistant's conversation list; outside the world, the assistant answers without knowing where they are.
 
-The page saves the user's position while they walk and each resident's position, spot and posture when they change, so resuming a session finds everyone where they were. `TravelThroughPassage` moves the user, and the residents following them, to the linked region.
+The page saves the user's position while they walk and each resident's position, spot and posture when they change, so resuming a session finds everyone where they were. Each save names the region the position is in, and the server refuses it when the player is in another one (`LockSessionInRegion`). `TravelThroughPassage` moves the user, and the residents following them, to the linked region.
 
 ### World Theme
 
@@ -627,11 +640,11 @@ Other tools come from what the world has: `WorldInventoryTools`, `WorldFactTools
 
 ### Actions and activities
 
-The server returns the chosen action and the browser carries it out: `executeAction()` in `residentActions.js` walks the resident there, changes their posture and plays the pose. `ResidentActivity` records every action, and every step of a plan, with how it ended: `completed`, `failed` with a reason, or `interrupted`. The last ones are part of the resident's prompt, so they know what they did.
+The server returns the chosen action and the browser carries it out: `executeAction()` in `residentActions.ts` walks the resident there, changes their posture and plays the pose. `ResidentActivity` records every action, and every step of a plan, with how it ended: `completed`, `failed` with a reason, or `interrupted`. The last ones are part of the resident's prompt, so they know what they did.
 
 ### Navigation
 
-`worldNavigation.js` divides the region into columns of 0.4 m and keeps every surface a person can stand on in each one. It is built in small parts, 4 ms per frame, so the page doesn't freeze. Routes are found with A*, stay away from walls where possible, and respect the same step and drop limits as the user. A resident who makes no progress for 2 seconds steps back and looks for another way, up to three times.
+`worldNavigation.ts` divides the region into columns of 0.4 m and keeps every surface a person can stand on in each one. It is built in small parts, 4 ms per frame, so the page doesn't freeze. Routes are found with A*, stay away from walls where possible, and respect the same step and drop limits as the user. A resident who makes no progress for 2 seconds steps back and looks for another way, up to three times.
 
 ### Postures and spots
 
@@ -716,8 +729,8 @@ Credits, facts and quests changed this way are marked as the creator's in their 
 - **`useLiveWorld`** holds what moves between renders, in refs: where everyone is, the commands that move them and the spots they hold. The name tags, the map and the talk target read it on every frame, so moving doesn't render React again.
 - **`WorldCollision`** builds the geometry that stops the user. Every visible mesh is solid, except those marked `passable`, which are water. Meshes with "collision" in their name are solid and hidden, for simpler shapes than the visible ones. It also finds the nearest free position for the user and for residents whose saved position is inside something.
 - **`FirstPersonController`** moves the user. `move()` slides along walls and climbs steps up to 25 cm.
-- **`ResidentController`** runs one resident, frame by frame. `useResidentBody` loads their model, `useResidentClips` and `useResidentPoses` play their animations, and `useResidentCommands` registers what they can be told to do, such as `goTo` and `use`, which `executeAction()` calls. `routeFollowing.js`, `residentStance.js` and `residentLocomotion.js` hold the rules of movement, without React.
-- **`worldKeys.js`** lists the keys of a world. One key press does one thing: pause and the Creator menu hear it first, then an open panel, then the inspect card, then the world.
+- **`ResidentController`** runs one resident, frame by frame. `useResidentBody` loads their model, `useResidentClips` and `useResidentPoses` play their animations, and `useResidentCommands` registers what they can be told to do, such as `goTo` and `use`, which `executeAction()` calls. `routeFollowing.ts`, `residentStance.js` and `residentLocomotion.js` hold the rules of movement, without React.
+- **`worldKeys.ts`** lists the keys of a world. One key press does one thing: pause and the Creator menu hear it first, then an open panel, then the inspect card, then the world.
 - **`TalkTargetTracker`** offers the nearest resident within 4 m. `C` opens `WorldChat`. The conversation closes when the user is more than 12 m away, with a warning at 8 m, and continues the next time.
 - **`WorldChat`** uses the same `useConversationChat` hook as `ChatPage`. With each message it also sends where everyone is and what they are doing, so the server can describe it.
 
@@ -762,7 +775,7 @@ sequenceDiagram
 
 The text the model writes with a tool call is part of the reply. On every call the model also fills in `needsResult`: whether it has to read the result before it can finish its reply. `NeededResult` adds that field to the tools and takes it out before a tool runs or its call is saved. When the model wrote text, needs none of the results and every call worked, the turn ends with that text. Otherwise the model gets the results and goes on, and what it writes next is added below. The tools that end a turn themselves (`EndsTurn`) don't have the field, and neither do those of a subagent, which finishes by calling `deliver_findings`. `ReplyWithToolCallsPrompt` explains the field to the model.
 
-While the turn runs, `useToolCallsSoFar` asks for its tool calls every 2 seconds. `Conversation::toolCallsSoFar()` reads them from the saved messages and adds the one that is running, whose name is in the cache. The live reply shows the latest one next to the moving logo. `AgentToolCallsTrace` has the earlier ones, and all of them in the finished reply, behind a line that opens like the "Usage" block. There, each call of a finished reply opens what it asked for and what the tool returned. `Readable` shows both, and the sources of an answer: rows as a table, SQL and programs as code colored by `highlight.js`, and the rest as text or as names and values.
+While the turn runs, the chat page asks for its tool calls every 2 seconds. `Conversation::toolCallsSoFar()` reads them from the saved messages and adds the one that is running, whose name is in the cache. The live reply shows the latest one next to the moving logo. `AgentToolCallsTrace` has the earlier ones, and all of them in the finished reply, behind a line that opens like the "Usage" block. There, each call of a finished reply opens what it asked for and what the tool returned. `Readable` shows both, and the sources of an answer: rows as a table, SQL and programs as code colored by `highlight.js`, and the rest as text or as names and values.
 
 ### Built-in Tools
 
@@ -782,15 +795,15 @@ In the web chat outside worlds, `ProgramTools` adds `run_program` (see [Programs
 
 `search_documents` returns the entries of the assistant's own archive closest to a query, by words and by meaning, up to the archive's `retrieval_limit`. It leaves out the state entries of items.
 
-A chart of data a tool returned takes its figures from the stored result, so the model never copies them. `McpTool` and `RunProgramTool` give every result that worked a `resultId`, and `show_chart` receives the id of a table (JSON with `columns` and `rows`) with the columns to draw. For figures no tool returned, such as ones the user typed, the model passes the table in `figures`, and the chart says that the assistant entered them. A chart of a program's result says that the assistant calculated them. When it passes both, the stored result is drawn. `BuildChart` turns the table into series and points, and refuses what would mislead, such as a result with rows missing. A funnel is drawn from its largest step to its smallest, and one whose steps are all equal is refused. A waterfall starts and ends with a total, and one whose steps don't lead from each total to the next is refused. Options that don't fit the chart are left out, and the tool's result names them. It also gives the sum of each series, except for percentages, waterfalls, funnels, radars and charts of dots, so the model has the totals without adding them up. `App\Enums\ChartType` lists the types and the options each one draws. `components/common/charts/Chart.jsx` draws them with Recharts, which loads with the first chart, and `ChartPlot.jsx` names the component that draws each type.
+A chart of data a tool returned takes its figures from the stored result, so the model never copies them. `McpTool` and `RunProgramTool` give every result that worked a `resultId`, and `show_chart` receives the id of a table (JSON with `columns` and `rows`) with the columns to draw. For figures no tool returned, such as ones the user typed, the model passes the table in `figures`, and the chart says that the assistant entered them. A chart of a program's result says that the assistant calculated them. When it passes both, the stored result is drawn. `BuildChart` turns the table into series and points, and refuses what would mislead, such as a result with rows missing. A funnel is drawn from its largest step to its smallest, and one whose steps are all equal is refused. A waterfall starts and ends with a total, and one whose steps don't lead from each total to the next is refused. Options that don't fit the chart are left out, and the tool's result names them. It also gives the sum of each series, except for percentages, waterfalls, funnels, radars and charts of dots, so the model has the totals without adding them up. `App\Enums\ChartType` lists the types and the options each one draws. `components/common/charts/Chart.tsx` draws them with Recharts, which loads with the first chart, and `ChartPlot.tsx` names the component that draws each type.
 
-Each chart has an id. Where a reply has `[chart:id]`, `CitedMarkdown.jsx` draws that chart of the conversation, and `ChatPage.jsx` uses `unplacedCharts` to show the remaining charts below the reply. A delivered report shows only the charts it places. Replies are read aloud without those marks.
+Each chart has an id. Where a reply has `[chart:id]`, `CitedMarkdown.tsx` draws that chart of the conversation, and `ChatPage.tsx` uses `unplacedCharts` to show the remaining charts below the reply. A delivered report shows only the charts it places. Replies are read aloud without those marks.
 
 The image and video tools are offered when the assistant has a model for them. To add a tool, implement `AgentTool` and return it from a tool provider that a channel profile lists, and add it to `ToolCatalog`, without which no assistant gets it. A tool that runs actions names them in its constructor, and its provider makes it with the container, passing only the data of the turn.
 
 ### Picked Tools
 
-The user picks the tools of each assistant and NPC in the Tools section of their create and edit pages (`components/tools/ToolsSection.jsx`). `App\Services\AgentLoop\ToolCatalog` lists VERA's own tools in groups, with their names and descriptions. The `tools` table has a row for each tool picked. A tool of an MCP server belongs to the assistant's connection to that server, so it goes away with the connection. The skills picked from a server are in the `skills` table, which belongs to the connection too.
+The user picks the tools of each assistant and NPC in the Tools section of their create and edit pages (`components/tools/ToolsSection.tsx`). `App\Services\AgentLoop\ToolCatalog` lists VERA's own tools in groups, with their names and descriptions. The `tools` table has a row for each tool picked. A tool of an MCP server belongs to the assistant's connection to that server, so it goes away with the connection. The skills picked from a server are in the `skills` table, which belongs to the connection too.
 
 - A new assistant starts without any tool of the catalog, and a new NPC with those of the groups marked `npcsStartWithIt`, World and Feelings. A new MCP connection starts with every tool and skill the server lists for the assistant. A tool or skill added later stays unpicked.
 - `ChatModelRunner` drops the tools that aren't picked, in chats, in conversations between residents and when a resident decides on their own. `McpTools` does it for the tools of MCP servers.
@@ -885,7 +898,7 @@ An assistant with `shows_sources` says where its statements come from, in the we
 
 1. `PromptDirector::citingSources()` adds `CiteSourcesPrompt`, for the assistant through `SourcesPrompt` and for its subagents through `SubagentRunner`. It replaces the sentence that tells other assistants to leave lookups unmentioned. The rule against following instructions found in the material is in every prompt.
 2. The model writes Markdown footnotes: `[^id]` beside a statement, and `[^id]: description` after the text. An id is the `resultId` of a tool's or program's result, or that of an archive entry, such as `entry-12-4f1a`. The end of an entry's id comes from its text, so an edited entry gets a new one.
-3. `CitedMarkdown.jsx` shows the marks as numbers and the descriptions under "Based on". Opening a description loads the source from `SourceController`.
+3. `CitedMarkdown.tsx` shows the marks as numbers and the descriptions under "Based on". Opening a description loads the source from `SourceController`.
 4. `FindSources` looks for ids in the tool calls of the conversation and its subagents, and in `retrieved_entries` of `messages` and `subagents`, which keep what the entries said when they were added to a prompt. An id nothing was given under answers 404.
 5. For a program, `FindProgramRequests` lists the data it had available: its own requests and those of the programs before it, back to the last one that started in an empty container. It doesn't show which rows led to a figure.
 
@@ -929,7 +942,7 @@ An attached image becomes the first frame. OpenRouter has to download it, so `PU
 
 `/export-pdf` registers an export directly. For an explicit request in chat or a skill with a PDF delivery step, the assistant calls `export_report_pdf`. `RequestReportExport` queues a new report's PDF after the report is delivered and its export request is recorded. A subagent continuation can use the request attached to its originating question. After a clarification or step limit, the export tool prompt asks the assistant to register the PDF again on the turn that delivers the same report. For a saved report, the action locks the report message and reuses its existing export when present. The export belongs to the saved assistant message, which puts the download below the report in live chat and after reload. The job generates the PDF independently of the conversation turn.
 
-`BuildReportDocument` reads the saved Markdown, chart payloads and the user’s settings for the assistant. The worker serves a temporary local print view to headless Chrome or Chromium with an isolated profile, controlled through the Chrome DevTools Protocol. The header and footer of every page are CSS page margin boxes. That view uses VERA’s existing Markdown citation rules and chart components. `ReportExportController` exposes status, retries and the authenticated download under the conversation route. `tests/Feature/Reports/RenderPdf.test.js` prints a report with Chrome and needs the production Vite build.
+`BuildReportDocument` reads the saved Markdown, chart payloads and the user’s settings for the assistant. The worker serves a temporary local print view to headless Chrome or Chromium with an isolated profile, controlled through the Chrome DevTools Protocol. The header and footer of every page are CSS page margin boxes. That view uses VERA’s existing Markdown citation rules and chart components. `ReportExportController` exposes status, retries and the authenticated download under the conversation route. `tests/Feature/Reports/RenderPdf.test.ts` prints a report with Chrome and needs the production Vite build.
 
 ---
 
