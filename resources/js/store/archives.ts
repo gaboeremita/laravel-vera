@@ -13,6 +13,13 @@ export interface Archive {
 	drafting_model_id: number | null;
 }
 
+/** An entry of the user's archives, as a picker shows it. */
+export interface ArchiveEntryChoice {
+	id: number;
+	title: string;
+	archiveName: string;
+}
+
 /** An archive as the server saves it. Entries with an id replace the saved ones. */
 export interface ArchivePayload {
 	name: string;
@@ -28,6 +35,7 @@ export const {
 	useArchivesQuery,
 	useArchiveQuery,
 	useArchiveSearchQuery,
+	useArchiveEntriesQuery,
 	useCreateArchiveMutation,
 	useUpdateArchiveMutation,
 	useDeleteArchiveMutation,
@@ -46,6 +54,20 @@ export const {
 		archiveSearch: build.query<number[], { archiveId: number; query: string }>({
 			query: ({ archiveId, query }) => route('archives.search', { archive: archiveId, q: query }),
 			transformResponse: ({ results }: { results: { id: number }[] }) => results.map(({ id }) => id),
+			providesTags: ['Archive'],
+		}),
+		/** Every entry of the user's archives, for a picker. */
+		archiveEntries: build.query<ArchiveEntryChoice[], void>({
+			queryFn: async (_none, _api, _options, request) => {
+				const failure = 'Failed to load archive entries';
+				const listed = await request({ url: route('archives.index'), failure });
+				if (listed.error) return { error: listed.error };
+				const opened = await Promise.all((listed.data as ArchiveSummary[]).map(async ({ id }) => request({ url: route('archives.show', { archive: id }), failure })));
+				const refused = opened.find(({ error }) => error);
+				if (refused?.error) return { error: refused.error };
+
+				return { data: opened.flatMap(({ data }) => (data as Archive).entries.map(({ id, title }) => ({ id, title, archiveName: (data as Archive).name }))) };
+			},
 			providesTags: ['Archive'],
 		}),
 		createArchive: build.mutation<Archive, ArchivePayload>({

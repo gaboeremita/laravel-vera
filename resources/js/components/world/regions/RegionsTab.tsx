@@ -1,7 +1,4 @@
-import { useEffect, useState } from 'react';
-import { route } from 'ziggy-js';
-import { api, ensureOk, readJson, toFormData } from '../../../utils/api.ts';
-import { failureReason, reportChange } from '../../../utils/reportChange.ts';
+import { useState } from 'react';
 import { reportLayoutWarnings } from '../../../utils/world/layoutWarnings.ts';
 import RegionForm from './RegionForm.tsx';
 import RegionPassagesEditor from './RegionPassagesEditor.tsx';
@@ -10,132 +7,92 @@ import WorldTrackEditor from '../WorldTrackEditor.tsx';
 import WorldResidentsEditor from '../residents/WorldResidentsEditor.tsx';
 import RegionObjectsEditor from './RegionObjectsEditor.tsx';
 import { DeleteConfirmation } from '../../common/ConfirmationModal.tsx';
+import useFreshAnswer from '../../../hooks/useFreshAnswer.ts';
 import { useAppDispatch } from '../../../store/hooks.ts';
 import { toastShown } from '../../../store/toasts.ts';
-import type { WorldInventoryConfig } from '../../../hooks/world/useWorldInventoryConfig.ts';
-import type { Region, RegionSettings, RegionSummary, Resident, World } from '../../../types/world.ts';
-import type { LayoutWarning } from '../../../utils/world/layoutWarnings.ts';
-import type { RegionDraft } from './RegionForm.tsx';
+import { useDeleteRegionMutation, useRegionQuery, useSaveRegionMutation } from '../../../store/world/regions.ts';
+import type { RegionFields } from '../../../store/world/regions.ts';
+import type { OpenWorld } from '../../../store/world/worlds.ts';
+import type { Region, RegionSummary } from '../../../types/world.ts';
 
-interface SavedRegion extends Region {
-	settings: RegionSettings;
-}
-
-/** What the server answers when a region is saved. */
-interface SaveRegionResponse extends Region {
-	layoutWarnings: LayoutWarning[];
-	removedLinks?: string[];
-}
-
-interface RegionsTabProps {
-	world: Pick<World, 'id' | 'spawnRegionId' | 'spawnPassageId'> & { regions: RegionSummary[]; residents: Resident[] };
-	inventoryConfig: WorldInventoryConfig;
-	onWorldReload: () => Promise<unknown>;
-	onResidentsChange: (change: (residents: Resident[]) => Resident[]) => void;
-}
-
-interface RegionEditorProps extends RegionsTabProps {
+interface RegionEditorProps {
+	world: OpenWorld;
 	/** Null for a region that isn't saved yet. */
-	regionId: number | null;
-	onSaved: (regionId: number) => Promise<void>;
-	onDeleted: () => Promise<void>;
+	region: Region | null;
+	onCreated: (regionId: number) => void;
+	onDeleted: () => void;
 }
 
-const NEW_REGION: RegionDraft = { name: '', slug: '', description: '', assistantContextPrompt: '', npcContextPrompt: '', settings: { theme: 'default' } };
+interface RegionLoaderProps extends Omit<RegionEditorProps, 'region'> {
+	regionId: number;
+}
 
-const toValue = (region: Region): SavedRegion => ({ ...region, settings: region.settings ?? NEW_REGION.settings });
+const NEW_REGION: RegionFields = { name: '', slug: '', description: '', assistantContextPrompt: '', npcContextPrompt: '', settings: { theme: 'default' } };
 
 function hasWarning(region: RegionSummary) {
 	return region.warnings.noPassages || region.warnings.unlinkedPassages > 0;
 }
 
-const fetchRegion = async (worldId: number, regionId: number) => readJson<Region>(await api.get(route('worlds.regions.show', { world: worldId, region: regionId })));
-
-function RegionEditor({ world, inventoryConfig, regionId, onSaved, onDeleted, onWorldReload, onResidentsChange }: RegionEditorProps) {
+function RegionEditor({ world, region, onCreated, onDeleted }: RegionEditorProps) {
 	const dispatch = useAppDispatch();
-	const [value, setValue] = useState<RegionDraft | SavedRegion | null>(regionId === null ? NEW_REGION : null);
+	const [edits, setEdits] = useState<Partial<RegionFields>>({});
 	const [environment, setEnvironment] = useState<File | null>(null);
-	const [isSaving, setIsSaving] = useState(false);
 	const [confirmingDelete, setConfirmingDelete] = useState(false);
+	const [saveRegion, { isLoading: isSaving }] = useSaveRegionMutation();
+	const [deleteRegion] = useDeleteRegionMutation();
+	const saved = region ?? NEW_REGION;
+	const draft: RegionFields = { ...saved, settings: saved.settings ?? NEW_REGION.settings, ...edits };
 
-	useEffect(() => {
-		if (regionId === null) return undefined;
-		let isCurrent = true;
-		const load = async () => {
-			try {
-				const region = await fetchRegion(world.id, regionId);
-				if (isCurrent) setValue(toValue(region));
-			} catch (error) {
-				if (isCurrent) dispatch(toastShown(failureReason(error, 'Failed to load region'), 'error'));
-			}
-		};
-		void load();
-		return () => { isCurrent = false; };
-	}, [dispatch, regionId, world.id]);
-
-	const reloadTerms = () => dispatch(reportChange({ failure: 'Failed to reload region' }, async () => {
-		if (regionId === null) return;
-		const { activityTerms } = await fetchRegion(world.id, regionId);
-		setValue((current) => current && { ...current, activityTerms });
-	}));
-
-	const save = () => dispatch(reportChange({ success: 'Region saved', failure: 'Failed to save region', setIsBusy: setIsSaving }, async () => {
-		if (!value) return;
-		const { name, slug, description, assistantContextPrompt, npcContextPrompt, settings } = value;
-		const form = toFormData({ name, slug, description, assistantContextPrompt, npcContextPrompt, settings: JSON.stringify(settings), environment });
-		const saved = await readJson<SaveRegionResponse>(regionId === null
-			? await api.postForm(route('worlds.regions.store', { world: world.id }), form)
-			: await api.patchForm(route('worlds.regions.update', { world: world.id, region: regionId }), form));
-		dispatch(reportLayoutWarnings(saved.layoutWarnings));
-		if (saved.removedLinks?.length) dispatch(toastShown(`Links removed for passages no longer in the environment: ${saved.removedLinks.join(', ')}`, 'error'));
+	const save = async () => {
+		const { data } = await saveRegion({ worldId: world.id, regionId: region?.id ?? null, fields: draft, environment });
+		if (!data) return;
+		dispatch(reportLayoutWarnings(data.layoutWarnings));
+		if (data.removedLinks?.length) dispatch(toastShown(`Links removed for passages no longer in the environment: ${data.removedLinks.join(', ')}`, 'error'));
 		setEnvironment(null);
-		setValue(toValue(saved));
-		await onSaved(saved.id);
-	}));
+		setEdits({});
+		if (!region) onCreated(data.id);
+	};
 
-	const remove = () => dispatch(reportChange({ success: 'Region deleted', failure: 'Failed to delete region' }, async () => {
-		if (regionId === null) return;
+	const remove = async (regionId: number) => {
 		setConfirmingDelete(false);
-		await ensureOk(await api.delete(route('worlds.regions.destroy', { world: world.id, region: regionId })));
-		await onDeleted();
-	}));
+		const { error } = await deleteRegion({ worldId: world.id, regionId });
+		if (!error) onDeleted();
+	};
 
-	if (!value) return <p className="text-fg-3 text-xs">Loading region...</p>;
-
-	const savedRegion = regionId !== null && 'id' in value ? value : null;
-	const regionNames = new Map(world.regions.map((region) => [region.id, region.name]));
+	const regionNames = new Map(world.regions.map(({ id, name }) => [id, name]));
 	const spawn = world.spawnRegionId && world.spawnPassageId ? { regionId: world.spawnRegionId, passageId: world.spawnPassageId } : null;
 
 	return (
 		<div className="space-y-5">
-			{regionId !== null && (
+			{region && (
 				<div className="flex justify-end">
 					<button type="button" onClick={() => setConfirmingDelete(true)} className="text-danger text-[0.7rem] tracking-[0.1em] cursor-pointer hover:text-danger transition-colors">DELETE REGION</button>
 				</div>
 			)}
 			<RegionForm
-				value={value}
-				onChange={setValue}
+				value={draft}
+				onChange={(changes) => setEdits((current) => ({ ...current, ...changes }))}
+				environmentUrl={region?.environmentUrl ?? null}
 				environmentFile={environment}
 				onEnvironmentChange={setEnvironment}
 				isSaving={isSaving}
 				onSubmit={() => void save()}
-				imagesEditor={savedRegion && <WorldImagesEditor routePrefix="worlds.regions.image" routeParams={{ world: world.id, region: savedRegion.id }} cardImageUrl={savedRegion.cardImageUrl} portraitImageUrl={savedRegion.portraitImageUrl} />}
-				trackEditor={savedRegion && <WorldTrackEditor worldId={world.id} regionId={savedRegion.id} trackOriginalName={savedRegion.trackOriginalName} />}
+				imagesEditor={region && <WorldImagesEditor worldId={world.id} regionId={region.id} cardImageUrl={region.cardImageUrl} portraitImageUrl={region.portraitImageUrl} />}
+				trackEditor={region && <WorldTrackEditor worldId={world.id} regionId={region.id} trackOriginalName={region.trackOriginalName} />}
 			>
-				{savedRegion && (
+				{region && (
 					<>
-						<RegionPassagesEditor worldId={world.id} region={savedRegion} regions={world.regions} spawn={spawn} onLinksChange={onWorldReload} />
-						<RegionObjectsEditor worldId={world.id} region={savedRegion} residents={world.residents.filter((resident) => resident.regionId === savedRegion.id)} inventoryConfig={inventoryConfig} onTermsChange={reloadTerms} />
-						<WorldResidentsEditor worldId={world.id} region={savedRegion} residents={world.residents} regionNames={regionNames} inventoryConfig={inventoryConfig} onResidentsChange={onResidentsChange} />
+						<RegionPassagesEditor worldId={world.id} region={region} regions={world.regions} spawn={spawn} />
+						<RegionObjectsEditor worldId={world.id} region={region} residents={world.residents.filter((resident) => resident.regionId === region.id)} />
+						<WorldResidentsEditor worldId={world.id} region={region} residents={world.residents} regionNames={regionNames} />
 					</>
 				)}
 			</RegionForm>
-			{confirmingDelete && (
+			{confirmingDelete && region && (
 				<DeleteConfirmation
 					title="Delete region"
-					message={`Delete "${value.name}"? Its environment, its residents and the links to its passages will be removed. Assistants and NPCs will not be affected.`}
-					onConfirm={() => void remove()}
+					message={`Delete "${draft.name}"? Its environment, its residents and the links to its passages will be removed. Assistants and NPCs will not be affected.`}
+					onConfirm={() => void remove(region.id)}
 					onCancel={() => setConfirmingDelete(false)}
 				/>
 			)}
@@ -143,19 +100,20 @@ function RegionEditor({ world, inventoryConfig, regionId, onSaved, onDeleted, on
 	);
 }
 
-export default function RegionsTab({ world, inventoryConfig, onWorldReload, onResidentsChange }: RegionsTabProps) {
+function RegionLoader({ regionId, ...editor }: RegionLoaderProps) {
+	const { data: region, ...query } = useRegionQuery({ worldId: editor.world.id, regionId });
+	const { isLoading, hasFailed } = useFreshAnswer(query);
+
+	if (hasFailed) return <p className="text-danger text-sm">The region couldn't be loaded. Reload the page to try again.</p>;
+	if (isLoading || !region) return <p className="text-fg-3 text-xs">Loading region...</p>;
+
+	return <RegionEditor region={region} {...editor} />;
+}
+
+export default function RegionsTab({ world }: { world: OpenWorld }) {
 	const [selectedId, setSelectedId] = useState(world.regions[0]?.id ?? null);
 
-	const selectSaved = async (regionId: number) => {
-		await onWorldReload();
-		setSelectedId(regionId);
-	};
-
-	const afterDelete = async () => {
-		const remaining = world.regions.filter((region) => region.id !== selectedId);
-		setSelectedId(remaining[0]?.id ?? null);
-		await onWorldReload();
-	};
+	const selectRemaining = () => setSelectedId(world.regions.find((region) => region.id !== selectedId)?.id ?? null);
 
 	return (
 		<div className="grid grid-cols-1 md:grid-cols-[14rem_1fr] gap-5">
@@ -177,7 +135,9 @@ export default function RegionsTab({ world, inventoryConfig, onWorldReload, onRe
 					+ ADD REGION
 				</button>
 			</div>
-			<RegionEditor key={selectedId ?? 'new'} world={world} inventoryConfig={inventoryConfig} regionId={selectedId} onSaved={selectSaved} onDeleted={afterDelete} onWorldReload={onWorldReload} onResidentsChange={onResidentsChange} />
+			{selectedId === null
+				? <RegionEditor world={world} region={null} onCreated={setSelectedId} onDeleted={selectRemaining} />
+				: <RegionLoader key={selectedId} world={world} regionId={selectedId} onCreated={setSelectedId} onDeleted={selectRemaining} />}
 		</div>
 	);
 }

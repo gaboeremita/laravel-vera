@@ -1,7 +1,7 @@
 import { CONDITION_TYPES } from '../../../utils/world/questConditionTypes.ts';
 import { FieldErrors } from './RubricEditor.tsx';
 import type { ErrorsAt } from './RubricEditor.tsx';
-import type { QuestOptions } from '../../../hooks/world/useQuestOptions.ts';
+import type { QuestOptions } from '../../../store/world/quests.ts';
 import type { Condition, ConditionKind } from '../../../types/world.ts';
 
 type GroupNode = Extract<Condition, { all: unknown } | { any: unknown } | { not: unknown }>;

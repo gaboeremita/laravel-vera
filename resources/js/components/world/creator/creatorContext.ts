@@ -1,8 +1,8 @@
 import type { RefObject } from 'react';
-import type { CreatorMenuState, CreatorOverview, InventoryHolder } from '../../../hooks/world/useCreatorMenu.ts';
+import type { CreatorMenuState, CreatorOverview } from '../../../hooks/world/useCreatorMenu.ts';
 import type { CreatorResidents } from '../../../hooks/world/useCreatorResidents.ts';
 import type { TravelDestination } from '../../../hooks/world/useWorldTravel.ts';
-import type { Inventory, KnownFact, Point, Resident, SessionObjectState } from '../../../types/world.ts';
+import type { Inventory, InventoryHolder, KnownFact, Point, Resident, SessionObjectState } from '../../../types/world.ts';
 
 /** What the Creator menu reads and changes of the world the player is in. */
 export interface CreatorContext extends Pick<CreatorResidents, 'summon' | 'send' | 'sendHome' | 'freeze'> {

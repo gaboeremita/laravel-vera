@@ -264,11 +264,11 @@ The Redux store in `resources/js/store` holds the state that components far apar
 
 All other state lives in hooks and is passed down through props and the outlet context.
 
-The lists, the settings, the forms outside worlds and the chat read and change server data through the endpoints of `serverApi`, one file per resource next to it, such as `archives.ts`. A page that opens again shows the cached copy at once and reads it from the server again. A mutation names the tags of what it changed, and everything on screen that shows it reads it again. An edit form keeps its own draft, and `useFreshAnswer` tells its page when the server has answered, so the draft never starts from an old copy.
+The lists, the settings, the forms, the world editors and the chat read and change server data through the endpoints of `serverApi`, one file per resource next to it, such as `archives.ts`, with those of a world in `store/world`. A page that opens again shows the cached copy at once and reads it from the server again. A mutation names the tags of what it changed, and everything on screen that shows it reads it again. An edit form keeps its own draft, and `useFreshAnswer` tells its page when the server has answered, so the draft never starts from an old copy. `useFormDraft` keeps a draft while its data is read again, and starts it over when the saved values change.
 
 `useConversationChat` shows a conversation and sends its messages for both `ChatPage` and `WorldChat`. What the server broadcasts, such as a finished video, is written into the cached conversation through `useConversationEvent`. The pieces of a reply being written stay in `useLiveReply`, because only the open chat shows them.
 
-For the worlds, a hook owns the API calls of its feature and returns the data with the functions that change it.
+In a world being played, a hook owns the API calls of its feature and returns the data with the functions that change it.
 
 ### Requests
 

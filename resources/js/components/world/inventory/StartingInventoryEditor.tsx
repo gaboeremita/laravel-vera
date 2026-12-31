@@ -1,4 +1,3 @@
-import { useState } from 'react';
 import { X } from 'lucide-react';
 import ItemThumb from './ItemThumb.tsx';
 import { FormActions } from '../../common/FormButtons.tsx';
@@ -6,64 +5,49 @@ import Toggle from '../../common/fields/Toggle.tsx';
 import UnlimitedAmountInput from './UnlimitedAmountInput.tsx';
 import { FIELD_INPUT, FIELD_LABEL } from '../../../utils/formFieldStyles.ts';
 import { failureReason } from '../../../utils/reportChange.ts';
-import type { Item, StartingInventory, StartingItem } from '../../../types/world.ts';
+import useFormDraft from '../../../hooks/useFormDraft.ts';
+import { useSaveStartingInventoryMutation } from '../../../store/world/startingInventories.ts';
+import type { InventoryHolder, Item, StartingInventory, StartingItem } from '../../../types/world.ts';
 
 interface StartingInventoryEditorProps {
+	worldId: number;
+	holder: InventoryHolder;
 	items: Item[];
 	value: StartingInventory | undefined;
-	allowUnlimited: boolean;
-	holdsCredits?: boolean;
-	flag?: 'forSale' | 'takeable' | null;
-	flagLabel?: string;
-	onSave: (draft: StartingInventory) => Promise<unknown>;
-	saveLabel?: string;
 }
+
+interface HolderFields {
+	allowUnlimited: boolean;
+	holdsCredits: boolean;
+	/** What each item can be marked as. */
+	flag: { field: 'forSale' | 'takeable'; label: string } | null;
+	saveLabel: string;
+}
+
+/** Residents have no credit balance, so their editor leaves credits out. */
+const FIELDS: Record<InventoryHolder['type'], HolderFields> = {
+	player: { allowUnlimited: false, holdsCredits: true, flag: null, saveLabel: 'SAVE STARTING INVENTORY' },
+	resident: { allowUnlimited: true, holdsCredits: false, flag: { field: 'forSale', label: 'For sale' }, saveLabel: 'SAVE STARTING INVENTORY' },
+	object: { allowUnlimited: true, holdsCredits: true, flag: { field: 'takeable', label: 'Can be taken' }, saveLabel: 'SAVE STOCK' },
+};
 
 const EMPTY: StartingInventory = { credits: 0, items: [] };
 
-function sameInventory(a: StartingInventory, b: StartingInventory) {
-	return JSON.stringify(a) === JSON.stringify(b);
-}
-
-/**
- * Credits and items a holder starts every session with. `flag` adds a per-item toggle:
- * forSale for residents, takeable for objects. Residents have no credit balance, so
- * their editor leaves credits out.
- */
-export default function StartingInventoryEditor({ items, value, allowUnlimited, holdsCredits = true, flag = null, flagLabel = '', onSave, saveLabel = 'SAVE' }: StartingInventoryEditorProps) {
-	const saved = value ?? EMPTY;
-	const [draft, setDraft] = useState(saved);
-	const [previousSaved, setPreviousSaved] = useState(saved);
-	const [isSaving, setIsSaving] = useState(false);
-	const [error, setError] = useState<string | null>(null);
-
-	if (!sameInventory(saved, previousSaved)) {
-		setPreviousSaved(saved);
-		setDraft(saved);
-	}
+/** Credits and items a holder starts every session with. */
+export default function StartingInventoryEditor({ worldId, holder, items, value }: StartingInventoryEditorProps) {
+	const { allowUnlimited, holdsCredits, flag, saveLabel } = FIELDS[holder.type];
+	const { draft, setDraft, isDirty } = useFormDraft(value ?? EMPTY);
+	const [saveInventory, { isLoading: isSaving, error }] = useSaveStartingInventoryMutation();
 
 	const itemsById = new Map(items.map((item) => [item.id, item]));
 	const unused = items.filter((item) => !draft.items.some((entry) => entry.itemId === item.id));
-	const dirty = !sameInventory(draft, saved);
 
 	const updateEntry = (index: number, changes: Partial<StartingItem>) => setDraft((current) => ({ ...current, items: current.items.map((entry, i) => (i === index ? { ...entry, ...changes } : entry)) }));
 	const removeEntry = (index: number) => setDraft((current) => ({ ...current, items: current.items.filter((_, i) => i !== index) }));
 	const addEntry = () => {
 		const [nextItem] = unused;
 		if (!nextItem) return;
-		setDraft((current) => ({ ...current, items: [...current.items, { itemId: nextItem.id, quantity: 1, ...(flag ? { [flag]: false } : {}) }] }));
-	};
-
-	const save = async () => {
-		setIsSaving(true);
-		setError(null);
-		try {
-			await onSave(draft);
-		} catch (saveError) {
-			setError(failureReason(saveError, 'Unable to save the starting inventory'));
-		} finally {
-			setIsSaving(false);
-		}
+		setDraft((current) => ({ ...current, items: [...current.items, { itemId: nextItem.id, quantity: 1, ...(flag ? { [flag.field]: false } : {}) }] }));
 	};
 
 	return (
@@ -98,8 +82,8 @@ export default function StartingInventoryEditor({ items, value, allowUnlimited, 
 								</div>
 								{flag && (
 									<label className="flex items-center gap-2 shrink-0 text-fg-3 text-[0.65rem] tracking-[0.1em] uppercase">
-										<Toggle checked={!!entry[flag]} onChange={() => updateEntry(index, { [flag]: !entry[flag] })} />
-										{flagLabel}
+										<Toggle checked={!!entry[flag.field]} onChange={() => updateEntry(index, { [flag.field]: !entry[flag.field] })} />
+										{flag.label}
 									</label>
 								)}
 								<button type="button" onClick={() => removeEntry(index)} aria-label="Remove item" className="text-fg-3 hover:text-danger transition-colors cursor-pointer shrink-0">
@@ -115,8 +99,8 @@ export default function StartingInventoryEditor({ items, value, allowUnlimited, 
 					</button>
 				)}
 			</div>
-			{error && <p className="text-danger text-xs">{error}</p>}
-			<FormActions saveLabel={isSaving ? 'SAVING...' : saveLabel} canSave={dirty && !isSaving} onSave={() => void save()} />
+			{error && <p className="text-danger text-xs">{failureReason(error, 'Unable to save the starting inventory')}</p>}
+			<FormActions saveLabel={isSaving ? 'SAVING...' : saveLabel} canSave={isDirty && !isSaving} onSave={() => void saveInventory({ worldId, holder, inventory: draft })} />
 		</div>
 	);
 }

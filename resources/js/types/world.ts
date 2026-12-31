@@ -255,6 +255,12 @@ export interface HandoverRequest {
 	askedBy: string;
 }
 
+/** Who or what holds an inventory. */
+export type InventoryHolder =
+	| { type: 'player' }
+	| { type: 'resident'; residentId: number }
+	| { type: 'object'; regionId: number; objectId: string };
+
 /** What a request changed in the player's inventory. */
 export interface InventoryChanges {
 	credits: number;

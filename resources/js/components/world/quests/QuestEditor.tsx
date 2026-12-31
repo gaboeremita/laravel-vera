@@ -1,7 +1,4 @@
 import { useState } from 'react';
-import { route } from 'ziggy-js';
-import { api, errorFields, readJson } from '../../../utils/api.ts';
-import type { FieldErrors as FieldMessages } from '../../../utils/api.ts';
 import { failureReason } from '../../../utils/reportChange.ts';
 import { FormActions } from '../../common/FormButtons.tsx';
 import ConditionBuilder from './ConditionBuilder.tsx';
@@ -11,9 +8,10 @@ import RubricEditor, { FieldErrors } from './RubricEditor.tsx';
 import Toggle from '../../common/fields/Toggle.tsx';
 import { FIELD_INPUT, FIELD_LABEL } from '../../../utils/formFieldStyles.ts';
 import { isFields } from '../navigation/zoneAccess.ts';
-import { useAppDispatch } from '../../../store/hooks.ts';
-import { toastShown } from '../../../store/toasts.ts';
-import type { QuestOptions } from '../../../hooks/world/useQuestOptions.ts';
+import useFormDraft from '../../../hooks/useFormDraft.ts';
+import { fieldErrors } from '../../../store/requestServer.ts';
+import { useSaveQuestMutation } from '../../../store/world/quests.ts';
+import type { QuestOptions } from '../../../store/world/quests.ts';
 import type { Campaign, Quest, QuestBeat, QuestDefinition, QuestRequirement, QuestStart, RewardDefinition } from '../../../types/quests.ts';
 import type { Condition } from '../../../types/world.ts';
 import type { ConditionContext } from './ConditionBuilder.tsx';
@@ -66,8 +64,8 @@ interface QuestEditorProps {
 	/** Null for a quest that isn't saved yet. */
 	quest: Quest | null;
 	options: QuestOptions;
-	campaigns?: Campaign[];
-	onSaved: (quest: Quest) => Promise<unknown>;
+	campaigns: Campaign[];
+	onSaved?: () => void;
 	onCancel?: () => void;
 }
 
@@ -248,22 +246,14 @@ function OfferConditions({ start, onChange, options, context, errorsAt }: OfferC
  * Writes one quest, in a form or as raw JSON. The server checks the
  * definition against the world and answers with problems by path.
  */
-export default function QuestEditor({ worldId, quest, options, campaigns = [], onSaved, onCancel }: QuestEditorProps) {
-	const dispatch = useAppDispatch();
-	const [draft, setDraft] = useState(() => toDraft(quest));
-	const [previous, setPrevious] = useState(quest);
+export default function QuestEditor({ worldId, quest, options, campaigns, onSaved, onCancel }: QuestEditorProps) {
+	const { draft, setDraft } = useFormDraft(toDraft(quest));
 	const [mode, setMode] = useState<EditingMode>('form');
 	const [jsonText, setJsonText] = useState('');
 	const [jsonError, setJsonError] = useState<string | null>(null);
-	const [errors, setErrors] = useState<FieldMessages>({});
 	const [warnings, setWarnings] = useState<string[]>([]);
-	const [isSaving, setIsSaving] = useState(false);
-
-	if (previous !== quest) {
-		setPrevious(quest);
-		setDraft(toDraft(quest));
-		setErrors({});
-	}
+	const [saveQuest, { isLoading: isSaving, error }] = useSaveQuestMutation();
+	const errors = fieldErrors(error);
 
 	const { definition } = draft;
 	const { start } = definition;
@@ -312,23 +302,10 @@ export default function QuestEditor({ worldId, quest, options, campaigns = [], o
 				return setJsonError(`Not valid JSON: ${failureReason(error, 'unknown error')}`);
 			}
 		}
-		setIsSaving(true);
-		try {
-			const payload = { key: draft.key.trim(), title: draft.title.trim(), campaignId: draft.campaignId, definition: saving };
-			const body = await readJson<{ quest: Quest; warnings?: string[] }>(quest
-				? await api.patch(route('worlds.quests.update', { world: worldId, quest: quest.id }), payload)
-				: await api.post(route('worlds.quests.store', { world: worldId }), payload));
-			setErrors({});
-			setWarnings(body.warnings ?? []);
-			dispatch(toastShown(`${body.quest.title} saved`, 'success'));
-			await onSaved(body.quest);
-		} catch (error) {
-			const messages = errorFields(error);
-			setErrors(messages ?? {});
-			dispatch(toastShown(messages ? 'The quest has problems; they are shown on the fields.' : failureReason(error, 'Failed to save the quest'), 'error'));
-		} finally {
-			setIsSaving(false);
-		}
+		const { data: saved } = await saveQuest({ worldId, questId: quest?.id ?? null, payload: { key: draft.key.trim(), title: draft.title.trim(), campaignId: draft.campaignId, definition: saving } });
+		if (!saved) return;
+		setWarnings(saved.warnings ?? []);
+		onSaved?.();
 	};
 
 	const canSave = draft.key.trim() !== '' && draft.title.trim() !== '' && !isSaving;

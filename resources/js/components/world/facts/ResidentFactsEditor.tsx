@@ -1,24 +1,14 @@
-import { useCallback, useState } from 'react';
-import { route } from 'ziggy-js';
-import { api, ensureOk, readJson } from '../../../utils/api.ts';
-import { failureReason, reportChange } from '../../../utils/reportChange.ts';
+import { useState } from 'react';
+import { failureReason } from '../../../utils/reportChange.ts';
 import Accordion from '../../common/Accordion.tsx';
 import { DeleteConfirmation } from '../../common/ConfirmationModal.tsx';
 import { FormActions } from '../../common/FormButtons.tsx';
 import TextAreaField from '../../common/fields/TextAreaField.tsx';
 import TextField from '../../common/fields/TextField.tsx';
 import { FIELD_LABEL } from '../../../utils/formFieldStyles.ts';
-import useServerData from '../../../hooks/useServerData.ts';
-import { useAppDispatch } from '../../../store/hooks.ts';
+import { useDeleteFactMutation, useResidentFactsQuery, useSaveFactMutation } from '../../../store/world/facts.ts';
+import type { FactDraft, ResidentFacts } from '../../../store/world/facts.ts';
 import type { Fact, Resident } from '../../../types/world.ts';
-
-/** A resident's facts. `toolsUnsupported` says why their model can't share them, when it can't. */
-export interface ResidentFacts {
-	facts: Fact[];
-	toolsUnsupported: string | null;
-}
-
-type FactDraft = Omit<Fact, 'id' | 'usage'>;
 
 interface RelayCandidate {
 	id: number;
@@ -32,10 +22,12 @@ interface RelayPickerProps {
 }
 
 interface FactFormProps {
-	fact: FactDraft;
+	worldId: number;
+	residentId: number;
+	/** Null for a fact that isn't saved yet. */
+	fact: Fact | null;
 	relayCandidates: RelayCandidate[];
-	saveLabel: string;
-	onSave: (draft: FactDraft) => Promise<void>;
+	onSaved?: () => void;
 	onCancel?: () => void;
 }
 
@@ -43,7 +35,6 @@ interface ResidentFactsEditorProps {
 	worldId: number;
 	resident: Resident;
 	otherResidents: Resident[];
-	onFactsChange?: () => unknown;
 }
 
 const NO_FACTS: ResidentFacts = { facts: [], toolsUnsupported: null };
@@ -81,24 +72,17 @@ function RelayPicker({ candidates, selectedIds, onChange }: RelayPickerProps) {
 	);
 }
 
-function FactForm({ fact, relayCandidates, saveLabel, onSave, onCancel }: FactFormProps) {
-	const [draft, setDraft] = useState(fact);
-	const [isSaving, setIsSaving] = useState(false);
-	const [error, setError] = useState<string | null>(null);
-	const dirty = !sameFact(draft, fact);
+function FactForm({ worldId, residentId, fact, relayCandidates, onSaved, onCancel }: FactFormProps) {
+	const initial = fact ?? EMPTY_FACT;
+	const [draft, setDraft] = useState<FactDraft>(initial);
+	const [saveFact, { isLoading: isSaving, error }] = useSaveFactMutation();
+	const dirty = !sameFact(draft, initial);
 	const complete = draft.topic.trim() !== '' && draft.content.trim() !== '' && draft.disclosure.trim() !== '';
 	const set = <Field extends keyof FactDraft>(field: Field) => (value: FactDraft[Field]) => setDraft((current) => ({ ...current, [field]: value }));
 
 	const save = async () => {
-		setIsSaving(true);
-		setError(null);
-		try {
-			await onSave(draft);
-		} catch (saveError) {
-			setError(failureReason(saveError, 'Unable to save the fact'));
-		} finally {
-			setIsSaving(false);
-		}
+		const { data: saved } = await saveFact({ worldId, residentId, factId: fact?.id ?? null, draft: { topic: draft.topic, content: draft.content, disclosure: draft.disclosure, relayResidentIds: draft.relayResidentIds } });
+		if (saved) onSaved?.();
 	};
 
 	return (
@@ -110,8 +94,8 @@ function FactForm({ fact, relayCandidates, saveLabel, onSave, onCancel }: FactFo
 				<p className={FIELD_LABEL}>Can be told by the player <span className="normal-case text-fg-3">(they know the topic and act on it once the player tells them)</span></p>
 				<RelayPicker candidates={relayCandidates} selectedIds={draft.relayResidentIds} onChange={set('relayResidentIds')} />
 			</div>
-			{error && <p className="text-danger text-xs">{error}</p>}
-			<FormActions saveLabel={isSaving ? 'SAVING...' : saveLabel} canSave={dirty && complete && !isSaving} onSave={() => void save()} onCancel={onCancel} />
+			{error && <p className="text-danger text-xs">{failureReason(error, 'Unable to save the fact')}</p>}
+			<FormActions saveLabel={isSaving ? 'SAVING...' : fact ? 'SAVE FACT' : 'ADD FACT'} canSave={dirty && complete && !isSaving} onSave={() => void save()} onCancel={onCancel} />
 		</div>
 	);
 }
@@ -120,37 +104,19 @@ function FactForm({ fact, relayCandidates, saveLabel, onSave, onCancel }: FactFo
  * The facts a resident holds: secrets they share in character, and the other
  * residents who can act on each once the player knows it.
  */
-export default function ResidentFactsEditor({ worldId, resident, otherResidents, onFactsChange }: ResidentFactsEditorProps) {
-	const dispatch = useAppDispatch();
-	const load = useCallback(async () => readJson<ResidentFacts>(await api.get(route('worlds.residents.facts.index', { world: worldId, resident: resident.id }))), [worldId, resident.id]);
-	const { data: { facts, toolsUnsupported }, setData, isLoading } = useServerData(load, { initial: NO_FACTS, failure: 'Failed to load facts' });
+export default function ResidentFactsEditor({ worldId, resident, otherResidents }: ResidentFactsEditorProps) {
+	const ofResident = { worldId, residentId: resident.id };
+	const { data: { facts, toolsUnsupported } = NO_FACTS, isLoading } = useResidentFactsQuery(ofResident);
+	const [deleteFact] = useDeleteFactMutation();
 	const [openId, setOpenId] = useState<number | null>(null);
 	const [isAdding, setIsAdding] = useState(false);
 	const [deleting, setDeleting] = useState<Fact | null>(null);
 	const relayCandidates = otherResidents.map((other) => ({ id: other.id, name: other.assistant.name }));
 
-	const changeFacts = (change: (current: Fact[]) => Fact[]) => {
-		setData((current) => ({ ...current, facts: change(current.facts) }));
-		onFactsChange?.();
-	};
-
-	const create = async (draft: FactDraft) => {
-		const saved = await readJson<Fact>(await api.post(route('worlds.residents.facts.store', { world: worldId, resident: resident.id }), draft));
-		changeFacts((current) => [...current, saved].sort((a, b) => a.topic.localeCompare(b.topic)));
-		setIsAdding(false);
-	};
-
-	const update = async (fact: Fact, draft: FactDraft) => {
-		const saved = await readJson<Fact>(await api.patch(route('worlds.residents.facts.update', { world: worldId, resident: resident.id, fact: fact.id }), draft));
-		changeFacts((current) => current.map((item) => (item.id === saved.id ? saved : item)));
-	};
-
-	const destroy = () => dispatch(reportChange({ failure: 'Unable to delete the fact' }, async () => {
-		if (!deleting) return;
+	const remove = (fact: Fact) => {
 		setDeleting(null);
-		await ensureOk(await api.delete(route('worlds.residents.facts.destroy', { world: worldId, resident: resident.id, fact: deleting.id })));
-		changeFacts((current) => current.filter((item) => item.id !== deleting.id));
-	}));
+		void deleteFact({ ...ofResident, factId: fact.id });
+	};
 
 	if (isLoading) return <p className="text-fg-3 text-xs">Loading facts...</p>;
 
@@ -169,12 +135,12 @@ export default function ResidentFactsEditor({ worldId, resident, otherResidents,
 					onDelete={() => setDeleting(fact)}
 					badge={fact.usage > 0 ? <span className="text-fg-3 text-[0.65rem] tracking-[0.1em]">KNOWN IN {fact.usage} SESSION{fact.usage === 1 ? '' : 'S'}</span> : null}
 				>
-					<FactForm key={JSON.stringify(fact)} fact={fact} relayCandidates={relayCandidates} saveLabel="SAVE FACT" onSave={(draft) => update(fact, draft)} />
+					<FactForm key={JSON.stringify(fact)} {...ofResident} fact={fact} relayCandidates={relayCandidates} />
 				</Accordion>
 			))}
 			{isAdding ? (
 				<div className="border border-accent/30 bg-bg-1/40 p-3">
-					<FactForm fact={EMPTY_FACT} relayCandidates={relayCandidates} saveLabel="ADD FACT" onSave={create} onCancel={() => setIsAdding(false)} />
+					<FactForm {...ofResident} fact={null} relayCandidates={relayCandidates} onSaved={() => setIsAdding(false)} onCancel={() => setIsAdding(false)} />
 				</div>
 			) : (
 				<button type="button" onClick={() => setIsAdding(true)} className="text-info text-[0.65rem] tracking-[0.1em] cursor-pointer hover:text-fg-1 transition-colors">
@@ -187,7 +153,7 @@ export default function ResidentFactsEditor({ worldId, resident, otherResidents,
 					message={deleting.usage > 0
 						? `Delete "${deleting.topic}"? The player knows it in ${deleting.usage} session${deleting.usage === 1 ? '' : 's'}; it will be forgotten there too.`
 						: `Delete "${deleting.topic}"?`}
-					onConfirm={() => void destroy()}
+					onConfirm={() => remove(deleting)}
 					onCancel={() => setDeleting(null)}
 				/>
 			)}

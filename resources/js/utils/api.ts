@@ -58,7 +58,6 @@ export const api = {
 	patch: (url: string, data?: unknown): Promise<Response> => request(url, { method: 'PATCH', body: JSON.stringify(data) }),
 	delete: (url: string): Promise<Response> => request(url, { method: 'DELETE' }),
 	postForm: (url: string, formData: FormData): Promise<Response> => requestWithForm(url, 'POST', formData),
-	patchForm: (url: string, formData: FormData): Promise<Response> => requestWithForm(url, 'PATCH', formData),
 
 	getCsrfCookie: (): Promise<Response> => fetch('/sanctum/csrf-cookie', { credentials: 'include' }),
 	login: (email: string, password: string): Promise<Response> => request('/login', { method: 'POST', body: JSON.stringify({ email, password }) }),

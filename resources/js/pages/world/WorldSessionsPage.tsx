@@ -8,7 +8,7 @@ import useSavedChats from '../../hooks/useSavedChats.ts';
 import { pageStatus } from '../../utils/pageStatus.ts';
 import { useAppDispatch } from '../../store/hooks.ts';
 import { worldPortraitChanged } from '../../store/portrait.ts';
-import { useWorldQuery } from '../../store/worlds.ts';
+import { useWorldQuery } from '../../store/world/worlds.ts';
 
 export default function WorldSessionsPage() {
 	const dispatch = useAppDispatch();

@@ -2,8 +2,7 @@ import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { api, readJson } from '../../../utils/api.ts';
 import ItemThumb from '../inventory/ItemThumb.tsx';
 import { HudButton, HudCounter } from '../hud/HudControls.tsx';
-import type { InventoryHolder } from '../../../hooks/world/useCreatorMenu.ts';
-import type { ExchangedItem, Inventory, InventoryChanges } from '../../../types/world.ts';
+import type { ExchangedItem, Inventory, InventoryChanges, InventoryHolder } from '../../../types/world.ts';
 import type { CreatorTabProps } from './creatorContext.ts';
 
 const PLAYER: InventoryHolder = { type: 'player' };

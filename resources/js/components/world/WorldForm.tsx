@@ -29,9 +29,9 @@ export interface WorldDraft {
 	spawnPassageId?: string | null;
 }
 
-interface WorldFormProps<Draft extends WorldDraft> {
-	value: Draft;
-	onChange: (value: Draft) => void;
+interface WorldFormProps {
+	value: WorldDraft;
+	onChange: (changes: Partial<WorldDraft>) => void;
 	regions?: RegionPassages[] | null;
 	aiProviders?: ComponentProps<typeof ModelSelect>['providers'];
 	imagesEditor?: ReactNode;
@@ -41,8 +41,8 @@ interface WorldFormProps<Draft extends WorldDraft> {
 	onSubmit: () => void;
 }
 
-export default function WorldForm<Draft extends WorldDraft>({ value, onChange, regions = null, aiProviders = [], imagesEditor = null, itemsEditor = null, playerInventoryEditor = null, isSaving, onSubmit }: WorldFormProps<Draft>) {
-	const set = <Field extends keyof WorldDraft>(field: Field) => (fieldValue: WorldDraft[Field]) => onChange({ ...value, [field]: fieldValue });
+export default function WorldForm({ value, onChange, regions = null, aiProviders = [], imagesEditor = null, itemsEditor = null, playerInventoryEditor = null, isSaving, onSubmit }: WorldFormProps) {
+	const set = <Field extends keyof WorldDraft>(field: Field) => (fieldValue: WorldDraft[Field]) => onChange({ [field]: fieldValue });
 	const [sections, setSections] = useState({ details: false, prompts: false, sentiments: true, creator: true, start: false });
 	const [passwordRevealed, setPasswordRevealed] = useState(false);
 	const creatorPassword = value.creatorPassword ?? '';
@@ -99,7 +99,7 @@ export default function WorldForm<Draft extends WorldDraft>({ value, onChange, r
 						<input
 							type={passwordRevealed ? 'text' : 'password'}
 							value={creatorPassword}
-							onChange={(event) => onChange({ ...value, creatorPassword: event.target.value, clearCreatorPassword: false })}
+							onChange={(event) => onChange({ creatorPassword: event.target.value, clearCreatorPassword: false })}
 							autoComplete="new-password"
 							aria-label="Creator password"
 							className={`${FIELD_INPUT} pr-10`}
@@ -118,7 +118,7 @@ export default function WorldForm<Draft extends WorldDraft>({ value, onChange, r
 					{!passwordTooShort && creatorPassword.length > 0 && <p className="text-fg-3 text-xs mt-2">Saved with the world.</p>}
 				</div>
 				{value.creatorPasswordSet && (
-					<button type="button" onClick={() => onChange({ ...value, creatorPassword: '', clearCreatorPassword: !value.clearCreatorPassword })} className="text-danger text-[0.7rem] tracking-[0.1em] cursor-pointer hover:text-fg-1 transition-colors">
+					<button type="button" onClick={() => onChange({ creatorPassword: '', clearCreatorPassword: !value.clearCreatorPassword })} className="text-danger text-[0.7rem] tracking-[0.1em] cursor-pointer hover:text-fg-1 transition-colors">
 						{value.clearCreatorPassword ? 'KEEP PASSWORD' : 'CLEAR PASSWORD'}
 					</button>
 				)}
@@ -128,7 +128,7 @@ export default function WorldForm<Draft extends WorldDraft>({ value, onChange, r
 				<Accordion label="START" collapsed={sections.start} onToggle={() => toggle('start')}>
 					<div>
 						<label className={FIELD_LABEL}>Spawn point</label>
-						<PassageSelect regions={regions} value={spawn} onChange={(passage) => onChange({ ...value, spawnRegionId: passage?.regionId ?? null, spawnPassageId: passage?.passageId ?? null })} emptyLabel="— none —" />
+						<PassageSelect regions={regions} value={spawn} onChange={(passage) => onChange({ spawnRegionId: passage?.regionId ?? null, spawnPassageId: passage?.passageId ?? null })} emptyLabel="— none —" />
 						{!spawn && <p className="text-warning text-xs mt-2">⚠ Choose a spawn point before starting a session in this world.</p>}
 					</div>
 					{playerInventoryEditor && (

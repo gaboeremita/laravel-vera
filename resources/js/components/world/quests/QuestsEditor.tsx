@@ -1,40 +1,31 @@
 import { useState } from 'react';
-import { route } from 'ziggy-js';
-import { api, ensureOk } from '../../../utils/api.ts';
-import { reportChange } from '../../../utils/reportChange.ts';
 import Accordion from '../../common/Accordion.tsx';
 import { DeleteConfirmation } from '../../common/ConfirmationModal.tsx';
 import QuestEditor from './QuestEditor.tsx';
-import { useAppDispatch } from '../../../store/hooks.ts';
-import type { QuestOptions } from '../../../hooks/world/useQuestOptions.ts';
+import { NO_QUEST_OPTIONS, useCampaignsQuery, useDeleteQuestMutation, useQuestOptionsQuery, useQuestsQuery } from '../../../store/world/quests.ts';
+import type { QuestOptions } from '../../../store/world/quests.ts';
 import type { Campaign, Quest } from '../../../types/quests.ts';
 
-interface QuestsEditorProps {
+interface QuestRowProps {
 	worldId: number;
-	quests: Quest[];
+	quest: Quest;
 	campaigns: Campaign[];
 	options: QuestOptions;
-	onChanged: () => Promise<unknown>;
-}
-
-interface QuestRowProps extends Omit<QuestsEditorProps, 'quests'> {
-	quest: Quest;
 }
 
 const CHIP = 'text-[0.6rem] tracking-[0.1em] border px-1.5 py-0.5';
 
-function QuestRow({ worldId, quest, options, campaigns, onChanged }: QuestRowProps) {
-	const dispatch = useAppDispatch();
+function QuestRow({ worldId, quest, options, campaigns }: QuestRowProps) {
 	const [collapsed, setCollapsed] = useState(true);
 	const [confirmingDelete, setConfirmingDelete] = useState(false);
+	const [deleteQuest] = useDeleteQuestMutation();
 	const campaign = campaigns.find((candidate) => candidate.id === quest.campaignId);
 	const beatCount = quest.definition.beats?.length ?? 0;
 
-	const remove = () => dispatch(reportChange({ success: `${quest.title} deleted`, failure: 'Failed to delete the quest' }, async () => {
+	const remove = () => {
 		setConfirmingDelete(false);
-		await ensureOk(await api.delete(route('worlds.quests.destroy', { world: worldId, quest: quest.id })));
-		await onChanged();
-	}));
+		void deleteQuest({ worldId, quest });
+	};
 
 	return (
 		<Accordion
@@ -55,14 +46,14 @@ function QuestRow({ worldId, quest, options, campaigns, onChanged }: QuestRowPro
 					{quest.problems.map((problem) => <p key={problem} className="text-warning text-xs">{problem}</p>)}
 				</div>
 			)}
-			<QuestEditor worldId={worldId} quest={quest} options={options} campaigns={campaigns} onSaved={onChanged} />
+			<QuestEditor worldId={worldId} quest={quest} options={options} campaigns={campaigns} />
 			{confirmingDelete && (
 				<DeleteConfirmation
 					title="Delete quest"
 					message={quest.sessionCount > 0
 						? `Delete "${quest.title}"? It is in ${quest.sessionCount} session${quest.sessionCount === 1 ? '' : 's'}; its progress, log and endings there will be removed.`
 						: `Delete "${quest.title}"?`}
-					onConfirm={() => void remove()}
+					onConfirm={remove}
 					onCancel={() => setConfirmingDelete(false)}
 				/>
 			)}
@@ -70,7 +61,10 @@ function QuestRow({ worldId, quest, options, campaigns, onChanged }: QuestRowPro
 	);
 }
 
-export default function QuestsEditor({ worldId, quests, campaigns, options, onChanged }: QuestsEditorProps) {
+export default function QuestsEditor({ worldId }: { worldId: number }) {
+	const { data: quests = [] } = useQuestsQuery(worldId);
+	const { data: campaigns = [] } = useCampaignsQuery(worldId);
+	const { data: options = NO_QUEST_OPTIONS } = useQuestOptionsQuery(worldId);
 	const [collapsed, setCollapsed] = useState(true);
 	const [adding, setAdding] = useState(false);
 
@@ -84,12 +78,12 @@ export default function QuestsEditor({ worldId, quests, campaigns, options, onCh
 					</div>
 				)}
 				{quests.map((quest) => (
-					<QuestRow key={quest.id} worldId={worldId} quest={quest} options={options} campaigns={campaigns} onChanged={onChanged} />
+					<QuestRow key={quest.id} worldId={worldId} quest={quest} options={options} campaigns={campaigns} />
 				))}
 				{adding ? (
 					<div className="border border-accent/40 bg-accent/5 p-4 space-y-3 hud-enter-fade">
 						<p className="text-accent text-[0.65rem] tracking-[0.15em]">NEW QUEST</p>
-						<QuestEditor worldId={worldId} quest={null} options={options} campaigns={campaigns} onCancel={() => setAdding(false)} onSaved={async () => { setAdding(false); await onChanged(); }} />
+						<QuestEditor worldId={worldId} quest={null} options={options} campaigns={campaigns} onCancel={() => setAdding(false)} onSaved={() => setAdding(false)} />
 					</div>
 				) : (
 					<button type="button" onClick={() => setAdding(true)} className="w-full border border-dashed border-line-1 px-3 py-2 text-[0.7rem] tracking-[0.1em] text-fg-3 hover:text-accent hover:border-accent/50 transition-colors cursor-pointer">

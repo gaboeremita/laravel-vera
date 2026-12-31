@@ -5,16 +5,12 @@ import { FIELD_LABEL } from '../../../utils/formFieldStyles.ts';
 import SelectField from '../../common/fields/SelectField.tsx';
 import TextAreaField from '../../common/fields/TextAreaField.tsx';
 import TextField from '../../common/fields/TextField.tsx';
-import type { Region, RegionSettings } from '../../../types/world.ts';
+import type { RegionFields } from '../../../store/world/regions.ts';
 
-export interface RegionDraft extends Pick<Region, 'name' | 'slug' | 'description' | 'assistantContextPrompt' | 'npcContextPrompt'> {
-	settings: RegionSettings;
-	environmentUrl?: string | null;
-}
-
-interface RegionFormProps<Draft extends RegionDraft> {
-	value: Draft;
-	onChange: (value: Draft) => void;
+interface RegionFormProps {
+	value: RegionFields;
+	onChange: (changes: Partial<RegionFields>) => void;
+	environmentUrl: string | null;
 	environmentFile: File | null;
 	onEnvironmentChange: (file: File | null) => void;
 	isSaving: boolean;
@@ -24,8 +20,8 @@ interface RegionFormProps<Draft extends RegionDraft> {
 	children: ReactNode;
 }
 
-export default function RegionForm<Draft extends RegionDraft>({ value, onChange, environmentFile, onEnvironmentChange, isSaving, onSubmit, imagesEditor, trackEditor, children }: RegionFormProps<Draft>) {
-	const set = <Field extends keyof RegionDraft>(field: Field) => (fieldValue: RegionDraft[Field]) => onChange({ ...value, [field]: fieldValue });
+export default function RegionForm({ value, onChange, environmentUrl, environmentFile, onEnvironmentChange, isSaving, onSubmit, imagesEditor, trackEditor, children }: RegionFormProps) {
+	const set = <Field extends keyof RegionFields>(field: Field) => (fieldValue: RegionFields[Field]) => onChange({ [field]: fieldValue });
 	const [sections, setSections] = useState({ details: false, environment: false, context: false });
 	const toggle = (section: keyof typeof sections) => setSections((current) => ({ ...current, [section]: !current[section] }));
 
@@ -52,10 +48,10 @@ export default function RegionForm<Draft extends RegionDraft>({ value, onChange,
 						accept=".glb,model/gltf-binary"
 						onChange={(event) => onEnvironmentChange(event.target.files?.[0] ?? null)}
 						className="w-full text-sm text-accent file:mr-3 file:border file:border-line-1 file:bg-bg-1 file:text-fg-3 file:text-[0.65rem] file:tracking-[0.1em] file:px-3 file:py-1 file:cursor-pointer"
-						required={!environmentFile && !value.environmentUrl}
+						required={!environmentFile && !environmentUrl}
 					/>
 					{environmentFile && <span className="text-fg-3 text-[0.65rem] mt-1 block">{environmentFile.name}</span>}
-					{!environmentFile && value.environmentUrl && <a href={value.environmentUrl} className="text-info text-xs hover:text-fg-1 mt-1 block" target="_blank" rel="noreferrer">CURRENT ENVIRONMENT</a>}
+					{!environmentFile && environmentUrl && <a href={environmentUrl} className="text-info text-xs hover:text-fg-1 mt-1 block" target="_blank" rel="noreferrer">CURRENT ENVIRONMENT</a>}
 				</div>
 			</Accordion>
 			<Accordion label="CONVERSATION CONTEXT" collapsed={sections.context} onToggle={() => toggle('context')}>

@@ -3,7 +3,7 @@ import { useNavigate } from 'react-router-dom';
 import Header from '../../components/Header.tsx';
 import WorldForm from '../../components/world/WorldForm.tsx';
 import { toSentimentPayload } from '../../utils/sentiments.ts';
-import { useCreateWorldMutation } from '../../store/worlds.ts';
+import { useCreateWorldMutation } from '../../store/world/worlds.ts';
 import type { WorldDraft } from '../../components/world/WorldForm.tsx';
 
 export default function CreateWorldPage() {
@@ -20,7 +20,7 @@ export default function CreateWorldPage() {
 		<>
 			<Header hideSettings onBack={() => void navigate('/worlds')}><span className="text-fg-2 text-lg tracking-[0.05em]">Create World</span></Header>
 			<div className="flex-1 overflow-y-auto p-5 custom-scrollbar">
-				<WorldForm value={value} onChange={setValue} isSaving={isSaving} onSubmit={() => void save()} />
+				<WorldForm value={value} onChange={(changes) => setValue((current) => ({ ...current, ...changes }))} isSaving={isSaving} onSubmit={() => void save()} />
 			</div>
 		</>
 	);

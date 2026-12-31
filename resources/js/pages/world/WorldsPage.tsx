@@ -3,7 +3,7 @@ import { useNavigate } from 'react-router-dom';
 import CardListPage from '../../components/common/CardListPage.tsx';
 import { DeleteConfirmation } from '../../components/common/ConfirmationModal.tsx';
 import WorldCard from '../../components/world/WorldCard.tsx';
-import { useDeleteWorldMutation, useWorldsQuery } from '../../store/worlds.ts';
+import { useDeleteWorldMutation, useWorldsQuery } from '../../store/world/worlds.ts';
 import type { World } from '../../types/world.ts';
 
 export default function WorldsPage() {

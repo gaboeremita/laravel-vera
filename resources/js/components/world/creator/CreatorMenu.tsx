@@ -10,7 +10,8 @@ import CreatorResidentsTab from './CreatorResidentsTab.tsx';
 import CreatorQuestsTab from './CreatorQuestsTab.tsx';
 import CreatorItemsTab from './CreatorItemsTab.tsx';
 import CreatorWorldTab from './CreatorWorldTab.tsx';
-import type { CreatorMenuState, InventoryHolder, UnlockResult } from '../../../hooks/world/useCreatorMenu.ts';
+import type { CreatorMenuState, UnlockResult } from '../../../hooks/world/useCreatorMenu.ts';
+import type { InventoryHolder } from '../../../types/world.ts';
 import type { CreatorContext, CreatorTabProps } from './creatorContext.ts';
 
 interface CreatorTab {

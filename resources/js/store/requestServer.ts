@@ -1,3 +1,4 @@
+import type { SerializedError } from '@reduxjs/toolkit';
 import type { BaseQueryFn } from '@reduxjs/toolkit/query/react';
 import { errorFields, errorStatus, readJson, sendRequest } from '../utils/api.ts';
 import { failureReason } from '../utils/reportChange.ts';
@@ -12,13 +13,19 @@ export interface ServerError {
 }
 
 /**
- * What a request tells the user. `success` may be a function of the answer, and
- * `failure` is shown when the server gives no reason. An outcome without a
- * message shows no toast, and a failure without one goes to the console.
+ * What a request tells the user. `success` may be a function of the answer.
+ * `failure` is shown when the server gives no reason, or as a function it words
+ * every failure itself. An outcome without a message shows no toast, and a
+ * failure without one goes to the console.
  */
 export interface RequestMessages {
 	success?: string | ((answer: never) => string);
-	failure?: string;
+	failure?: string | ((error: ServerError) => string);
+}
+
+/** The messages of a failed validation by field, or none for a request that worked or failed for another reason. */
+export function fieldErrors(error: ServerError | SerializedError | undefined): FieldErrors {
+	return (error && 'errors' in error && error.errors) || {};
 }
 
 /** Sends the request of an endpoint, a URL to read or a change with its method and body, and tells the user how it went. */
@@ -29,8 +36,9 @@ export const requestServer: BaseQueryFn<string | (ServerRequest & RequestMessage
 		if (success) dispatch(toastShown(typeof success === 'string' ? success : (success as (answer: unknown) => string)(data), 'success'));
 		return { data };
 	} catch (error) {
-		if (failure) dispatch(toastShown(failureReason(error, failure)));
+		const reason: ServerError = { status: errorStatus(error), message: failureReason(error, ''), errors: errorFields(error) };
+		if (failure) dispatch(toastShown(typeof failure === 'string' ? reason.message || failure : failure(reason)));
 		else console.error(`[requestServer] ${sent.method ?? 'GET'} ${sent.url} failed`, error);
-		return { error: { status: errorStatus(error), message: failureReason(error, ''), errors: errorFields(error) } };
+		return { error: reason };
 	}
 };

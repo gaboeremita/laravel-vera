@@ -1,9 +1,6 @@
 import { useMemo, useState } from 'react';
 import type { Dispatch, SetStateAction } from 'react';
-import { route } from 'ziggy-js';
 import { Square, SquareCheck } from 'lucide-react';
-import { api, ensureOk, readJson } from '../../../utils/api.ts';
-import { reportChange } from '../../../utils/reportChange.ts';
 import { FIELD_LABEL } from '../../../utils/formFieldStyles.ts';
 import Accordion from '../../common/Accordion.tsx';
 import ConfirmationModal from '../../common/ConfirmationModal.tsx';
@@ -12,22 +9,19 @@ import NumberField from '../../common/fields/NumberField.tsx';
 import SelectField from '../../common/fields/SelectField.tsx';
 import TextAreaField from '../../common/fields/TextAreaField.tsx';
 import TextField from '../../common/fields/TextField.tsx';
-import useServerData from '../../../hooks/useServerData.ts';
 import { parseZoneAccess } from '../navigation/zoneAccess.ts';
 import { behaviorSettingsText, parseBehaviorSettings, withGreetOnArrival } from './behaviorSettings.ts';
 import StartingInventoryEditor from '../inventory/StartingInventoryEditor.tsx';
 import ResidentFactsEditor from '../facts/ResidentFactsEditor.tsx';
-import { useAppDispatch } from '../../../store/hooks.ts';
-import type { ResidentFacts } from '../facts/ResidentFactsEditor.tsx';
-import type { WorldInventoryConfig } from '../../../hooks/world/useWorldInventoryConfig.ts';
-import type { Assistant } from '../../../types/assistants.ts';
-import type { Point, Region, Resident, ResidentBehavior, Zone, ZoneAccess } from '../../../types/world.ts';
-
-/** Where and how a character lives in a region, as it is saved. */
-interface Placement extends Omit<Resident, 'id' | 'regionId' | 'assistant' | 'zoneAccess'> {
-	position: Point;
-	zoneAccess: ZoneAccess | null;
-}
+import { useAssistantsQuery, useNpcsQuery } from '../../../store/assistants.ts';
+import { useLazyResidentFactsQuery } from '../../../store/world/facts.ts';
+import { useItemsQuery } from '../../../store/world/items.ts';
+import { useMoveResidentMutation, usePlaceResidentMutation, useRemoveResidentMutation } from '../../../store/world/residents.ts';
+import { startingInventoryOf, useStartingInventoriesQuery } from '../../../store/world/startingInventories.ts';
+import type { AssistantSummary } from '../../../store/assistants.ts';
+import type { Placement } from '../../../store/world/residents.ts';
+import type { StartingInventories } from '../../../store/world/startingInventories.ts';
+import type { InventoryHolder, Item, Point, Region, Resident, ResidentBehavior, Zone, ZoneAccess } from '../../../types/world.ts';
 
 /** A placement as the fields edit it: the facing in degrees, and the settings as JSON text. */
 interface PlacementDraft {
@@ -39,11 +33,6 @@ interface PlacementDraft {
 	customPrompt: string;
 	publicDescription: string;
 	zoneAccess: string;
-}
-
-interface Candidates {
-	assistants: Assistant[];
-	npcs: Assistant[];
 }
 
 interface OtherRegionRowProps {
@@ -66,9 +55,8 @@ interface PlacedResidentProps {
 	resident: Resident;
 	otherResidents: Resident[];
 	privateZones: Zone[];
-	inventoryConfig: WorldInventoryConfig;
-	onSave: (placement: Placement) => Promise<unknown>;
-	onRemove: () => Promise<unknown>;
+	items: Item[];
+	starting: StartingInventories | undefined;
 }
 
 interface WorldResidentsEditorProps {
@@ -76,16 +64,13 @@ interface WorldResidentsEditorProps {
 	region: Region;
 	residents: Resident[];
 	regionNames: Map<number, string>;
-	inventoryConfig: WorldInventoryConfig;
-	onResidentsChange: (change: (residents: Resident[]) => Resident[]) => void;
 }
 
-const NO_CANDIDATES: Candidates = { assistants: [], npcs: [] };
 const DEFAULT_PLACEMENT: Placement = { position: { x: 0, y: 0, z: 0 }, rotation: { x: 0, y: 0, z: 0 }, behavior: 'stationary', behaviorSettings: null, openingMessage: '', customPrompt: '', publicDescription: '', zoneAccess: null };
 const ZONE_ACCESS_EXAMPLE = '{ "tags": ["deprecated"], "zones": ["mona-house"] }';
 const BEHAVIOR_SETTINGS_EXAMPLE = '{ "homeSpot": { "spotId": "toll-booth-stool", "activityId": "man-the-toll-booth" } }';
 
-function isEligible(candidate: Assistant) {
+function isEligible(candidate: AssistantSummary) {
 	return candidate.portrait_type === 'avatar3d' && !!candidate.vrm_url;
 }
 
@@ -114,12 +99,6 @@ function toDraft(placement: Resident): PlacementDraft {
 
 function toPlacement({ facing, zoneAccess, behaviorSettings, ...draft }: PlacementDraft): Placement {
 	return { ...draft, rotation: { x: 0, y: (facing * Math.PI) / 180, z: 0 }, zoneAccess: parseZoneAccess(zoneAccess).zoneAccess, behaviorSettings: parseBehaviorSettings(behaviorSettings).behaviorSettings };
-}
-
-async function loadCandidates(): Promise<Candidates> {
-	const load = async (url: string) => readJson<Assistant[]>(await api.get(url));
-	const [assistants, npcs] = await Promise.all([load(route('assistants.index')), load(route('npcs.index'))]);
-	return { assistants, npcs };
 }
 
 function AvailableRow({ name, onAdd }: { name: string; onAdd: () => void }) {
@@ -223,28 +202,27 @@ function PlacementFields({ draft, setDraft, zoneAccessError, behaviorSettingsErr
 	);
 }
 
-function PlacedResident({ worldId, name, resident, otherResidents, privateZones, inventoryConfig, onSave, onRemove }: PlacedResidentProps) {
-	const dispatch = useAppDispatch();
+function PlacedResident({ worldId, name, resident, otherResidents, privateZones, items, starting }: PlacedResidentProps) {
 	const [collapsed, setCollapsed] = useState(true);
 	const [removingFacts, setRemovingFacts] = useState<{ count: number; sessions: number } | null>(null);
 	const [draft, setDraft] = useState(() => toDraft(resident));
-	const [isSaving, setIsSaving] = useState(false);
+	const holder: InventoryHolder = { type: 'resident', residentId: resident.id };
+	const [placeResident, { isLoading: isSaving }] = usePlaceResidentMutation();
+	const [removeResident] = useRemoveResidentMutation();
+	const [readFacts] = useLazyResidentFactsQuery();
+	const inRegion = { worldId, regionId: resident.regionId, assistantId: resident.assistant.id };
 
 	const isDirty = JSON.stringify(toPlacement(draft)) !== JSON.stringify(toPlacement(toDraft(resident)));
 	const zoneAccessError = parseZoneAccess(draft.zoneAccess).error;
 	const behaviorSettingsError = parseBehaviorSettings(draft.behaviorSettings).error;
 
-	const save = async () => {
-		setIsSaving(true);
-		await onSave(toPlacement(draft));
-		setIsSaving(false);
+	const remove = () => void removeResident(inRegion);
+	const requestRemove = async () => {
+		const { data } = await readFacts({ worldId, residentId: resident.id });
+		if (!data) return;
+		if (data.facts.length === 0) remove();
+		else setRemovingFacts({ count: data.facts.length, sessions: data.facts.reduce((total, fact) => total + fact.usage, 0) });
 	};
-
-	const requestRemove = () => dispatch(reportChange({ failure: 'Unable to check their facts' }, async () => {
-		const { facts } = await readJson<ResidentFacts>(await api.get(route('worlds.residents.facts.index', { world: worldId, resident: resident.id })));
-		if (facts.length === 0) await onRemove();
-		else setRemovingFacts({ count: facts.length, sessions: facts.reduce((total, fact) => total + fact.usage, 0) });
-	}));
 
 	return (
 		<>
@@ -256,23 +234,14 @@ function PlacedResident({ worldId, name, resident, otherResidents, privateZones,
 				className="bg-success/5"
 			>
 				<PlacementFields draft={draft} setDraft={setDraft} zoneAccessError={zoneAccessError} behaviorSettingsError={behaviorSettingsError} privateZones={privateZones} />
-				<FormActions saveLabel={isSaving ? 'SAVING...' : 'SAVE'} canSave={isDirty && !isSaving && !zoneAccessError && !behaviorSettingsError} onSave={() => void save()} />
+				<FormActions saveLabel={isSaving ? 'SAVING...' : 'SAVE'} canSave={isDirty && !isSaving && !zoneAccessError && !behaviorSettingsError} onSave={() => void placeResident({ ...inRegion, placement: toPlacement(draft) })} />
 				<div className="border-t border-line-1 pt-4">
 					<p className="text-fg-3 text-[0.65rem] tracking-[0.15em] mb-3">STARTING INVENTORY <span className="normal-case tracking-normal">— items marked for sale make them a vendor</span></p>
-					<StartingInventoryEditor
-						items={inventoryConfig.items}
-						value={inventoryConfig.starting.residents[resident.id]}
-						allowUnlimited
-						holdsCredits={false}
-						flag="forSale"
-						flagLabel="For sale"
-						saveLabel="SAVE STARTING INVENTORY"
-						onSave={(inventory) => inventoryConfig.saveStarting('worlds.starting-inventories.residents.update', { resident: resident.id }, inventory, (current, saved) => ({ ...current, residents: { ...current.residents, [resident.id]: saved } }))}
-					/>
+					<StartingInventoryEditor worldId={worldId} holder={holder} items={items} value={startingInventoryOf(starting, holder)} />
 				</div>
 				<div className="border-t border-line-1 pt-4">
 					<p className="text-fg-3 text-[0.65rem] tracking-[0.15em] mb-3">FACTS <span className="normal-case tracking-normal">— secrets they share in character when the moment is right</span></p>
-					<ResidentFactsEditor worldId={worldId} resident={resident} otherResidents={otherResidents} onFactsChange={inventoryConfig.reloadItems} />
+					<ResidentFactsEditor worldId={worldId} resident={resident} otherResidents={otherResidents} />
 				</div>
 			</Accordion>
 			{removingFacts && (
@@ -280,7 +249,7 @@ function PlacedResident({ worldId, name, resident, otherResidents, privateZones,
 					title="Remove resident"
 					message={`${name} holds ${removingFacts.count} fact${removingFacts.count === 1 ? '' : 's'}${removingFacts.sessions > 0 ? `, known in ${removingFacts.sessions} session${removingFacts.sessions === 1 ? '' : 's'}` : ''}. Removing them deletes their facts too.`}
 					options={[{ label: 'REMOVE', value: 'confirm' }, { label: 'CANCEL', value: 'cancel', cancel: true }]}
-					onSelect={(selected) => { setRemovingFacts(null); if (selected === 'confirm') void onRemove(); }}
+					onSelect={(selected) => { setRemovingFacts(null); if (selected === 'confirm') remove(); }}
 				/>
 			)}
 		</>
@@ -288,29 +257,23 @@ function PlacedResident({ worldId, name, resident, otherResidents, privateZones,
 }
 
 /** Who lives in a region: every assistant and NPC that can, to add, move here, configure or remove. */
-export default function WorldResidentsEditor({ worldId, region, residents, regionNames, inventoryConfig, onResidentsChange }: WorldResidentsEditorProps) {
-	const dispatch = useAppDispatch();
+export default function WorldResidentsEditor({ worldId, region, residents, regionNames }: WorldResidentsEditorProps) {
 	const [collapsed, setCollapsed] = useState(false);
-	const { data: candidates, isLoading } = useServerData(loadCandidates, { initial: NO_CANDIDATES, failure: 'Failed to load eligible residents' });
+	const { data: assistants = [], isLoading: isLoadingAssistants } = useAssistantsQuery();
+	const { data: npcs = [], isLoading: isLoadingNpcs } = useNpcsQuery();
+	const { data: items = [] } = useItemsQuery(worldId);
+	const { data: starting } = useStartingInventoriesQuery(worldId);
+	const [placeResident] = usePlaceResidentMutation();
+	const [moveResident] = useMoveResidentMutation();
 	const residentsByAssistantId = useMemo(() => new Map(residents.map((resident) => [resident.assistant.id, resident])), [residents]);
 	const privateZones = useMemo(() => (region.layout?.zones ?? []).filter((zone) => zone.private), [region.layout]);
 	const regionResidentCount = residents.filter((resident) => resident.regionId === region.id).length;
 
-	const urlFor = (action: 'upsert' | 'move' | 'destroy', assistant: { id: number }) => route(`worlds.regions.residents.${action}`, { world: worldId, region: region.id, assistant: assistant.id });
-	const replaceResident = (resident: Resident) => onResidentsChange((current) => [...current.filter((item) => item.assistant.id !== resident.assistant.id), resident]);
-
-	const place = (assistant: Assistant, placement: Placement) => dispatch(reportChange({ failure: 'Unable to save resident' }, async () => replaceResident(await readJson<Resident>(await api.put(urlFor('upsert', assistant), placement)))));
-	const move = (assistant: Assistant) => dispatch(reportChange({ failure: 'Unable to move resident' }, async () => replaceResident(await readJson<Resident>(await api.post(urlFor('move', assistant))))));
-	const remove = (resident: Resident) => dispatch(reportChange({ failure: 'Unable to remove resident' }, async () => {
-		await ensureOk(await api.delete(urlFor('destroy', resident.assistant)));
-		onResidentsChange((current) => current.filter((item) => item.id !== resident.id));
-	}));
-
-	const rowFor = (candidate: Assistant) => {
+	const rowFor = (candidate: AssistantSummary) => {
 		const resident = residentsByAssistantId.get(candidate.id);
-		if (!resident) return <AvailableRow key={candidate.id} name={candidate.name} onAdd={() => void place(candidate, DEFAULT_PLACEMENT)} />;
+		if (!resident) return <AvailableRow key={candidate.id} name={candidate.name} onAdd={() => void placeResident({ worldId, regionId: region.id, assistantId: candidate.id, placement: DEFAULT_PLACEMENT })} />;
 		if (resident.regionId !== region.id) {
-			return <OtherRegionRow key={candidate.id} name={candidate.name} regionName={regionNames.get(resident.regionId) ?? 'another region'} onMove={() => void move(candidate)} />;
+			return <OtherRegionRow key={candidate.id} name={candidate.name} regionName={regionNames.get(resident.regionId) ?? 'another region'} onMove={() => void moveResident({ worldId, regionId: region.id, assistantId: candidate.id })} />;
 		}
 		return (
 			<PlacedResident
@@ -320,14 +283,13 @@ export default function WorldResidentsEditor({ worldId, region, residents, regio
 				resident={resident}
 				otherResidents={residents.filter((other) => other.id !== resident.id)}
 				privateZones={privateZones}
-				inventoryConfig={inventoryConfig}
-				onSave={(placement) => place(candidate, placement)}
-				onRemove={() => remove(resident)}
+				items={items}
+				starting={starting}
 			/>
 		);
 	};
 
-	const kinds = [{ label: 'Assistants', of: candidates.assistants }, { label: 'NPCs', of: candidates.npcs }]
+	const kinds = [{ label: 'Assistants', of: assistants }, { label: 'NPCs', of: npcs }]
 		.map(({ label, of }) => ({ label, shown: of.filter((candidate) => isEligible(candidate) || residentsByAssistantId.has(candidate.id)) }))
 		.filter(({ shown }) => shown.length > 0);
 
@@ -339,7 +301,7 @@ export default function WorldResidentsEditor({ worldId, region, residents, regio
 			actions={<span className="text-fg-3 text-xs">{regionResidentCount} RESIDENT{regionResidentCount === 1 ? '' : 'S'}</span>}
 		>
 			<div className="space-y-4">
-				{isLoading && <p className="text-fg-3 text-xs">Loading eligible characters...</p>}
+				{(isLoadingAssistants || isLoadingNpcs) && <p className="text-fg-3 text-xs">Loading eligible characters...</p>}
 				{kinds.map(({ label, shown }) => (
 					<div key={label} className="space-y-2">
 						<p className="text-fg-3 text-[0.65rem] tracking-[0.1em] uppercase">{label}</p>

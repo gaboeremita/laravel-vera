@@ -1,15 +1,12 @@
 import { useState } from 'react';
-import { route } from 'ziggy-js';
-import { api, ensureOk, errorFields, readJson } from '../../../utils/api.ts';
-import type { FieldErrors as FieldMessages } from '../../../utils/api.ts';
-import { failureReason, reportChange } from '../../../utils/reportChange.ts';
 import Accordion from '../../common/Accordion.tsx';
 import { DeleteConfirmation } from '../../common/ConfirmationModal.tsx';
 import { FormActions } from '../../common/FormButtons.tsx';
 import RubricEditor, { FieldErrors } from './RubricEditor.tsx';
 import { FIELD_INPUT, FIELD_LABEL } from '../../../utils/formFieldStyles.ts';
-import { useAppDispatch } from '../../../store/hooks.ts';
-import { toastShown } from '../../../store/toasts.ts';
+import useFormDraft from '../../../hooks/useFormDraft.ts';
+import { fieldErrors } from '../../../store/requestServer.ts';
+import { useCampaignsQuery, useDeleteCampaignMutation, useQuestsQuery, useSaveCampaignMutation } from '../../../store/world/quests.ts';
 import type { Campaign, CampaignDefinition, Quest } from '../../../types/quests.ts';
 import type { ErrorsAt } from './RubricEditor.tsx';
 
@@ -21,7 +18,7 @@ interface CampaignFieldsProps {
 	worldId: number;
 	campaign: Campaign | null;
 	quests: Quest[];
-	onSaved: () => Promise<unknown>;
+	onSaved?: () => void;
 	onCancel?: () => void;
 }
 
@@ -29,14 +26,6 @@ interface CampaignRowProps {
 	worldId: number;
 	campaign: Campaign;
 	quests: Quest[];
-	onChanged: () => Promise<unknown>;
-}
-
-interface CampaignsEditorProps {
-	worldId: number;
-	campaigns: Campaign[];
-	quests: Quest[];
-	onChanged: () => Promise<unknown>;
 }
 
 const NEW_CAMPAIGN: CampaignDraft = { key: '', title: '', definition: { description: '', rubric: { guidance: '', dimensions: [{ name: '', description: '' }], tiers: [] } }, questIds: [] };
@@ -46,17 +35,9 @@ function toDraft(campaign: Campaign | null): CampaignDraft {
 }
 
 function CampaignFields({ worldId, campaign, quests, onSaved, onCancel }: CampaignFieldsProps) {
-	const dispatch = useAppDispatch();
-	const [draft, setDraft] = useState(() => toDraft(campaign));
-	const [previous, setPrevious] = useState(campaign);
-	const [errors, setErrors] = useState<FieldMessages>({});
-	const [isSaving, setIsSaving] = useState(false);
-
-	if (previous !== campaign) {
-		setPrevious(campaign);
-		setDraft(toDraft(campaign));
-		setErrors({});
-	}
+	const { draft, setDraft } = useFormDraft(toDraft(campaign));
+	const [saveCampaign, { isLoading: isSaving, error }] = useSaveCampaignMutation();
+	const errors = fieldErrors(error);
 
 	const update = <Field extends keyof CampaignDraft>(field: Field, value: CampaignDraft[Field]) => setDraft((current) => ({ ...current, [field]: value }));
 	const setDefinition = <Field extends keyof CampaignDefinition>(field: Field, value: CampaignDefinition[Field]) => setDraft((current) => ({ ...current, definition: { ...current.definition, [field]: value } }));
@@ -67,21 +48,8 @@ function CampaignFields({ worldId, campaign, quests, onSaved, onCancel }: Campai
 	const canSave = draft.key.trim() !== '' && draft.title.trim() !== '' && !isSaving;
 
 	const save = async () => {
-		setIsSaving(true);
-		try {
-			const payload = { ...draft, key: draft.key.trim(), title: draft.title.trim() };
-			const saved = await readJson<Campaign>(campaign
-				? await api.patch(route('worlds.campaigns.update', { world: worldId, campaign: campaign.id }), payload)
-				: await api.post(route('worlds.campaigns.store', { world: worldId }), payload));
-			setErrors({});
-			dispatch(toastShown(`${saved.title} saved`, 'success'));
-			await onSaved();
-		} catch (error) {
-			setErrors(errorFields(error) ?? {});
-			dispatch(toastShown(failureReason(error, 'Failed to save the campaign'), 'error'));
-		} finally {
-			setIsSaving(false);
-		}
+		const { data: saved } = await saveCampaign({ worldId, campaignId: campaign?.id ?? null, payload: { ...draft, key: draft.key.trim(), title: draft.title.trim() } });
+		if (saved) onSaved?.();
 	};
 
 	return (
@@ -125,16 +93,15 @@ function CampaignFields({ worldId, campaign, quests, onSaved, onCancel }: Campai
 	);
 }
 
-function CampaignRow({ worldId, campaign, quests, onChanged }: CampaignRowProps) {
-	const dispatch = useAppDispatch();
+function CampaignRow({ worldId, campaign, quests }: CampaignRowProps) {
 	const [collapsed, setCollapsed] = useState(true);
 	const [confirmingDelete, setConfirmingDelete] = useState(false);
+	const [deleteCampaign] = useDeleteCampaignMutation();
 
-	const remove = () => dispatch(reportChange({ success: `${campaign.title} deleted`, failure: 'Failed to delete the campaign' }, async () => {
+	const remove = () => {
 		setConfirmingDelete(false);
-		await ensureOk(await api.delete(route('worlds.campaigns.destroy', { world: worldId, campaign: campaign.id })));
-		await onChanged();
-	}));
+		void deleteCampaign({ worldId, campaign });
+	};
 
 	return (
 		<Accordion
@@ -144,12 +111,12 @@ function CampaignRow({ worldId, campaign, quests, onChanged }: CampaignRowProps)
 			onDelete={() => setConfirmingDelete(true)}
 			badge={<span className="text-[0.6rem] tracking-[0.1em] border border-line-1 text-fg-3 px-1.5 py-0.5">{campaign.questIds.length} QUEST{campaign.questIds.length === 1 ? '' : 'S'}</span>}
 		>
-			<CampaignFields worldId={worldId} campaign={campaign} quests={quests} onSaved={onChanged} />
+			<CampaignFields worldId={worldId} campaign={campaign} quests={quests} />
 			{confirmingDelete && (
 				<DeleteConfirmation
 					title="Delete campaign"
 					message={`Delete "${campaign.title}"? Its quests stay, outside any campaign, and its endings in sessions are removed.`}
-					onConfirm={() => void remove()}
+					onConfirm={remove}
 					onCancel={() => setConfirmingDelete(false)}
 				/>
 			)}
@@ -157,7 +124,9 @@ function CampaignRow({ worldId, campaign, quests, onChanged }: CampaignRowProps)
 	);
 }
 
-export default function CampaignsEditor({ worldId, campaigns, quests, onChanged }: CampaignsEditorProps) {
+export default function CampaignsEditor({ worldId }: { worldId: number }) {
+	const { data: quests = [] } = useQuestsQuery(worldId);
+	const { data: campaigns = [] } = useCampaignsQuery(worldId);
 	const [collapsed, setCollapsed] = useState(true);
 	const [adding, setAdding] = useState(false);
 
@@ -171,12 +140,12 @@ export default function CampaignsEditor({ worldId, campaigns, quests, onChanged 
 					</div>
 				)}
 				{campaigns.map((campaign) => (
-					<CampaignRow key={campaign.id} worldId={worldId} campaign={campaign} quests={quests} onChanged={onChanged} />
+					<CampaignRow key={campaign.id} worldId={worldId} campaign={campaign} quests={quests} />
 				))}
 				{adding ? (
 					<div className="border border-accent/40 bg-accent/5 p-4 space-y-3 hud-enter-fade">
 						<p className="text-accent text-[0.65rem] tracking-[0.15em]">NEW CAMPAIGN</p>
-						<CampaignFields worldId={worldId} campaign={null} quests={quests} onCancel={() => setAdding(false)} onSaved={async () => { setAdding(false); await onChanged(); }} />
+						<CampaignFields worldId={worldId} campaign={null} quests={quests} onCancel={() => setAdding(false)} onSaved={() => setAdding(false)} />
 					</div>
 				) : (
 					<button type="button" onClick={() => setAdding(true)} className="w-full border border-dashed border-line-1 px-3 py-2 text-[0.7rem] tracking-[0.1em] text-fg-3 hover:text-accent hover:border-accent/50 transition-colors cursor-pointer">

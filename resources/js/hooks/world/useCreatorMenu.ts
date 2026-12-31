@@ -2,7 +2,7 @@ import { useCallback, useEffect, useState } from 'react';
 import { route } from 'ziggy-js';
 import type { RouteList } from 'ziggy-js';
 import type { EndedQuestStatus } from '../../types/quests.ts';
-import type { ExchangedItem, Point, Zone } from '../../types/world.ts';
+import type { ExchangedItem, InventoryHolder, Point, Zone } from '../../types/world.ts';
 import { api, readJson } from '../../utils/api.ts';
 import { failureReason } from '../../utils/reportChange.ts';
 import { useAppDispatch } from '../../store/hooks.ts';
@@ -68,12 +68,6 @@ export interface CreatorOverview {
 	items: { id: number; name: string; cardImageUrl: ExchangedItem['cardImageUrl'] }[];
 	credits: number | null;
 }
-
-/** Whose inventory the creator looks into or changes. */
-export type InventoryHolder =
-	| { type: 'player' }
-	| { type: 'resident'; residentId: number }
-	| { type: 'object'; regionId: number; objectId: string };
 
 type CreatorParams = Record<string, number | string | InventoryHolder>;
 

@@ -4,7 +4,7 @@ import ConditionBuilder from './ConditionBuilder.tsx';
 import Toggle from '../../common/fields/Toggle.tsx';
 import { FieldErrors } from './RubricEditor.tsx';
 import { FIELD_INPUT, FIELD_LABEL } from '../../../utils/formFieldStyles.ts';
-import type { QuestOptions } from '../../../hooks/world/useQuestOptions.ts';
+import type { QuestOptions } from '../../../store/world/quests.ts';
 import type { QuestBeat } from '../../../types/quests.ts';
 import type { ConditionContext } from './ConditionBuilder.tsx';
 import type { ErrorsAt } from './RubricEditor.tsx';

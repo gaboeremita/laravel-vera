@@ -1,9 +1,5 @@
 import { useState } from 'react';
 import { ArrowDown, ArrowUp, X } from 'lucide-react';
-import { route } from 'ziggy-js';
-import { api, ensureOk, errorFields } from '../../../utils/api.ts';
-import type { FieldErrors as FieldMessages } from '../../../utils/api.ts';
-import { failureReason, reportChange } from '../../../utils/reportChange.ts';
 import Accordion from '../../common/Accordion.tsx';
 import { FormActions } from '../../common/FormButtons.tsx';
 import ConditionBuilder from '../quests/ConditionBuilder.tsx';
@@ -13,16 +9,16 @@ import UnlimitedAmountInput from '../inventory/UnlimitedAmountInput.tsx';
 import { FieldErrors } from '../quests/RubricEditor.tsx';
 import { ACTIVITY_CONDITION_TYPES } from '../../../utils/world/questConditionTypes.ts';
 import { FIELD_INPUT, FIELD_LABEL } from '../../../utils/formFieldStyles.ts';
-import { useAppDispatch } from '../../../store/hooks.ts';
-import { toastShown } from '../../../store/toasts.ts';
-import type { QuestOptions } from '../../../hooks/world/useQuestOptions.ts';
+import useFormDraft from '../../../hooks/useFormDraft.ts';
+import { fieldErrors } from '../../../store/requestServer.ts';
+import { useClearActivityTermsMutation, useSaveActivityTermsMutation } from '../../../store/world/activityTerms.ts';
+import type { ActivityTermsDraft } from '../../../store/world/activityTerms.ts';
+import type { QuestOptions } from '../../../store/world/quests.ts';
 import type { Activity, ActivityResponse, ActivityTerms, FactChoice, Item, Resident, ResponseEffect } from '../../../types/world.ts';
 import type { ConditionContext } from '../quests/ConditionBuilder.tsx';
 import type { ErrorsAt } from '../quests/RubricEditor.tsx';
 
 type EffectType = ResponseEffect['type'];
-
-type TermsDraft = Pick<ActivityTerms, 'responses' | 'vendorResidentId'>;
 
 interface EffectFieldsProps {
 	effect: ResponseEffect;
@@ -51,10 +47,9 @@ interface ActivityTermsEditorProps {
 	activity: Activity;
 	terms: ActivityTerms | null;
 	items: Item[];
-	facts?: FactChoice[];
-	residents?: Resident[];
+	facts: FactChoice[];
+	residents: Resident[];
 	options: QuestOptions;
-	onSaved: () => Promise<unknown>;
 }
 
 const HINT = 'normal-case text-fg-3';
@@ -84,7 +79,7 @@ function newEffect(type: EffectType, items: Item[], facts: FactChoice[]): Respon
 	}
 }
 
-function toDraft(terms: ActivityTerms | null): TermsDraft {
+function toDraft(terms: ActivityTerms | null): ActivityTermsDraft {
 	return { responses: terms?.responses ?? [], vendorResidentId: terms?.vendorResidentId ?? null };
 }
 
@@ -159,48 +154,20 @@ function ResponseEditor({ response, index, count, onChange, onMove, onRemove, op
  * What happens when the player uses one activity of an object: the first
  * response whose condition is met runs its effects.
  */
-export default function ActivityTermsEditor({ worldId, regionId, objectId, activity, terms, items, facts = [], residents = [], options, onSaved }: ActivityTermsEditorProps) {
-	const dispatch = useAppDispatch();
+export default function ActivityTermsEditor({ worldId, regionId, objectId, activity, terms, items, facts, residents, options }: ActivityTermsEditorProps) {
 	const [collapsed, setCollapsed] = useState(true);
-	const [draft, setDraft] = useState(toDraft(terms));
-	const [previous, setPrevious] = useState(terms);
-	const [errors, setErrors] = useState<FieldMessages>({});
-	const [isSaving, setIsSaving] = useState(false);
+	const { draft, setDraft, isDirty } = useFormDraft(toDraft(terms));
+	const [saveTerms, { isLoading: isSaving, error }] = useSaveActivityTermsMutation();
+	const [clearTerms] = useClearActivityTermsMutation();
+	const errors = fieldErrors(error);
 	const residentsById = new Map(residents.map((resident) => [resident.id, resident]));
 
-	if (previous !== terms) {
-		setPrevious(terms);
-		setDraft(toDraft(terms));
-		setErrors({});
-	}
-
-	const dirty = JSON.stringify(draft) !== JSON.stringify(toDraft(terms));
-	const params = { world: worldId, region: regionId, object: objectId, activity: activity.id };
+	const ofObject = { worldId, regionId, objectId, activity };
 	const errorsAt: ErrorsAt = (path, nested = false) => Object.entries(errors)
 		.filter(([key]) => key === path || (nested && key.startsWith(`${path}.`)))
 		.flatMap(([, messages]) => messages);
 	const setResponses = (responses: ActivityResponse[]) => setDraft((current) => ({ ...current, responses }));
 	const moveResponse = (response: ActivityResponse, position: number) => setResponses(draft.responses.filter((current) => current !== response).toSpliced(position, 0, response));
-
-	const save = async () => {
-		setIsSaving(true);
-		try {
-			await ensureOk(await api.put(route('worlds.regions.activity-terms.update', params), draft));
-			setErrors({});
-			dispatch(toastShown(`${activity.name} saved`, 'success'));
-			await onSaved();
-		} catch (error) {
-			setErrors(errorFields(error) ?? {});
-			dispatch(toastShown(failureReason(error, 'Unable to save the responses'), 'error'));
-		} finally {
-			setIsSaving(false);
-		}
-	};
-
-	const clear = () => dispatch(reportChange({ success: `${activity.name} is free again`, failure: 'Unable to clear the responses' }, async () => {
-		await ensureOk(await api.delete(route('worlds.regions.activity-terms.destroy', params)));
-		await onSaved();
-	}));
 
 	return (
 		<Accordion
@@ -242,8 +209,8 @@ export default function ActivityTermsEditor({ worldId, regionId, objectId, activ
 				<FieldErrors messages={errors.vendorResidentId} />
 			</div>
 			<div className="flex justify-end gap-3">
-				{terms && <button type="button" onClick={() => void clear()} className="text-danger text-[0.7rem] tracking-[0.1em] px-4 py-1.5 cursor-pointer hover:text-danger transition-colors">CLEAR</button>}
-				<FormActions saveLabel={isSaving ? 'SAVING...' : 'SAVE'} canSave={dirty && !isSaving} onSave={() => void save()} />
+				{terms && <button type="button" onClick={() => void clearTerms(ofObject)} className="text-danger text-[0.7rem] tracking-[0.1em] px-4 py-1.5 cursor-pointer hover:text-danger transition-colors">CLEAR</button>}
+				<FormActions saveLabel={isSaving ? 'SAVING...' : 'SAVE'} canSave={isDirty && !isSaving} onSave={() => void saveTerms({ ...ofObject, draft })} />
 			</div>
 		</Accordion>
 	);

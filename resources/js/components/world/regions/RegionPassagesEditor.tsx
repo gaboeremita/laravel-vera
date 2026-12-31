@@ -1,12 +1,9 @@
 import { useState } from 'react';
-import { route } from 'ziggy-js';
-import { api, ensureOk } from '../../../utils/api.ts';
-import { reportChange } from '../../../utils/reportChange.ts';
 import Accordion from '../../common/Accordion.tsx';
 import ConfirmationModal from '../../common/ConfirmationModal.tsx';
 import PassageSelect from './PassageSelect.tsx';
 import { passageKey, passageLabel, partnersByPassage } from '../../../utils/world/passages.ts';
-import { useAppDispatch } from '../../../store/hooks.ts';
+import { useLinkPassageMutation } from '../../../store/world/regions.ts';
 import type { PassageEnd, RegionPassages } from '../../../utils/world/passages.ts';
 import type { Region } from '../../../types/world.ts';
 
@@ -15,7 +12,6 @@ interface RegionPassagesEditorProps {
 	region: Region;
 	regions: RegionPassages[];
 	spawn: PassageEnd | null;
-	onLinksChange: () => Promise<unknown>;
 }
 
 /** A link that takes its target away from the passage it was linked to. */
@@ -25,26 +21,20 @@ interface PendingLink {
 	previousPartner: PassageEnd;
 }
 
-export default function RegionPassagesEditor({ worldId, region, regions, spawn, onLinksChange }: RegionPassagesEditorProps) {
-	const dispatch = useAppDispatch();
+export default function RegionPassagesEditor({ worldId, region, regions, spawn }: RegionPassagesEditorProps) {
 	const [collapsed, setCollapsed] = useState(false);
 	const [pendingLink, setPendingLink] = useState<PendingLink | null>(null);
+	const [linkPassage] = useLinkPassageMutation();
 	const passages = region.layout?.passages ?? [];
 	const partners = partnersByPassage(regions);
 
-	const saveLink = (passageId: string, target: PassageEnd | null) => dispatch(reportChange({ failure: 'Unable to save the link' }, async () => {
-		const params = { world: worldId, region: region.id, passage: passageId };
-		await ensureOk(target
-			? await api.put(route('worlds.regions.passages.link.update', params), { targetRegionId: target.regionId, targetPassageId: target.passageId })
-			: await api.delete(route('worlds.regions.passages.link.destroy', params)));
-		await onLinksChange();
-	}));
+	const saveLink = (passageId: string, target: PassageEnd | null) => void linkPassage({ worldId, regionId: region.id, passageId, target });
 
 	const choose = (passageId: string, target: PassageEnd | null) => {
 		const targetPartner = target ? partners.get(passageKey(target.regionId, target.passageId)) : null;
 		const isThisPassage = targetPartner?.regionId === region.id && targetPartner.passageId === passageId;
 		if (target && targetPartner && !isThisPassage) return setPendingLink({ passageId, target, previousPartner: targetPartner });
-		void saveLink(passageId, target);
+		saveLink(passageId, target);
 	};
 
 	return (
@@ -70,7 +60,7 @@ export default function RegionPassagesEditor({ worldId, region, regions, spawn, 
 					title="Replace link"
 					message={`${passageLabel(regions, pendingLink.target.regionId, pendingLink.target.passageId)} is linked to ${passageLabel(regions, pendingLink.previousPartner.regionId, pendingLink.previousPartner.passageId)}. Link it here instead? That passage will be unlinked.`}
 					options={[{ label: 'LINK', value: 'confirm' }, { label: 'CANCEL', value: 'cancel', cancel: true }]}
-					onSelect={(selected) => { const link = pendingLink; setPendingLink(null); if (selected === 'confirm') void saveLink(link.passageId, link.target); }}
+					onSelect={(selected) => { const link = pendingLink; setPendingLink(null); if (selected === 'confirm') saveLink(link.passageId, link.target); }}
 				/>
 			)}
 		</Accordion>

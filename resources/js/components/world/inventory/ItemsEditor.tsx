@@ -1,9 +1,6 @@
 import { useState } from 'react';
 import type { Dispatch, SetStateAction } from 'react';
-import { route } from 'ziggy-js';
-import { api, ensureOk, readJson, toFormData } from '../../../utils/api.ts';
 import { previewUrlOf } from '../../../utils/imagePreview.ts';
-import { reportChange } from '../../../utils/reportChange.ts';
 import Accordion from '../../common/Accordion.tsx';
 import { DeleteConfirmation } from '../../common/ConfirmationModal.tsx';
 import { FormActions } from '../../common/FormButtons.tsx';
@@ -19,12 +16,15 @@ import UnlimitedAmountInput from './UnlimitedAmountInput.tsx';
 import { ImageUploadField } from '../../common/fields/UploadFields.tsx';
 import SoundUploadField from './SoundUploadField.tsx';
 import { FIELD_LABEL } from '../../../utils/formFieldStyles.ts';
+import useFormDraft from '../../../hooks/useFormDraft.ts';
 import { useAppDispatch } from '../../../store/hooks.ts';
 import { toastShown } from '../../../store/toasts.ts';
-import type { ArchiveEntryChoice } from '../../../hooks/world/useWorldInventoryConfig.ts';
+import { useArchiveEntriesQuery } from '../../../store/archives.ts';
+import { useWorldFactsQuery } from '../../../store/world/facts.ts';
+import { useDeleteItemMutation, useDeleteItemSoundMutation, useItemsQuery, useSaveItemMutation, useUploadItemImageMutation, useUploadItemSoundMutation } from '../../../store/world/items.ts';
+import type { ArchiveEntryChoice } from '../../../store/archives.ts';
+import type { ItemPayload } from '../../../store/world/items.ts';
 import type { FactChoice, Item, Resident } from '../../../types/world.ts';
-
-type ItemPayload = Omit<Item, 'id' | 'cardImageUrl' | 'soundUrl' | 'soundHash' | 'usage'>;
 
 interface ItemDraft extends ItemPayload {
 	contents: string;
@@ -48,19 +48,17 @@ interface ItemFieldsProps extends ItemLinks {
 interface ItemRowProps extends ItemLinks {
 	worldId: number;
 	item: Item;
-	onChanged: () => Promise<unknown>;
 }
 
 interface NewItemProps extends ItemLinks {
 	worldId: number;
-	onCreated: () => Promise<unknown>;
+	onCreated: () => void;
 	onCancel: () => void;
 }
 
-interface ItemsEditorProps extends Partial<ItemLinks> {
+interface ItemsEditorProps {
 	worldId: number;
-	items: Item[];
-	onItemsChange: () => Promise<unknown>;
+	residents: Resident[];
 }
 
 /** A file to upload once the item exists. */
@@ -72,7 +70,7 @@ interface PickedFile {
 const NEW_ITEM: ItemDraft = { name: '', description: '', basePrice: null, contents: '', useRequirement: '', consumedOnUse: false, releasesCredits: 0, releasesItems: [], revealsFactId: null, stateEntryId: null, offeredByAssistantId: null };
 const HINT = 'normal-case text-fg-3';
 
-function toDraft(item: Item): ItemDraft {
+function toDraft({ id, cardImageUrl, soundUrl, soundHash, usage, ...item }: Item): ItemDraft {
 	return { ...NEW_ITEM, ...item, contents: item.contents ?? '', useRequirement: item.useRequirement ?? '', releasesItems: item.releasesItems ?? [] };
 }
 
@@ -93,9 +91,6 @@ function toPayload(draft: ItemDraft): ItemPayload {
 }
 
 const isComplete = (draft: ItemDraft) => draft.name.trim() !== '' && draft.description.trim() !== '';
-
-const uploadImage = async (worldId: number, item: Item, image: File) => ensureOk(await api.postForm(route('worlds.items.image.card.store', { world: worldId, item: item.id }), toFormData({ image })));
-const uploadSound = async (worldId: number, item: Item, sound: File) => ensureOk(await api.postForm(route('worlds.items.sound.store', { world: worldId, item: item.id }), toFormData({ sound })));
 
 function ItemFields({ draft, setDraft, items, facts, archiveEntries, residents, itemId }: ItemFieldsProps) {
 	const set = <Field extends keyof ItemDraft>(field: Field) => (value: ItemDraft[Field]) => setDraft((current) => ({ ...current, [field]: value }));
@@ -156,39 +151,24 @@ function ItemFields({ draft, setDraft, items, facts, archiveEntries, residents, 
 	);
 }
 
-function ItemRow({ worldId, item, items, facts, archiveEntries, residents, onChanged }: ItemRowProps) {
+function ItemRow({ worldId, item, items, facts, archiveEntries, residents }: ItemRowProps) {
 	const dispatch = useAppDispatch();
 	const [collapsed, setCollapsed] = useState(true);
-	const [draft, setDraft] = useState(toDraft(item));
-	const [previous, setPrevious] = useState(item);
-	const [isSaving, setIsSaving] = useState(false);
+	const { draft, setDraft, isDirty } = useFormDraft(toDraft(item));
 	const [confirmingDelete, setConfirmingDelete] = useState(false);
-	const [isUploading, setIsUploading] = useState(false);
-	const [isUploadingSound, setIsUploadingSound] = useState(false);
+	const [saveItem, { isLoading: isSaving }] = useSaveItemMutation();
+	const [deleteItem] = useDeleteItemMutation();
+	const [uploadImage, { isLoading: isUploading }] = useUploadItemImageMutation();
+	const [uploadSound, { isLoading: isUploadingSound }] = useUploadItemSoundMutation();
+	const [deleteSound] = useDeleteItemSoundMutation();
+	const ofItem = { worldId, itemId: item.id };
 	const usage = item.usage ?? 0;
 	const itemSound = item.soundUrl ? { url: item.soundUrl, hash: item.soundHash } : null;
 
-	if (previous !== item) {
-		setPrevious(item);
-		setDraft(toDraft(item));
-	}
-
-	const dirty = JSON.stringify(toPayload(draft)) !== JSON.stringify(toPayload(toDraft(item)));
-
-	const itemUrl = (action: 'update' | 'destroy' | 'sound.destroy') => route(`worlds.items.${action}`, { world: worldId, item: item.id });
-	const change = (messages: Parameters<typeof reportChange>[0], send: () => Promise<void>) => dispatch(reportChange(messages, async () => {
-		await send();
-		await onChanged();
-	}));
-
-	const save = () => change({ success: 'Item saved', failure: 'Failed to save item', setIsBusy: setIsSaving }, async () => ensureOk(await api.patch(itemUrl('update'), toPayload(draft))));
-	const remove = () => change({ success: `${item.name} deleted`, failure: 'Failed to delete item' }, async () => {
+	const remove = () => {
 		setConfirmingDelete(false);
-		await ensureOk(await api.delete(itemUrl('destroy')));
-	});
-	const changeImage = (file: File) => change({ failure: 'Failed to upload image', setIsBusy: setIsUploading }, () => uploadImage(worldId, item, file));
-	const changeSound = (file: File) => change({ failure: 'Failed to upload sound', setIsBusy: setIsUploadingSound }, () => uploadSound(worldId, item, file));
-	const removeSound = () => change({ failure: 'Failed to remove sound' }, async () => ensureOk(await api.delete(itemUrl('sound.destroy'))));
+		void deleteItem({ worldId, item });
+	};
 
 	return (
 		<Accordion
@@ -205,21 +185,21 @@ function ItemRow({ worldId, item, items, facts, archiveEntries, residents, onCha
 		>
 			<div className="flex gap-5 items-start">
 				<div className="space-y-4">
-					<ImageUploadField label="Image" hint="optional, shown in inventories" previewUrl={item.cardImageUrl} isUploading={isUploading} onUpload={(file) => void changeImage(file)} />
-					<SoundUploadField sound={itemSound} isUploading={isUploadingSound} onPick={(file) => void changeSound(file)} onRemove={() => void removeSound()} onError={(message) => dispatch(toastShown(message, 'error'))} />
+					<ImageUploadField label="Image" hint="optional, shown in inventories" previewUrl={item.cardImageUrl} isUploading={isUploading} onUpload={(image) => void uploadImage({ ...ofItem, image })} />
+					<SoundUploadField sound={itemSound} isUploading={isUploadingSound} onPick={(file) => void uploadSound({ ...ofItem, sound: file })} onRemove={() => void deleteSound(ofItem)} onError={(message) => dispatch(toastShown(message, 'error'))} />
 				</div>
 				<div className="flex-1 min-w-0">
 					<ItemFields draft={draft} setDraft={setDraft} items={items} facts={facts} archiveEntries={archiveEntries} residents={residents} itemId={item.id} />
 				</div>
 			</div>
-			<FormActions saveLabel={isSaving ? 'SAVING...' : 'SAVE ITEM'} canSave={dirty && !isSaving && isComplete(draft)} onSave={() => void save()} />
+			<FormActions saveLabel={isSaving ? 'SAVING...' : 'SAVE ITEM'} canSave={isDirty && !isSaving && isComplete(draft)} onSave={() => void saveItem({ ...ofItem, payload: toPayload(draft) })} />
 			{confirmingDelete && (
 				<DeleteConfirmation
 					title="Delete item"
 					message={usage > 0
 						? `Delete "${item.name}"? It is used in ${usage} place${usage === 1 ? '' : 's'}: it will be removed from every inventory, starting inventory and activity that names it.`
 						: `Delete "${item.name}"?`}
-					onConfirm={() => void remove()}
+					onConfirm={remove}
 					onCancel={() => setConfirmingDelete(false)}
 				/>
 			)}
@@ -230,17 +210,21 @@ function ItemRow({ worldId, item, items, facts, archiveEntries, residents, onCha
 function NewItem({ worldId, items, facts, archiveEntries, residents, onCreated, onCancel }: NewItemProps) {
 	const dispatch = useAppDispatch();
 	const [draft, setDraft] = useState(NEW_ITEM);
-	const [isSaving, setIsSaving] = useState(false);
+	const [createItem, { isLoading: isCreating }] = useSaveItemMutation();
+	const [uploadImage, { isLoading: isUploadingImage }] = useUploadItemImageMutation();
+	const [uploadSound, { isLoading: isUploadingSound }] = useUploadItemSoundMutation();
+	const isSaving = isCreating || isUploadingImage || isUploadingSound;
 	const [image, setImage] = useState<PickedFile | null>(null);
 	const [sound, setSound] = useState<PickedFile | null>(null);
 
-	const create = () => dispatch(reportChange({ failure: 'Failed to create item', setIsBusy: setIsSaving }, async () => {
-		const item = await readJson<Item>(await api.post(route('worlds.items.store', { world: worldId }), toPayload(draft)));
-		dispatch(toastShown(`${item.name} created`, 'success'));
-		if (image) await dispatch(reportChange({ failure: `${item.name} was created, but its image failed to upload` }, () => uploadImage(worldId, item, image.file)));
-		if (sound) await dispatch(reportChange({ failure: `${item.name} was created, but its sound failed to upload` }, () => uploadSound(worldId, item, sound.file)));
-		await onCreated();
-	}));
+	const create = async () => {
+		const { data: item } = await createItem({ worldId, itemId: null, payload: toPayload(draft) });
+		if (!item) return;
+		const created = { worldId, itemId: item.id };
+		if (image) await uploadImage({ ...created, image: image.file, failure: `${item.name} was created, but its image failed to upload` });
+		if (sound) await uploadSound({ ...created, sound: sound.file, failure: `${item.name} was created, but its sound failed to upload` });
+		onCreated();
+	};
 
 	return (
 		<div className="border border-accent/40 bg-accent/5 p-4 space-y-3 hud-enter-fade">
@@ -259,7 +243,10 @@ function NewItem({ worldId, items, facts, archiveEntries, residents, onCreated, 
 	);
 }
 
-export default function ItemsEditor({ worldId, items, facts = [], archiveEntries = [], residents = [], onItemsChange }: ItemsEditorProps) {
+export default function ItemsEditor({ worldId, residents }: ItemsEditorProps) {
+	const { data: items = [] } = useItemsQuery(worldId);
+	const { data: facts = [] } = useWorldFactsQuery(worldId);
+	const { data: archiveEntries = [] } = useArchiveEntriesQuery();
 	const [collapsed, setCollapsed] = useState(true);
 	const [adding, setAdding] = useState(false);
 
@@ -273,10 +260,10 @@ export default function ItemsEditor({ worldId, items, facts = [], archiveEntries
 					</div>
 				)}
 				{items.map((item) => (
-					<ItemRow key={item.id} worldId={worldId} item={item} items={items} facts={facts} archiveEntries={archiveEntries} residents={residents} onChanged={onItemsChange} />
+					<ItemRow key={item.id} worldId={worldId} item={item} items={items} facts={facts} archiveEntries={archiveEntries} residents={residents} />
 				))}
 				{adding ? (
-					<NewItem worldId={worldId} items={items} facts={facts} archiveEntries={archiveEntries} residents={residents} onCancel={() => setAdding(false)} onCreated={async () => { setAdding(false); await onItemsChange(); }} />
+					<NewItem worldId={worldId} items={items} facts={facts} archiveEntries={archiveEntries} residents={residents} onCancel={() => setAdding(false)} onCreated={() => setAdding(false)} />
 				) : (
 					<button type="button" onClick={() => setAdding(true)} className="w-full border border-dashed border-line-1 px-3 py-2 text-[0.7rem] tracking-[0.1em] text-fg-3 hover:text-accent hover:border-accent/50 transition-colors cursor-pointer">
 						+ NEW ITEM
