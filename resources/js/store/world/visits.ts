@@ -98,11 +98,14 @@ export const regionEntered = (ids: SessionIds, { regionId, facing }: RegionArriv
 	return true;
 };
 
-/** Opens the session again when the server has the player in another region than the one they see, as when the answer to a trip got lost. */
+/**
+ * Opens the session again unless the server has the player in the region they
+ * see. The answer to a trip can get lost after the server moved them.
+ */
 export const failedTripChecked = (ids: SessionIds, onLeave: () => void) => async (dispatch: AppDispatch, getState: () => RootState): Promise<void> => {
 	const session = await readSession(dispatch, ids);
 	const { data: visit } = visitsApi.endpoints.visit.select(ids)(getState());
-	if (session && visit && session.regionId !== visit.regionId) await dispatch(visitReopened(ids, onLeave));
+	if (visit && session?.regionId !== visit.regionId) await dispatch(visitReopened(ids, onLeave));
 };
 
 const sessionChanged = (ids: SessionIds, change: (session: WorldSession) => void) => (dispatch: AppDispatch): void => {

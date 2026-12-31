@@ -209,7 +209,7 @@ export default function WorldPage() {
 	const layout = world?.layout;
 	const isReady = status === 'ready';
 	const live = useLiveWorld(layout);
-	const saving = useWorldSaving({ sessionIds, live, onSessionGone: exit });
+	const saving = useWorldSaving({ sessionIds, regionId: world?.regionId ?? null, live, onSessionGone: exit });
 	const { location, forgetLocation, handleLocationChange, titleCard, dismissTitleCard } = usePlayerLocation({
 		layout,
 		// Quests hear zone crossings from saved positions, which otherwise save only every ten seconds.

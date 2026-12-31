@@ -119,6 +119,19 @@ test('a failed trip moves the player only when the server has them somewhere els
 	assert.equal(visit().regionId, 4);
 });
 
+test('a trip whose answer was lost fails the visit while the session cannot be read, and opens where the server has the player once it can', async () => {
+	await openVisit();
+	answers['POST /worlds/1/sessions/7/resume'] = savedInMarket;
+	answers['GET /worlds/1/sessions'] = { body: {}, status: 503 };
+
+	await store.dispatch(failedTripChecked(ids, () => {}));
+	assert.equal(visitsApi.endpoints.visit.select(ids)(store.getState()).isError, true);
+
+	answers['GET /worlds/1/sessions'] = { body: [{ ...session, regionId: 4 }] };
+	await store.dispatch(visitsApi.endpoints.visit.initiate(ids, { forceRefetch: true }));
+	assert.equal(visit().regionId, 4);
+});
+
 test('an activity changes what the player holds and knows, its object, and what is left to take', async () => {
 	const object = { ...ids, regionId: 2, objectId: 'altar' };
 	await Promise.all([

@@ -7,6 +7,7 @@ use App\Actions\World\Quests\AnnounceZonesEntered;
 use App\Actions\World\Quests\SyncSessionQuests;
 use App\Actions\World\Quests\WithdrawQuestOffers;
 use App\Actions\World\Regions\TravelThroughPassage;
+use App\Actions\World\Sessions\LockSessionInRegion;
 use App\Actions\World\Sessions\StockSession;
 use App\Enums\World\HandoverRequestStatus;
 use App\Events\World\Quests\PlayerEnteredRegion;
@@ -119,18 +120,20 @@ class WorldSessionController extends Controller
         return response()->json($session);
     }
 
-    public function updatePosition(Request $request, World $world, WorldSession $session, AnnounceZonesEntered $announceZonesEntered): JsonResponse
+    public function updatePosition(Request $request, World $world, WorldSession $session, LockSessionInRegion $lockSessionInRegion, AnnounceZonesEntered $announceZonesEntered): JsonResponse
     {
-        $validated = $request->validate(Points::rules('position'));
+        $validated = $request->validate(['regionId' => ['required', 'integer'], ...Points::rules('position')]);
 
-        $from = $session->position;
-        $session->update(['position' => $validated['position'], 'arrival_facing' => null]);
-        $region = $session->region()->first();
-        if ($region !== null) {
-            $announceZonesEntered->handle($session->id, $region, $from, $validated['position']);
-        }
+        [$saved, $from] = DB::transaction(function () use ($request, $session, $validated, $lockSessionInRegion): array {
+            $locked = $lockSessionInRegion->handle($session, $request->integer('regionId'));
+            $from = $locked->position;
+            $locked->update(['position' => $validated['position'], 'arrival_facing' => null]);
 
-        return response()->json($session);
+            return [$locked, $from];
+        });
+        $announceZonesEntered->handle($saved->id, $saved->region()->firstOrFail(), $from, $validated['position']);
+
+        return response()->json($saved);
     }
 
     public function destroy(World $world, WorldSession $session, DeleteItem $deleteItem): JsonResponse

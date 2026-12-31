@@ -269,7 +269,7 @@ Every page reads and changes server data through the endpoints of `serverApi`, o
 
 `useConversationChat` shows a conversation and sends its messages for both `ChatPage` and `WorldChat`. What the server broadcasts, such as a finished video, is written into the cached conversation through `useConversationEvent`. The pieces of a reply being written stay in `useLiveReply`, because only the open chat shows them.
 
-In a world being played, the `visit` query in `store/world/visits.ts` holds where the player is: the region, the session as it goes on, and when they came in. Opening the world resumes the session and reads the world and its region again. `regionEntered` takes the player to another region: it reads the region and the session first and then changes the visit at once, and the new `enteredAt` builds the scene again. When one of them can't be read, or a failed trip left the server with the player in another region, the session is opened again, so the player is always shown where the server has them. An answer that changes what the player holds or knows is written into the cache by its endpoint through `inventoryReceived` and `factsLearned`, which also tell the player what changed, and a reply in the chat goes through the same two.
+In a world being played, the `visit` query in `store/world/visits.ts` holds where the player is: the region, the session as it goes on, and when they came in. Opening the world resumes the session and reads the world and its region again. `regionEntered` takes the player to another region: it reads the region and the session first and then changes the visit at once, and the new `enteredAt` builds the scene again. When one of them can't be read, or a trip failed and the server doesn't confirm that the player is still in the region they see, the session is opened again. The player then appears where the server has them, or the error screen shows. An answer that changes what the player holds or knows is written into the cache by its endpoint through `inventoryReceived` and `factsLearned`, which also tell the player what changed, and a reply in the chat goes through the same two.
 
 The hooks in `hooks/world` run what goes on in the world, such as the residents' decisions and conversations, and send their requests with `dispatch(endpoint.initiate(…, { track: false }))`, so their results don't stay in the store.
 
@@ -596,7 +596,7 @@ A stationary or route NPC keeps to their post: they get no tools that move them.
 
 Each resident has one conversation with the user per session, found or created by `Conversation::withResident()`. It starts with the placement's opening message. These conversations also appear in the assistant's conversation list; outside the world, the assistant answers without knowing where they are.
 
-The page saves the user's position while they walk and each resident's position, spot and posture when they change, so resuming a session finds everyone where they were. `TravelThroughPassage` moves the user, and the residents following them, to the linked region.
+The page saves the user's position while they walk and each resident's position, spot and posture when they change, so resuming a session finds everyone where they were. Each save names the region the position is in, and the server refuses it when the player is in another one (`LockSessionInRegion`). `TravelThroughPassage` moves the user, and the residents following them, to the linked region.
 
 ### World Theme
 

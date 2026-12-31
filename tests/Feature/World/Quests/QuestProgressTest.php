@@ -60,8 +60,8 @@ it('finishes a zone beat when the player crosses into it, counting the zone arou
     ]]);
     syncQuests($session);
 
-    $this->actingAs($user)->putJson(route('worlds.sessions.position.update', [$region->world_id, $session->id]), ['position' => ['x' => -2, 'y' => 0, 'z' => 8]])->assertOk();
-    $this->putJson(route('worlds.sessions.position.update', [$region->world_id, $session->id]), ['position' => ['x' => -3, 'y' => 0, 'z' => 9]])->assertOk();
+    $this->actingAs($user)->putJson(route('worlds.sessions.position.update', [$region->world_id, $session->id]), ['regionId' => $region->id, 'position' => ['x' => -2, 'y' => 0, 'z' => 8]])->assertOk();
+    $this->putJson(route('worlds.sessions.position.update', [$region->world_id, $session->id]), ['regionId' => $region->id, 'position' => ['x' => -3, 'y' => 0, 'z' => 9]])->assertOk();
 
     expect(runOf($session)->finishedBeats())->toBe(['studio'])
         ->and(QuestEvent::where('type', QuestEventType::BeatFinished)->count())->toBe(1);

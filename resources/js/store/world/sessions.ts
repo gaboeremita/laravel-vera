@@ -38,11 +38,11 @@ export const sessionsApi = serverApi.injectEndpoints({
 		travelThroughPassage: build.mutation<TravelArrival, SessionIds & { regionId: number; passageId: string; followerIds: number[] }>({
 			query: ({ worldId, sessionId, ...journey }) => ({ url: route('worlds.sessions.travel', sessionParams({ worldId, sessionId })), method: 'POST', body: journey, failure: 'Unable to go there' }),
 		}),
-		savePlayerPosition: build.mutation<unknown, SessionIds & { position: Point }>({
-			query: ({ position, ...ids }) => ({ url: route('worlds.sessions.position.update', sessionParams(ids)), method: 'PUT', body: { position } }),
+		savePlayerPosition: build.mutation<unknown, SessionIds & { regionId: number; position: Point }>({
+			query: ({ regionId, position, ...ids }) => ({ url: route('worlds.sessions.position.update', sessionParams(ids)), method: 'PUT', body: { regionId, position } }),
 		}),
-		saveResidentState: build.mutation<unknown, ResidentOfSession & { state: BodyPlacement }>({
-			query: ({ state, ...ids }) => ({ url: route('worlds.sessions.residents.state.update', residentParams(ids)), method: 'PUT', body: state }),
+		saveResidentState: build.mutation<unknown, ResidentOfSession & { regionId: number; state: BodyPlacement }>({
+			query: ({ regionId, state, ...ids }) => ({ url: route('worlds.sessions.residents.state.update', residentParams(ids)), method: 'PUT', body: { regionId, ...state } }),
 		}),
 	}),
 });
