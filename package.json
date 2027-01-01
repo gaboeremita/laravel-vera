@@ -4,9 +4,10 @@
     "type": "module",
     "scripts": {
         "build": "vite build",
-        "dev": "vite",
-        "lint": "eslint .",
-        "typecheck": "tsc --noEmit",
+        "route-types": "php artisan ziggy:generate --types-only",
+        "dev": "npm run route-types && vite",
+        "lint": "npm run route-types && eslint .",
+        "typecheck": "npm run route-types && tsc --noEmit",
         "test:world-collision": "node --test tests/Unit/World/WorldCollision.test.ts",
         "test:term-highlights": "node --test tests/Unit/TermHighlights.test.ts",
         "test:zone-landing": "node --test tests/Unit/World/ZoneLanding.test.ts"

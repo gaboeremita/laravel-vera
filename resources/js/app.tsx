@@ -4,7 +4,6 @@ import { Provider } from 'react-redux';
 import { BrowserRouter, Routes, Route, Navigate } from 'react-router-dom';
 import '../css/app.css';
 import { store } from './store/store.ts';
-import { Ziggy } from './ziggy.js';
 import AuthenticatedLayout from './layouts/AuthenticatedLayout.tsx';
 import AssistantLayout from './layouts/AssistantLayout.tsx';
 import LoginPage from './pages/LoginPage.tsx';
@@ -33,8 +32,6 @@ import WorldSessionsPage from './pages/world/WorldSessionsPage.tsx';
 import MemoryPage from './pages/MemoryPage.tsx';
 import DiscordPage from './pages/DiscordPage.tsx';
 import McpServersPage from './pages/McpServersPage.tsx';
-
-globalThis.Ziggy = Ziggy;
 
 const root = document.getElementById('root');
 if (!root) throw new Error('The page has no element for the app.');

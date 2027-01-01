@@ -35,6 +35,8 @@ npm run build
 node --test 'tests/Feature/**/*.test.ts'
 ```
 
+`npm run dev`, `npm run lint` and `npm run typecheck` first generate `resources/js/ziggy.d.ts`, the types of the Laravel routes, which git ignores. After adding or changing a route, `npm run route-types` updates it.
+
 ## Code Conventions
 
 ### PHP

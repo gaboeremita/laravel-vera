@@ -25,6 +25,7 @@
 /public/hot
 /public/storage
 /public/vendor
+/resources/js/ziggy.d.ts
 /storage/*.key
 /storage/clockwork
 /storage/pail
